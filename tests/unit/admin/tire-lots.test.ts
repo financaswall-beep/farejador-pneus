@@ -28,6 +28,34 @@ describe('estoque de lotes', () => {
     expect(requiredMatrixModules('/admin/api/wholesale/lots/id/purchase')).toEqual(['compras']);
     expect(requiredMatrixModules('/admin/api/wholesale/lot-purchases')).toEqual(['compras']);
   });
+  it('identifica a origem e mostra apenas a viagem disponível para consulta', async () => {
+    const state = app();
+    state.viagemAbrir = vi.fn();
+    state.hasPanelModule = vi.fn(() => false);
+    const lot = { id: 'lot', origin_type: 'purchase', trip_linked: true, trip: { id: 'trip', code: 'VC-0018' } };
+    state.tireLots.rows = [lot]; state.tireLots.selectedId = lot.id;
+    expect(state.tireLotTripLabel(lot)).toBe('Viagem VC-0018');
+    await state.tireLotOpenTrip();
+    expect(state.viagemAbrir).not.toHaveBeenCalled();
+    state.hasPanelModule.mockReturnValue(true);
+    await state.tireLotOpenTrip();
+    expect(state.viagemAbrir).toHaveBeenCalledExactlyOnceWith('trip');
+    state.tireLots.rows = [{ ...lot, trip: null }];
+    expect(state.tireLotTripLabel(state.tireLotSelected)).toBe('Viagem vinculada');
+    await state.tireLotOpenTrip();
+    expect(state.viagemAbrir).toHaveBeenCalledTimes(1);
+    expect(state.tireLotTripLabel({ ...lot, status: 'cancelled' })).toBe('Compra cancelada · fora do rateio');
+    expect(state.tireLotTripLabel({ origin_type: 'purchase' })).toBe('Sem viagem vinculada');
+    expect(state.tireLotTripLabel({ origin_type: 'separation' })).toBe('Separação de estoque');
+    expect(state.apiGet).not.toHaveBeenCalled();
+  });
+  it('preserva a diferença entre custo indisponível e custo zero', () => {
+    const state = app();
+    state.formatCurrency = (value: number) => 'R$ ' + value.toFixed(2);
+    expect(state.tireLotMoney(null)).toBe('—');
+    expect(state.tireLotMoney(0)).toBe('R$ 0.00');
+    expect(state.tireLotMoney('115.00')).toBe('R$ 115.00');
+  });
   it('ignora a resposta antiga quando a busca mais recente já terminou', async () => {
     const state = app(); let finish: (data: any) => void = () => {};
     state.apiGet.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));

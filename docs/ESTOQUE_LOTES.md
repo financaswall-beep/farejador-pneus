@@ -2,7 +2,7 @@
 
 A aba **Lotes** do Estoque da Matriz lista as entradas registradas em **Comprar lote** e em **Registrar separação**. A lista permite busca, situação, seleção do lote e paginação; a aba Movimentações mostra o histórico completo, também paginado.
 
-Os indicadores consideram todos os lotes da operação. A busca e a situação filtram a lista. Compras ainda a caminho aparecem nesse filtro com saldo zero. O disponível desconta reservas; o custo restante inclui todo o estoque físico do lote. O custo por pneu inclui frete e desconto alocados pela compra e é apresentado em reais com duas casas decimais.
+Os indicadores consideram todos os lotes da operação. A busca e a situação filtram a lista. Compras ainda a caminho aparecem nesse filtro com saldo zero. O disponível desconta reservas; o custo restante inclui todo o estoque físico do lote. Para lotes de compra vinculados a uma viagem, a tela soma ao custo de compra (com frete e desconto) a parcela das despesas da viagem por pneu. O rateio usa as quantidades aceitas ou, até a conferência, encomendadas de todas as compras ativas da viagem, inclusive as de catálogo. O indicador de saldo inclui somente a parcela dos pneus ainda no lote. Enquanto a viagem estiver aberta ou houver compras a conferir, o rateio é provisório. Essa composição serve à consulta em Lotes. A venda usa o custo de estoque registrado e o Financeiro reconhece as despesas na origem.
 
 ## Separação
 

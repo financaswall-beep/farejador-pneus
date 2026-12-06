@@ -50,6 +50,28 @@ describe('Viagem: autorização e valores de pagamento', () => {
     expect(result.purchases[0].payment_status).toBe('paid');
     expect(result.summary).not.toHaveProperty('paid');
   });
+  it('autoriza os dados da viagem no estoque pelo perfil da sessão', async () => {
+    const lots = await import('../../../src/admin/painel/queries-tire-lots.js');
+    const { registerTireLotRoutes } = await import('../../../src/admin/painel/route-tire-lots.js');
+    const list = vi.spyOn(lots, 'listTireLots').mockResolvedValue({ rows: [] });
+    const stockApp = Fastify();
+    try {
+      await registerTireLotRoutes(stockApp);
+      for (const [role, modules, permitted] of [
+        ['admin', ['estoque'], false], ['admin', ['estoque', 'compras'], true],
+        ['admin', ['estoque', 'financeiro'], true], ['owner', [], true],
+      ] as const) {
+        context.role = role;
+        context.modules = [...modules];
+        const result = await stockApp.inject('/admin/api/wholesale/lots?canViewTrip=true');
+        expect(result.statusCode).toBe(200);
+        expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'open' }), undefined, permitted);
+      }
+    } finally {
+      await stockApp.close();
+      list.mockRestore();
+    }
+  });
   it('toda escrita e a busca de despesas candidatas usam o mesmo guarda de dono', async () => {
     const { requireAdminOwner } = await import('../../../src/admin/auth.js');
     const writes = routes.filter(r => r.method === 'POST');

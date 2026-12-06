@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { requireAdminAuth, requireAdminOwner } from '../auth.js';
+import { getAdminContext, requireAdminAuth, requireAdminOwner } from '../auth.js';
 import { mapWriteError, operatorLabel } from './route-helpers.js';
 import { getTireLotPurchase, listLotSeparationSources, listTireLotMovements, listTireLots } from './queries-tire-lots.js';
 import { lotSeparationSchema, separateTireLot } from './tire-lot-separation.js';
@@ -27,7 +27,10 @@ export async function registerTireLotRoutes(app: FastifyInstance) {
   app.get('/admin/api/wholesale/lots', { preHandler: requireAdminAuth }, async (request, reply) => {
     const query = z.object({ page, search, vehicle_type, status: z.enum(['all','open','pending','closed','cancelled']).default('open') }).safeParse(request.query);
     if (!query.success) return reply.status(400).send({ error: 'invalid_query' });
-    return listTireLots(query.data);
+    const context = getAdminContext(request);
+    const canViewTrip = context.role === 'owner' ||
+      (context.modules ?? []).some(module => module === 'compras' || module === 'financeiro');
+    return listTireLots(query.data, undefined, canViewTrip);
   });
   app.get('/admin/api/wholesale/lot-movements', { preHandler: requireAdminAuth }, async (request, reply) => {
     const query = z.object({ page, vehicle_type, lot_id: z.string().uuid().optional() }).safeParse(request.query);
