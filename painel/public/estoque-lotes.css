@@ -16,3 +16,26 @@
 .st-history-item { border-bottom: 1px solid #dde5e2; padding-block: 16px; overflow-wrap: anywhere; }
 .st-history-item header { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; }
 .st-history-item .tl-link { margin: 8px; }
+
+.tl-section-nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; border-bottom: 1px solid #dee7ee; margin-bottom: 16px; }
+.tl-section-nav .tl-tabs { max-width: 100%; margin: 12px 0 0; border: 0; }
+.tl-section-nav .vehicle-filter { margin: 0 0 6px; font-size: 12px; }
+.tire-lots .tl-scroll { position: relative; }
+.tl-movement-tools, .tl-trip-heading, .tl-trip-heading h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tl-trip-heading .tl-link { margin-left: auto; }
+.tl-trip { padding-top: 14px; border-top: 1px solid #dce4ed; }
+.tl-trip-heading { margin-bottom: 5px; }
+.tl-unit-hero { background: linear-gradient(110deg, #e1f9ec, #d9f5e7); border-radius: 6px; padding: 15px; }
+.tl-unit-hero strong { display: block; margin-top: 3px; color: var(--lot-green); font-size: clamp(30px, 3.2vw, 44px); font-weight: 750; line-height: 1.1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tl-unit-hero small, .tire-lots .tl-estimate { display: block; color: #7c4c03; margin-top: 4px; }
+.tl-detail .tl-cost dd { font-variant-numeric: tabular-nums; }
+.tl-table th.tl-cost-column { white-space: normal; min-width: 96px; }
+.tl-stock-info { padding-top: 8px; border-top: 1px solid #dce4ed; }
+.tl-stock-info summary { color: var(--lot-green); font-weight: 600; cursor: pointer; }
+.tl-stock-info summary:focus-visible { outline: 2px solid #008e70; outline-offset: 3px; }
+.tl-stock-info .tl-origin { margin-top: 10px; }
+.tl-lot-operations { flex-wrap: wrap; }
+@media (max-width: 600px) {
+  .tl-section-nav .vehicle-filter { margin-bottom: 10px; }
+  .tl-trip-heading .tl-link { min-height: 32px; }
+}

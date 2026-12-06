@@ -1,6 +1,6 @@
 {
-  "geradoEm": "2026-11-25T14:24:19.117Z",
-  "total": 3293,
+  "geradoEm": "2026-12-06T03:48:47.135Z",
+  "total": 3296,
   "propriedades": {
     "abrirCadastroCliente": "function",
     "abrirClienteLead": "function",
@@ -3140,7 +3140,9 @@
     "tireLotBuy": "function",
     "tireLotDate": "function",
     "tireLotIcons": "function",
+    "tireLotMoney": "function",
     "tireLotMovement": "function",
+    "tireLotOpenTrip": "function",
     "tireLotOrigin": "function",
     "tireLotSelect": "function",
     "tireLotSelected": "getter",
@@ -3152,6 +3154,7 @@
     "tireLotSourcesLoad": "function",
     "tireLotStatus": "function",
     "tireLotTrap": "function",
+    "tireLotTripLabel": "function",
     "tireLotVehicleType": "value:string",
     "tireLots": "value:object",
     "tireLotsLoad": "function",

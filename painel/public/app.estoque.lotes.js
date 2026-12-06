@@ -14,6 +14,19 @@ window.PAINEL_MODULES.estoqueLotes = function () {
     },
     tireLotIcons() { this.$nextTick(() => window.lucide?.createIcons()); },
     tireLotStatus(row) { return ({ open: 'Aberto', pending: 'A caminho', closed: 'Esgotado', cancelled: 'Cancelado' })[row?.status] || '—'; },
+    tireLotMoney(value) {
+      return value == null ? '—' : this.formatCurrency(Number(value));
+    },
+    tireLotTripLabel(lot) {
+      if (lot.status === 'cancelled') return 'Compra cancelada · fora do rateio';
+      if (lot.trip?.code) return 'Viagem ' + lot.trip.code;
+      if (lot.trip_linked) return 'Viagem vinculada';
+      return lot.origin_type === 'separation' ? 'Separação de estoque' : 'Sem viagem vinculada';
+    },
+    async tireLotOpenTrip() {
+      const id = this.tireLotSelected?.trip?.id;
+      if (id && this.hasPanelModule('compras')) await this.viagemAbrir(id);
+    },
     tireLotDate(value, time = false) {
       if (!value) return '—';
       return new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: 'short',

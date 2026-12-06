@@ -65,8 +65,8 @@
     const hero = card('vg-hero'); hero.append(node('p', '', 'Custo por pneu com os gastos'), node('strong', 'vg-total', money(d.summary.cost_per_tire)),
       node('p', '', d.summary.tires + ' pneus · ' + money(d.summary.total) + ' no total'));
     if (d.summary.provisional) hero.append(node('small', '', 'Provisório — falta conferir ' + d.summary.pending_purchases + ' compra(s)'));
-    host.append(hero); const note = node('p', 'vg-info'); note.append(icon('info'), node('span', '', 'O custo no estoque não muda.'));
-    note.title = 'Inclui gastos da viagem. O custo do pneu no estoque continua sendo só a compra (pneu + frete do fornecedor).'; host.append(note);
+    host.append(hero); const note = node('p', 'vg-info'); note.append(icon('info'), node('span', '', 'Em Estoque → Lotes, consulte a parcela da viagem por pneu.'));
+    note.title = 'Cada lote soma ao próprio custo de compra a parcela dos gastos da viagem. O Financeiro registra esses gastos nas despesas de origem.'; host.append(note);
     const totals = node('div', 'vg-summary-pair'); totals.append(line('Compras', d.summary.purchases, 'cart'), line('Gastos', d.summary.expenses, 'wallet')); host.append(totals);
     const tabs = node('div', 'vg-tabs'); [['purchases', 'Compras'], ['expenses', 'Gastos']].forEach(([key, label]) => {
       const b = button(label, () => { s.tab = key; detail(); }); b.setAttribute('aria-pressed', String(s.tab === key)); tabs.append(b);
