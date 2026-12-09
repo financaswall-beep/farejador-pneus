@@ -43,6 +43,8 @@
       const copy = document.createElement('span');
       const name = document.createElement('strong'); name.textContent = line.quantity + '× ' + (!Caixa.isPartner() && line.product.tire_size || productTitle(line.product));
       const description = document.createElement('small'); description.textContent = line.product.product_name;
+      const partner = Caixa.isPartner();
+      if (partner && catalogView) description.textContent = catalogView.productDetails(line.product);
       if (!Caixa.isPartner() && catalogView) {
         row.appendChild(catalogView.productImage(line.product));
         description.textContent = catalogView.productDetails(line.product);
@@ -50,22 +52,28 @@
       const official = document.createElement('small'); official.className = 'checkout-reference-price';
       official.textContent = 'Preço oficial: ' + Caixa.currency.format(Number(line.referencePrice));
       const matrix = !Caixa.isPartner() && Boolean(catalogView);
-      if (matrix) official.hidden = Number(line.negotiatedPrice) === Number(line.referencePrice);
+      official.hidden = Number(line.negotiatedPrice) === Number(line.referencePrice);
       copy.append(name, description);
       if (!matrix) copy.appendChild(official);
       const editor = priceEditor(line, function () {
         amount.textContent = line.negotiatedPrice == null ? 'Preço inválido' : Caixa.currency.format(Number(line.negotiatedPrice) * line.quantity);
-        if (matrix) official.hidden = Number(line.negotiatedPrice) === Number(line.referencePrice);
+        official.hidden = Number(line.negotiatedPrice) === Number(line.referencePrice);
       });
       const amount = document.createElement('strong'); amount.className = 'checkout-negotiated-total';
       amount.textContent = Caixa.currency.format(Number(line.negotiatedPrice) * line.quantity);
       row.append(copy, editor);
       if (matrix) row.appendChild(official);
-      row.appendChild(amount);
+      if (partner) {
+        const group = document.createElement('div'); group.className = 'review-item-amount';
+        const caption = document.createElement('small'); caption.textContent = 'Subtotal';
+        group.append(caption, amount); row.appendChild(group);
+        const fieldLabel = editor.querySelector('.checkout-negotiated-label');
+        if (fieldLabel) fieldLabel.textContent = 'Preço unitário';
+      } else row.appendChild(amount);
       return row;
     }
 
-    function priceEditor(line, changed = function () {}) {
+    function priceEditor(line, changed = function () {}, { draft = false } = {}) {
       const editor = document.createElement('label'); editor.className = 'checkout-negotiated-price';
       const label = document.createElement('span'); label.className = 'checkout-negotiated-label'; label.textContent = 'Preço nesta venda';
       const field = document.createElement('span'); field.className = 'checkout-negotiated-field';
@@ -81,10 +89,11 @@
       input.addEventListener('input', function () {
         if (checkout.busy || checkout.pendingAttempt || checkout.recoveryBlocked) return;
         const price = parseNegotiatedPrice(input.value);
-        line.negotiatedPrice = price; checkout.idempotencyKey = null;
+        line.negotiatedPrice = price;
+        if (!draft) checkout.idempotencyKey = null;
         input.classList.toggle('invalid', price == null);
         changed();
-        updateReviewSummary(); renderCart();
+        if (!draft) { updateReviewSummary(); renderCart(); }
       });
       input.addEventListener('blur', function () {
         if (line.negotiatedPrice != null) input.value = Number(line.negotiatedPrice).toFixed(2).replace('.', ',');

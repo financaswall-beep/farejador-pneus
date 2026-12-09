@@ -106,9 +106,8 @@
     const customerDisplay = checkout.customerName === 'Cliente Balcão'
       ? 'Balcão' : (checkout.customerName || 'Balcão');
     ui.customerLabel.textContent = 'Cliente: ' + customerDisplay;
-    ui.itemsLabel.textContent = totals.quantity === 0
-      ? 'Carrinho vazio'
-      : totals.quantity + (totals.quantity === 1 ? ' item' : ' itens');
+    const itemCount = Caixa.isPartner() ? checkout.cart.size : totals.quantity;
+    ui.itemsLabel.textContent = itemCount ? itemCount + (itemCount === 1 ? ' item' : ' itens') : 'Carrinho vazio';
     ui.total.textContent = Caixa.currency.format(totals.total);
     if (!totals.valid) ui.total.textContent = 'Revise os preços';
     ui.reviewButton.disabled = totals.quantity === 0 || !totals.valid || checkout.busy;
@@ -128,8 +127,11 @@
     ui.customerNameInput.value = ['Balcão', 'Cliente Balcão'].includes(checkout.customerName)
       ? '' : checkout.customerName;
     ui.customerPhoneInput.value = checkout.customerPhone;
+    Caixa.partnerCustomerPhone.open();
     elements.customerModal.classList.remove('hidden');
-    window.setTimeout(function () { ui.customerNameInput.focus(); }, 20);
+    window.setTimeout(function () {
+      if (!elements.customerModal.classList.contains('hidden') && !ui.customerForm.contains(document.activeElement)) ui.customerNameInput.focus();
+    }, 20);
   }
 
   function closeCustomer() {
@@ -139,8 +141,14 @@
   function openReview() {
     if (checkout.cart.size === 0 || checkout.recoveryBlocked) return;
     ui.submitError.textContent = '';
-    elements.checkoutReviewModal.querySelector('header p').textContent = Caixa.isPartner() ? 'Conferência obrigatória' : 'Confira antes de confirmar';
+    elements.checkoutReviewModal.querySelector('header p').textContent = Caixa.isPartner() ? 'Balcão' : 'Confira antes de confirmar';
     const actions = elements.checkoutReviewModal.querySelector('.checkout-review-actions'), back = actions.querySelector('[data-close-checkout]');
+    if (Caixa.isPartner()) {
+      const editLabel = document.createElement('span'), lockedLabel = document.createElement('span');
+      editLabel.className = 'review-edit-label'; editLabel.textContent = 'Editar venda';
+      lockedLabel.className = 'review-locked-label'; lockedLabel.textContent = 'Voltar ao balcão';
+      back.replaceChildren(editLabel, lockedLabel);
+    } else back.textContent = 'Voltar';
     if (Caixa.isPartner()) actions.insertBefore(back, ui.confirmButton); else actions.appendChild(back);
     ui.reviewContent.replaceChildren();
     document.getElementById('checkout-review-total-slot').replaceChildren();
@@ -180,9 +188,15 @@
     amount.dataset.checkoutReviewTotal = 'true';
     amount.textContent = Caixa.currency.format(cartTotals().total);
     total.append(label, amount);
+    if (Caixa.isPartner()) {
+      const heading = document.createElement('div'); heading.className = 'partner-review-items-title';
+      const title = document.createElement('h3'); title.textContent = 'Itens da venda';
+      const count = document.createElement('span'), quantity = cartTotals().quantity;
+      count.textContent = quantity + (quantity === 1 ? ' unidade' : ' unidades');
+      heading.append(title, count); ui.reviewContent.appendChild(heading);
+    }
     ui.reviewContent.append(items, meta);
-    if (!Caixa.isPartner()) document.getElementById('checkout-review-total-slot').appendChild(total);
-    else ui.reviewContent.appendChild(total);
+    document.getElementById('checkout-review-total-slot').appendChild(total);
     updateReviewSummary();
     if (checkout.pendingAttempt) { ui.submitError.textContent = Caixa.checkoutPendingMessage; ui.confirmButton.textContent = 'VERIFICAR VENDA'; }
     elements.checkoutReviewModal.classList.remove('hidden');
@@ -235,8 +249,10 @@
   ui.customerForm.addEventListener('submit', function (event) {
     event.preventDefault();
     if (checkout.busy || checkout.pendingAttempt || checkout.recoveryBlocked) return;
+    const phone = Caixa.isPartner() ? Caixa.partnerCustomerPhone.read() : ui.customerPhoneInput.value.trim();
+    if (phone === null) return;
     checkout.customerName = ui.customerNameInput.value.trim() || 'Cliente Balcão';
-    checkout.customerPhone = ui.customerPhoneInput.value.trim();
+    checkout.customerPhone = phone;
     checkout.idempotencyKey = null;
     closeCustomer();
     renderCart();

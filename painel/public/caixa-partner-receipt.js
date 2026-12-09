@@ -96,7 +96,10 @@
     content.replaceChildren();
     const overview = U.node('section', null, 'pr-overview');
     const heading = U.node('div', null, 'pr-order-heading');
-    heading.append(U.node('strong', 'Pedido ' + labels.orderLabel(receipt.order_number)), statusBadge(receipt.status));
+    const number = labels.orderLabel(receipt.order_number);
+    const title = U.node('strong');
+    title.append(U.node('span', 'Venda ' + number, 'pr-sale-title'), U.node('span', 'Pedido ' + number, 'pr-paper-title'));
+    heading.append(title, statusBadge(receipt.status));
     const meta = U.node('div', null, 'pr-meta');
     meta.append(field('Data', C.dateTime.format(new Date(receipt.created_at)).replace(', ', ' · ')),
       field('Pagamento', labels.paymentLabel(receipt.payment_method)));

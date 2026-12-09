@@ -74,7 +74,11 @@ export function registerCaixaStaticRoutes(fastify: FastifyInstance, flagGate: Fl
   text('/operacao/caixa-partner-hours.js', 'caixa-partner-hours.js', 'text/javascript; charset=utf-8');
   text('/operacao/caixa-partner-hours.css', 'caixa-partner-hours.css', 'text/css; charset=utf-8');
   text('/operacao/caixa-partner-replenishment.js', 'caixa-partner-replenishment.js', 'text/javascript; charset=utf-8');
+  text('/operacao/caixa-partner-customer-phone.js', 'caixa-partner-customer-phone.js', 'text/javascript; charset=utf-8');
   text('/operacao/caixa-partner-orders-layout.css', 'caixa-partner-orders-layout.css', 'text/css; charset=utf-8');
+  for (const file of ['caixa-partner-sale-detail', 'caixa-partner-item-picker', 'caixa-partner-customer-sheet', 'caixa-partner-counter-edit', 'caixa-partner-review']) {
+    text(`/operacao/${file}.css`, `${file}.css`, 'text/css; charset=utf-8');
+  }
   text('/operacao/caixa-partner-operator.css', 'caixa-partner-operator.css', 'text/css; charset=utf-8');
   text('/operacao/caixa-partner-counter.css', 'caixa-partner-counter.css', 'text/css; charset=utf-8');
   text('/operacao/caixa-partner-sales-screen.css', 'caixa-partner-sales-screen.css', 'text/css; charset=utf-8');
