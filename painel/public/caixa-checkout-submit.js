@@ -42,11 +42,19 @@
     checkout.cart.clear(); checkout.idempotencyKey = null;
     C.elements.checkoutReviewModal.classList.add('hidden');
     runtime.renderCart();
-    await C.loadCatalog();
-    if (!C.isPartner()) void C.loadSales();
-    if (!C.isPartner() && payload.receipt) {
-      C.elements.receiptModal.classList.remove('hidden');
-      C.renderReceipt(payload.receipt);
+    if (C.isPartner() && C.partnerHome?.currentTab() === 'partner-cash') {
+      // A próxima venda começa sem os dados do cliente e do pagamento anterior.
+      C.bindCheckoutSession(saleSession);
+      C.state.weekOffset = 0;
+      C.state.selectedSalesDay = null;
+      C.partnerHome.open('partner-sales', true);
+    } else {
+      await C.loadCatalog();
+      if (!C.isPartner()) void C.loadSales();
+      if (!C.isPartner() && payload.receipt) {
+        C.elements.receiptModal.classList.remove('hidden');
+        C.renderReceipt(payload.receipt);
+      }
     }
     C.showToast(payload.status === 'cancelled' ? 'Esta venda já foi registrada e cancelada. Confira o histórico.'
       : 'Venda registrada, estoque baixado e financeiro atualizado.');

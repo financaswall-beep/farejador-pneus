@@ -13,9 +13,6 @@
   font-weight: 400 900;
   font-display: swap;
 }
-.caixa-app.is-partner-home:has(#partner-home-screen[data-view='waiting']) {
-  --ph-metal: url('/operacao/assets/partner-steel-v3.webp');
-}
 .is-partner-home #partner-home-screen[data-view='waiting'] {
   padding: 5px 16px 16px;
   scrollbar-gutter: auto;

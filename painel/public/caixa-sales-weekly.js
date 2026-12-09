@@ -61,10 +61,13 @@
   function renderSelectionCopy(payload) {
     const day = selectedDay(payload);
     const label = day ? readableDay(day.date) : '';
-    elements.weeklyTotalLabel.textContent = day ? `Faturamento de ${label}` : 'Faturamento da semana';
+    const partner = Caixa.isPartner();
+    elements.weeklyTotalLabel.textContent = partner
+      ? (day ? 'Vendido no dia' : 'Vendido por mim')
+      : (day ? `Faturamento de ${label}` : 'Faturamento da semana');
     elements.weeklySummaryTitle.textContent = day ? `Resumo de ${label}` : 'Resumo semanal';
     elements.salesListTitle.textContent = day ? `Vendas de ${label}`
-      : (Caixa.isPartner() ? 'Minhas vendas recentes' : 'Vendas recentes');
+      : (partner ? 'Histórico da semana' : 'Vendas recentes');
     document.getElementById('weekly-scope-label').textContent = payload.sales_scope === 'matrix'
       ? 'Vendas da Matriz · bot e equipe' : 'Somente suas vendas';
     document.getElementById('weekly-commission-label').textContent = payload.sales_scope === 'matrix'
@@ -84,7 +87,7 @@
     const activeSummary = selectedDay(payload) || summary;
     elements.weeklySummary.classList.remove('hidden');
     elements.weeklyRange.textContent = weeklyRangeLabel(series);
-    elements.weeklyWeekState.textContent = offset === 0 ? 'Semana atual'
+    elements.weeklyWeekState.textContent = offset === 0 ? (Caixa.isPartner() ? 'Esta semana' : 'Semana atual')
       : (offset === -1 ? 'Semana anterior' : Math.abs(offset) + ' semanas atrás');
     elements.weeklyPrev.disabled = offset <= -52;
     elements.weeklyNext.disabled = offset >= 0;
@@ -121,9 +124,10 @@
       value.className = 'weekly-bar-value';
       value.textContent = Number(day.revenue || 0) ? Number(day.revenue).toFixed(2).replace('.', ',') : '0';
       const bar = document.createElement('i');
-      const ratio = Math.max(0.03, Number(day.revenue || 0) / axisMax);
+      const ratio = Math.max(Caixa.isPartner() ? 0 : 0.03, Number(day.revenue || 0) / axisMax);
       bar.style.height = (ratio * 100) + '%';
-      value.style.bottom = Math.min(160, 38 + ratio * 136) + 'px';
+      value.style.bottom = Caixa.isPartner()
+        ? `calc(36px + (100% - 34px) * ${ratio})` : Math.min(160, 38 + ratio * 136) + 'px';
       const weekday = document.createElement('small');
       weekday.textContent = weekdayFormat.format(date).replace('.', '');
       const dayNumber = document.createElement('b');

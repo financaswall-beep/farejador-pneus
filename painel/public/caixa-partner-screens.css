@@ -62,7 +62,6 @@
 .is-partner-home .ps-photo-preview img { display: block; width: 100%; max-height: 300px; object-fit: contain; }
 .is-partner-home .ps-photo-preview span { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 30px; height: 30px; color: #fff; background: #172220; border-radius: 50%; font-size: 25px; }
 /* Pedidos do parceiro: informações em placas e ações em botões verdes. */
-.caixa-app.is-partner-home:has(.ps-home--notices) { --ph-metal: url('/operacao/assets/partner-steel-v3.webp'); }
 .is-partner-home #partner-home-screen[data-view='home']:has(.ps-home--notices) {
   align-items: stretch; justify-content: flex-start; scrollbar-gutter: auto; padding: 0;
 }
@@ -71,9 +70,6 @@
   box-sizing: border-box; min-height: 100%; padding: 6px 16px 22px;
   font-family: 'Partner Condensed','Arial Narrow',Arial,sans-serif;
   background: url('/operacao/assets/partner-idle-background-v1.webp') center/100% 100% no-repeat;
-}
-.caixa-app.is-partner-home:has(.ps-home--notices) .ph-store {
-  font-family: 'Partner Condensed','Arial Narrow',Arial,sans-serif; font-size: clamp(19px,5.4vw,24px);
 }
 .is-partner-home .ps-home--notices .ps-home-status {
   gap: 12px; margin: 0 4px 12px; padding: 8px 0 16px;

@@ -74,6 +74,11 @@ export function registerCaixaStaticRoutes(fastify: FastifyInstance, flagGate: Fl
   text('/operacao/caixa-partner-hours.js', 'caixa-partner-hours.js', 'text/javascript; charset=utf-8');
   text('/operacao/caixa-partner-hours.css', 'caixa-partner-hours.css', 'text/css; charset=utf-8');
   text('/operacao/caixa-partner-replenishment.js', 'caixa-partner-replenishment.js', 'text/javascript; charset=utf-8');
+  text('/operacao/caixa-partner-orders-layout.css', 'caixa-partner-orders-layout.css', 'text/css; charset=utf-8');
+  text('/operacao/caixa-partner-operator.css', 'caixa-partner-operator.css', 'text/css; charset=utf-8');
+  text('/operacao/caixa-partner-counter.css', 'caixa-partner-counter.css', 'text/css; charset=utf-8');
+  text('/operacao/caixa-partner-sales-screen.css', 'caixa-partner-sales-screen.css', 'text/css; charset=utf-8');
+  text('/operacao/caixa-partner-orientation.js', 'caixa-partner-orientation.js', 'text/javascript; charset=utf-8');
   text('/operacao/caixa-partner-home.css', 'caixa-partner-home.css', 'text/css; charset=utf-8');
   text('/operacao/caixa-partner-screens.css', 'caixa-partner-screens.css', 'text/css; charset=utf-8');
   text('/operacao/caixa-partner-photo.css', 'caixa-partner-photo.css', 'text/css; charset=utf-8');

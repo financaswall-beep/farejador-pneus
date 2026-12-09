@@ -83,6 +83,7 @@
       }
     }
     el.appendChild(soundRow());
+    if (C.partnerOrientation) el.appendChild(C.partnerOrientation.card());
     const logout = action('SAIR DA CONTA', () => C.elements.logout.click(), 'secondary');
     logout.prepend(icon('exit')); logout.classList.add('ps-store-logout'); pins(logout); el.appendChild(logout); return el;
   }

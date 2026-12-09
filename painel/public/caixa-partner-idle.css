@@ -39,11 +39,6 @@
   line-height: 1.2;
   letter-spacing: -.02em;
 }
-.caixa-app.is-partner-home:has(.ps-home--idle) .ph-store {
-  font-family: 'Partner Condensed', 'Arial Narrow', Arial, sans-serif;
-  font-size: clamp(19px, 5.4vw, 24px);
-  letter-spacing: -.025em;
-}
 @media (max-height: 650px) {
   .is-partner-home .ps-home--idle { padding: 24px 12px 36px; }
   .is-partner-home .ps-home--idle .ps-home-status { gap: 14px; }

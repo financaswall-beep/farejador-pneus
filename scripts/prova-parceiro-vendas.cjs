@@ -1,5 +1,5 @@
 // Dados de Vendas somente para a prévia local. Não acessa banco ou Chatwoot.
-function salesFixture(url) {
+function salesFixture(url, counterSales = []) {
   const path = url.pathname;
   if (!path.includes('/api/minhas-vendas')) return null;
   const offset = Math.max(-52, Math.min(0, Number(url.searchParams.get('week') || 0)));
@@ -34,6 +34,8 @@ function salesFixture(url) {
   });
   const detailId = path.split('/minhas-vendas/')[1];
   if (detailId) {
+    const counterReceipt = counterSales.find(receipt => receipt.order_id === detailId);
+    if (counterReceipt) return counterReceipt;
     // O recibo funciona também depois de abrir uma semana anterior.
     const detailUrl = new URL(url); detailUrl.pathname = path.split('/minhas-vendas/')[0] + '/minhas-vendas';
     for (let week = 0; week >= -52; week--) {
@@ -45,10 +47,22 @@ function salesFixture(url) {
     }
     return null;
   }
+  const recent = [];
+  const clock = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' });
+  for (const receipt of counterSales) {
+    const date = clock.format(new Date(receipt.created_at));
+    const day = series.find(point => point.date === date);
+    if (!day) continue;
+    day.revenue = Math.round((day.revenue + receipt.total_amount) * 100) / 100;
+    day.sales_count++;
+    day.items_quantity += receipt.items_quantity;
+    day.average_ticket = Math.round(day.revenue * 100 / day.sales_count) / 100;
+    recent.push(receipt);
+  }
   const summary = series.reduce((sum, day) => ({ revenue: sum.revenue + day.revenue, sales_count: sum.sales_count + day.sales_count,
     items_quantity: sum.items_quantity + day.items_quantity, commission_amount: sum.commission_amount + day.commission_amount }),
     { revenue: 0, sales_count: 0, items_quantity: 0, commission_amount: 0 });
   summary.average_ticket = summary.sales_count ? Math.round(summary.revenue / summary.sales_count * 100) / 100 : 0;
-  return { week_offset: offset, summary, daily_series: series, sales: sales.reverse() };
+  return { week_offset: offset, summary, daily_series: series, sales: recent.reverse().concat(sales.reverse()) };
 }
 module.exports = { salesFixture };
