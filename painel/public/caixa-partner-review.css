@@ -1,0 +1,120 @@
+/* Conferência do rascunho no Balcão do parceiro. */
+.is-partner-checkout #checkout-review-modal {
+  --review-metal:url('/operacao/assets/partner-steel-v3.webp');
+  --review-plate:linear-gradient(115deg,#ffffffb0,#ffffff30 68%,#cbd1d82e),var(--review-metal) center/cover;
+  --review-type:'Partner Condensed','Arial Narrow',Arial,sans-serif;
+  --review-green:#075635;
+  --review-rule:#9ba59f;
+  --review-bevel:inset 0 1px 1px #fff,inset 0 -1px 1px #6375696b,0 2px 3px #324c3e57;
+  --review-gap:clamp(12px,3.5vw,24px);
+  height:var(--partner-ios-height,100dvh); padding:max(8px,env(safe-area-inset-top)) 0 0;
+  box-sizing:border-box; color:#101611; font-family:var(--review-type);
+}
+.is-partner-checkout #checkout-review-modal .account-modal-backdrop {background:#11261b80;backdrop-filter:blur(2px)}
+.is-partner-checkout #checkout-review-modal .checkout-review-sheet {
+  width:100%; max-height:100%; min-height:0; display:flex; flex-direction:column; overflow:hidden;
+  border:1px solid #859188; border-radius:18px 18px 0 0; background:var(--review-plate); box-shadow:0 -3px 16px #142b214c;
+}
+.is-partner-checkout #checkout-review-modal header {
+  flex:none; align-items:center; padding:clamp(12px,2.6vw,20px) var(--review-gap); border-bottom:2px solid #176845;
+  background:var(--review-plate); box-shadow:inset 0 2px #fff9,0 2px 3px #304b3933;
+}
+.is-partner-checkout #checkout-review-modal header p {
+  margin:0 0 3px; color:var(--review-green); font:800 clamp(13px,2.5vw,19px)/1.1 var(--review-type); letter-spacing:.06em;
+}
+.is-partner-checkout #checkout-review-modal header h2 {
+  margin:0; color:#0d140f; font:900 clamp(30px,6vw,49px)/1.02 var(--review-type); letter-spacing:-.03em;
+}
+.is-partner-checkout #checkout-review-modal header button,
+.is-partner-checkout #checkout-review-modal .checkout-review-actions [data-close-checkout] {
+  border:1px solid #8a978f; border-radius:8px; color:#075334; background:var(--review-plate); box-shadow:var(--review-bevel);
+}
+.is-partner-checkout #checkout-review-modal header button {
+  width:46px; min-height:46px; flex:0 0 46px; color:#114e34; font:500 30px/1 var(--review-type);
+}
+.is-partner-checkout #checkout-review-content {
+  flex:1 1 auto; min-height:0; overflow:auto; overscroll-behavior:contain; padding:var(--review-gap); display:grid; align-content:start; gap:12px;
+}
+.is-partner-checkout #checkout-review-modal .partner-review-items-title {
+  display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:3px 8px; margin:0 0 -4px;
+}
+.is-partner-checkout #checkout-review-modal .partner-review-items-title h3 {margin:0;font:850 clamp(22px,4vw,33px)/1.07 var(--review-type)}
+.is-partner-checkout #checkout-review-modal .partner-review-items-title span {color:#405648;font:650 clamp(15px,2.7vw,21px)/1.1 var(--review-type)}
+.is-partner-checkout #checkout-review-modal .checkout-review-items,
+.is-partner-checkout #checkout-review-modal .checkout-review-meta {
+  min-width:0; margin:0; border:1px solid var(--review-rule); border-radius:10px; background:var(--review-plate); box-shadow:var(--review-bevel);
+}
+.is-partner-checkout #checkout-review-modal .checkout-review-items {display:block;padding:0 clamp(12px,2.5vw,20px)}
+.is-partner-checkout #checkout-review-modal .checkout-review-line {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"item subtotal" "price price";
+  align-items:center; gap:7px 12px; padding:clamp(10px,1.8vw,15px) 0; min-width:0;
+}
+.is-partner-checkout #checkout-review-modal .checkout-review-line + .checkout-review-line {border-top:1px solid var(--review-rule);box-shadow:inset 0 1px #ffffffd1}
+.is-partner-checkout #checkout-review-modal .checkout-review-line > span:first-child {gap:3px}
+.is-partner-checkout #checkout-review-modal .checkout-review-line > span:first-child > strong {
+  color:#101914; white-space:normal; overflow-wrap:anywhere; font:850 clamp(21px,4.1vw,32px)/1.1 var(--review-type); letter-spacing:-.02em;
+}
+.is-partner-checkout #checkout-review-modal .checkout-review-items small {
+  color:#405247; white-space:normal; overflow-wrap:anywhere; font:520 clamp(15px,2.6vw,20px)/1.16 var(--review-type);
+}
+.is-partner-checkout #checkout-review-modal .review-item-amount {grid-area:subtotal;display:grid;place-items:end;gap:1px}
+.is-partner-checkout #checkout-review-modal .review-item-amount small {font-size:clamp(12px,2.4vw,17px)}
+.is-partner-checkout #checkout-review-modal .checkout-negotiated-total {
+  min-width:0; grid-area:auto; font:850 clamp(24px,4vw,35px)/1.1 var(--review-type); color:var(--review-green); white-space:normal; overflow-wrap:anywhere;
+}
+.is-partner-checkout #checkout-review-modal .checkout-negotiated-price {
+  display:flex; justify-content:space-between; width:100%; box-sizing:border-box; padding:0; background:none; border-radius:0;
+}
+.is-partner-checkout #checkout-review-modal .checkout-negotiated-label {color:#20382a;font:700 clamp(16px,2.7vw,22px)/1.1 var(--review-type)}
+.is-partner-checkout #checkout-review-modal .checkout-negotiated-field {
+  width:min(45%,190px); min-width:100px; min-height:44px; border:1px solid #7e9485; border-radius:7px; box-sizing:border-box;
+  background:linear-gradient(#eff4ef,#fff 45%); box-shadow:inset 0 2px 3px #24473424,0 1px #fff;
+}
+.is-partner-checkout #checkout-review-modal .checkout-negotiated-field:focus-within {outline:2px solid #087447;outline-offset:1px}
+.is-partner-checkout #checkout-review-modal .checkout-negotiated-field b {color:#33573e;font:750 clamp(15px,2.6vw,19px)/1.1 var(--review-type)}
+.is-partner-checkout #checkout-review-modal .checkout-negotiated-field input {
+  width:100%; min-width:0; min-height:42px; padding:4px 8px; color:#0b432a; font:770 clamp(19px,3.4vw,26px)/1.1 var(--review-type);
+}
+.is-partner-checkout #checkout-review-modal .checkout-negotiated-field input.invalid {color:#9c1d2f}
+.is-partner-checkout #checkout-review-modal .checkout-review-meta {grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:0; padding:10px clamp(12px,2.5vw,20px)}
+.is-partner-checkout #checkout-review-modal .checkout-review-meta > div {display:grid;gap:3px;align-content:start;justify-content:stretch}
+.is-partner-checkout #checkout-review-modal .checkout-review-meta > div + div {border-left:1px solid var(--review-rule);padding-left:12px;box-shadow:inset 1px 0 #fff9}
+.is-partner-checkout #checkout-review-modal .checkout-review-meta dt {font:600 clamp(15px,2.7vw,20px)/1.06 var(--review-type);color:#405548}
+.is-partner-checkout #checkout-review-modal .checkout-review-meta dd {margin:0;overflow-wrap:anywhere;font:800 clamp(20px,3.6vw,29px)/1.08 var(--review-type);color:#15271b}
+.is-partner-checkout #checkout-review-modal #checkout-review-total-slot {
+  flex:none; padding:10px var(--review-gap) 0; border-top:1px solid var(--review-rule);box-shadow:inset 0 1px #fff;
+}
+.is-partner-checkout #checkout-review-modal .checkout-review-total {
+  align-items:baseline; flex-wrap:wrap; gap:0 10px; border:none; padding:0;
+}
+.is-partner-checkout #checkout-review-modal .checkout-review-total span {color:#14261a;font:750 clamp(20px,3.8vw,30px)/1.1 var(--review-type)}
+.is-partner-checkout #checkout-review-modal .checkout-review-total strong {color:var(--review-green);font:900 clamp(31px,6vw,52px)/1.1 var(--review-type);letter-spacing:-.035em;margin-left:auto;overflow-wrap:anywhere}
+.is-partner-checkout #checkout-submit-error {min-height:0; margin:6px var(--review-gap) 0; color:#932c2f; font:650 clamp(15px,2.8vw,20px)/1.15 var(--review-type)}
+.is-partner-checkout #checkout-submit-error:empty {display:none}
+.is-partner-checkout #checkout-review-modal .checkout-review-actions {
+  flex:none; padding:9px var(--review-gap) max(12px,env(safe-area-inset-bottom)); grid-template-columns:minmax(0,1fr) minmax(0,1.28fr); gap:9px;
+}
+.is-partner-checkout #checkout-review-modal .checkout-review-actions button {
+  min-height:48px;height:auto;padding:7px 3px; font:800 clamp(18px,3.8vw,29px)/1.08 var(--review-type);
+}
+.is-partner-checkout #checkout-confirm-button {
+  border:1px solid #064c30; border-radius:8px; color:#fff; background:linear-gradient(155deg,#098653,#00643b 47%,#003720);
+  box-shadow:inset 0 1px 1px #8bc9a5,inset 0 -2px 1px #00331d,0 2px 3px #193e2a82;
+}
+.is-partner-checkout #checkout-confirm-button:disabled {filter:grayscale(.7);opacity:.65}
+.is-partner-checkout #checkout-review-modal :is(button,input):focus-visible {outline:3px solid #0b7947;outline-offset:2px}
+.is-partner-checkout #checkout-review-modal .review-locked-label,
+.is-partner-checkout #checkout-review-modal:has(.checkout-negotiated-field input:disabled) .review-edit-label {display:none}
+.is-partner-checkout #checkout-review-modal:has(.checkout-negotiated-field input:disabled) .review-locked-label {display:inline}
+@media(min-width:600px) {
+  .is-partner-checkout #checkout-review-modal {place-items:center;padding:16px}
+  .is-partner-checkout #checkout-review-modal .checkout-review-sheet {width:min(100%,780px);border-radius:18px;max-height:100%}
+  .is-partner-checkout #checkout-review-modal .checkout-review-line {grid-template-columns:minmax(0,1fr) minmax(120px,26%) minmax(115px,24%);grid-template-areas:"item price subtotal"}
+  .is-partner-checkout #checkout-review-modal .checkout-negotiated-price {display:grid;gap:3px}
+  .is-partner-checkout #checkout-review-modal .checkout-negotiated-field {width:100%;max-width:180px}
+  .is-partner-checkout #checkout-review-modal .checkout-review-actions button {min-height:58px}
+}
+@media(max-height:480px) {
+  .is-partner-checkout #checkout-review-modal .checkout-review-sheet {overflow:auto;display:block}
+  .is-partner-checkout #checkout-review-content {overflow:visible}
+}

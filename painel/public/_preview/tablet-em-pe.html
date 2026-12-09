@@ -32,6 +32,46 @@ ajustar();
 window.addEventListener('resize', ajustar);
 if ('ResizeObserver' in window) new ResizeObserver(ajustar).observe(document.documentElement);
 const cenario = params.get('cenario') === 'avisos' ? 'avisos' : 'vazio';
-app.src = '/_preview/parceiro?acesso=vendas&cenario=' + cenario + (['#pedidos', '#vendas'].includes(location.hash) ? location.hash : '#balcao');
+// Estes atalhos usam apenas a sessão fictícia da prévia. Nunca confirmam a venda.
+const adicionar = '#checkout-add-item';
+const telas = new Map([
+  ['itens', ['#balcao', adicionar]],
+  ['cliente', ['#balcao', '#checkout-customer-button']],
+  ['detalhes', ['#vendas', '#sales-list .receipt-button']],
+]);
+const modo = params.get('abrir');
+const comItem = ['carrinho', 'preco', 'revisao'].includes(modo);
+const atalho = telas.get(modo);
+if (atalho || comItem) {
+  app.addEventListener('load', () => {
+    const pagina = app.contentDocument;
+    const buscar = (seletor) => pagina.querySelector(seletor);
+    const passos = comItem ? [
+      () => buscar(adicionar),
+      () => Array.from(pagina.querySelectorAll('#checkout-picker[open] .catalog-product'))
+        .find(produto => produto.textContent.includes('80/100-14'))?.querySelector('.catalog-add'),
+      () => buscar('#checkout-lines .co-line') && buscar('#checkout-picker-done'),
+    ] : [() => buscar(atalho[1])];
+    if (comItem && params.get('unidades') === '2') passos.push(() => buscar('#checkout-lines button[aria-label^="Aumentar quantidade"]'));
+    if (modo === 'preco') passos.push(() => buscar('#checkout-lines .co-line-price'));
+    if (modo === 'revisao') passos.push(() => buscar('#checkout-review-button'));
+    function avancar() {
+      while (passos.length) {
+        const botao = passos[0]();
+        if (!botao || botao.disabled || !botao.getClientRects().length) return;
+        passos.shift();
+        botao.click();
+      }
+      observador.disconnect();
+      clearTimeout(prazo);
+    }
+    const observador = new MutationObserver(avancar);
+    const prazo = setTimeout(() => observador.disconnect(), 15000);
+    observador.observe(pagina.body, { childList: true, subtree: true, attributes: true });
+    avancar();
+  }, { once: true });
+}
+const aba = comItem ? '#balcao' : atalho ? atalho[0] : ['#pedidos', '#vendas'].includes(location.hash) ? location.hash : '#balcao';
+app.src = '/_preview/parceiro?acesso=vendas&cenario=' + cenario + aba;
 </script>
 </html>

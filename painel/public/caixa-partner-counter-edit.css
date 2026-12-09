@@ -1,0 +1,108 @@
+/* Balcão do parceiro: controles e subtotal pertencem a cada produto. */
+.is-partner-checkout #cash-panel > .co-items:has(.co-line),
+.is-partner-checkout .co-lines:not(:empty) { flex:0 0 auto; align-content:start; }
+.is-partner-checkout #cash-panel:has(.co-line):not(.hidden) { flex-grow:0; }
+.is-partner-checkout .co-items:has(.co-line) > header { margin-bottom:3px; }
+.is-partner-checkout .co-line {
+  display:grid; grid-template-columns:clamp(58px,21cqi,138px) minmax(0,1fr);
+  grid-template-areas:"foto titulo" "foto descricao" "foto preco" "faixa faixa";
+  align-items:center; align-content:start; gap:2px clamp(8px,2.5cqi,22px); padding:9px 0 4px;
+}
+.is-partner-checkout .co-line-body { display:contents; }
+.is-partner-checkout #cash-panel .co-line .catalog-product-visual { grid-area:foto; align-self:center; height:clamp(86px,26.7cqi,145px); min-height:0; }
+.is-partner-checkout .co-line-title { grid-area:titulo; margin:0; padding:0; font-size:clamp(21px,5.7cqi,44px); line-height:1.07; align-self:end; overflow-wrap:anywhere; }
+.is-partner-checkout .co-line-meta { grid-area:descricao; margin:0; color:#405048; font-size:clamp(15px,3.1cqi,23px); font-weight:600; line-height:1.1; align-self:start; }
+.is-partner-checkout .pc-line-rate {
+  grid-area:preco; display:flex; flex-wrap:wrap; align-items:end; gap:5px clamp(7px,2.3cqi,18px); margin-top:5px;
+}
+.is-partner-checkout .pc-unit-price { display:grid; min-width:0; gap:2px; }
+.is-partner-checkout .pc-unit-price b { color:#101511; font:850 clamp(24px,5.4cqi,43px)/1.03 'Partner Condensed',Arial,sans-serif; overflow-wrap:anywhere; }
+.is-partner-checkout .co-line :is(.pc-unit-price,.pc-line-quantity,.pc-line-subtotal) small { color:#283c31; font:680 clamp(15px,2.8cqi,23px)/1.08 'Partner Condensed',Arial,sans-serif; }
+.is-partner-checkout .pc-line-actions { display:flex; margin-inline-start:auto; gap:clamp(7px,1.65cqi,14px); align-items:center; }
+.is-partner-checkout #cash-panel .pc-line-actions button {
+  position:static; display:grid; place-items:center; justify-self:auto; flex:none; width:clamp(44px,8.3cqi,73px); height:clamp(44px,8.1cqi,68px); margin:0; padding:0;
+  border:1px solid #8c9990; border-radius:clamp(7px,1.4cqi,11px); color:#141c17;
+  background:linear-gradient(152deg,#fffc,#ffffff65 49%,#9ca99e55),var(--pc-metal) center/cover;
+  box-shadow:inset 0 1px 1px #fff,inset 0 -1px 1px #7687789c,0 2px 3px #31413966;
+}
+.is-partner-checkout #cash-panel .pc-line-actions button svg { width:clamp(25px,4.7cqi,40px); height:clamp(25px,4.7cqi,40px); color:inherit; margin:0; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linejoin:round; stroke-linecap:round; }
+.is-partner-checkout #cash-panel .pc-line-actions button:not(:disabled):active { background-color:#d6e7dc; box-shadow:inset 0 1px 3px #53645985; }
+.is-partner-checkout #cash-panel .pc-line-actions button:focus-visible { outline:3px solid #00643c; outline-offset:1px; }
+.is-partner-checkout #cash-panel .pc-line-actions button:disabled { opacity:.55; cursor:default; }
+.is-partner-checkout .co-line-footer {
+  grid-area:faixa; display:grid; grid-template-columns:minmax(116px,1fr) minmax(0,1fr); align-items:stretch; gap:0;
+  margin:clamp(7px,1.7cqi,13px) 0 0; padding:clamp(6px,1.2cqi,10px) 0;
+  border:1px solid #95ae9e; border-radius:clamp(7px,1.3cqi,11px); background:linear-gradient(118deg,#e7eee8cc,#e0e9e0a8 54%,#c2d6c8c9),var(--pc-metal) center/cover;
+  box-shadow:inset 0 1px 1px #fff;
+}
+.is-partner-checkout .pc-line-quantity,.is-partner-checkout .pc-line-subtotal { display:grid; align-content:start; justify-content:center; justify-items:start; min-width:0; gap:3px; padding:0 4px; }
+.is-partner-checkout .pc-line-subtotal { border-inline-start:1px solid #859b8b; box-shadow:inset 1px 0 #ffffffc9; }
+.is-partner-checkout #cash-panel .co-stepper button { min-width:44px; min-height:44px; }
+.is-partner-checkout .pc-line-subtotal .co-line-total { display:flex; align-items:center; min-height:44px; color:var(--pc-green); font:850 clamp(25px,5.25cqi,44px)/1.05 'Partner Condensed',Arial,sans-serif; margin:0; padding:0; border:0; overflow-wrap:anywhere; max-width:100%; }
+@container counter (min-width:520px) {
+  .is-partner-checkout .co-line { grid-template-columns:clamp(100px,18.6cqi,151px) minmax(0,1fr); gap:2px clamp(15px,3.1cqi,26px); padding:13px 0 4px; }
+  .is-partner-checkout .pc-line-rate { column-gap:10px; }
+  .is-partner-checkout .pc-line-actions { margin-inline-end:clamp(24px,10cqi,80px); }
+  .is-partner-checkout .co-line-footer { margin-top:clamp(10px,2.5cqi,18px); }
+}
+@container counter (max-width:330px) {
+  .is-partner-checkout .co-line { grid-template-columns:clamp(50px,16cqi,58px) minmax(0,1fr); column-gap:7px; }
+  .is-partner-checkout .pc-line-rate { column-gap:6px; }
+  .is-partner-checkout .pc-line-subtotal .co-line-total { font-size:clamp(21px,7.7cqi,25px); }
+}
+
+/* Rascunho de preço: somente Aplicar preço altera o item desta venda. */
+.is-partner-checkout #checkout-price-dialog {
+  --edit-metal:url('/operacao/assets/partner-steel-v3.webp');
+  --edit-green:#075535; --edit-edge:#8b9991;
+  --edit-shadow:inset 0 1px 1px #fff,inset 0 -1px 1px #58746166,0 2px 3px #23382b4a;
+  box-sizing:border-box; position:fixed; inset:auto 0 0; margin:0 auto;
+  width:100%; max-width:100%; max-height:95dvh; overflow-y:auto; overscroll-behavior:contain;
+  padding:0 clamp(13px,3.5vw,27px) max(16px,env(safe-area-inset-bottom));
+  color:#102016; border:1px solid var(--edit-edge); border-top:2px solid var(--edit-green); border-radius:18px 18px 0 0;
+  background:linear-gradient(126deg,#ffffff70,#e6e7eb30),var(--edit-metal) center/cover;
+  box-shadow:0 -4px 25px #15281f63; font:550 clamp(17px,3vw,23px)/1.17 'Partner Condensed','Arial Narrow',sans-serif;
+}
+.is-partner-checkout #checkout-price-dialog[open] { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,.8fr); gap:10px 8px; align-content:start; }
+.is-partner-checkout #checkout-price-dialog > :not(button) { grid-column:1/-1; min-width:0; }
+.is-partner-checkout #checkout-price-dialog::backdrop { background:#14261cc2; }
+.is-partner-checkout #checkout-price-dialog header {
+  display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 1px 9px; margin:0;
+  border-bottom:1px solid #788c80; box-shadow:0 1px #fff;
+}
+.is-partner-checkout #checkout-price-title { color:#111813; font:900 clamp(31px,6.2vw,49px)/1.04 'Partner Condensed',Arial,sans-serif; letter-spacing:-.025em; margin:0; }
+.is-partner-checkout #checkout-price-dialog :is(header button,#checkout-price-back) {
+  border:1px solid var(--edit-edge); border-radius:8px; color:var(--edit-green); background:linear-gradient(125deg,#ffffffbe,#c8cec755),var(--edit-metal) center/cover;
+  box-shadow:var(--edit-shadow);
+}
+.is-partner-checkout #checkout-price-close { width:44px; height:44px; padding:0; }
+.is-partner-checkout #checkout-price-dialog .mc-price-product {
+  display:grid; grid-template-columns:clamp(58px,13vw,93px) minmax(0,1fr); align-items:center; gap:clamp(9px,2.6vw,20px);
+  border:1px solid var(--edit-edge); border-radius:10px; padding:clamp(8px,2.1vw,15px); background:linear-gradient(125deg,#ffffffbd,#e6e9e433),var(--edit-metal) center/cover; box-shadow:var(--edit-shadow);
+}
+.is-partner-checkout #checkout-price-image { display:block; }
+.is-partner-checkout #checkout-price-image .catalog-product-visual { display:grid; grid-template: minmax(0,1fr) / minmax(0,1fr); place-items:center; width:100%; height:clamp(64px,13vw,97px); border-radius:6px; background:#f4f5f3; }
+.is-partner-checkout #checkout-price-image .catalog-product-visual img { position:static; display:block; min-height:0; max-width:100%; max-height:100%; width:100%; height:100%; object-fit:contain; }
+.is-partner-checkout #checkout-price-name { font-size:clamp(23px,4.8vw,38px); font-weight:850; margin:0; overflow-wrap:anywhere; }
+.is-partner-checkout #checkout-price-description { display:block; font-size:clamp(15px,3vw,22px); color:#4b584f; }
+.is-partner-checkout #checkout-price-reference { display:block; margin-top:6px; font-size:clamp(16px,3vw,22px); font-weight:750; color:#254d38; }
+.is-partner-checkout #checkout-price-dialog .checkout-negotiated-price { display:grid; justify-content:stretch; gap:5px; margin:0; padding:0; border:0; border-radius:0; box-shadow:none; background:none; }
+.is-partner-checkout #checkout-price-dialog .checkout-negotiated-label { color:#15241a; font-size:clamp(20px,4vw,29px); font-weight:800; }
+.is-partner-checkout #checkout-price-dialog .checkout-negotiated-field {
+  display:flex; align-items:center; gap:8px; border:1px solid var(--edit-edge); border-radius:9px; padding:4px 13px;
+  width:100%; min-height:51px; background:#fdfefd; box-shadow:inset 0 2px 3px #172a2030; color:var(--edit-green);
+}
+.is-partner-checkout #checkout-price-dialog .checkout-negotiated-field:focus-within { outline:2px solid #087545; outline-offset:1px; }
+.is-partner-checkout #checkout-price-dialog .checkout-negotiated-field b { color:var(--edit-green); font:800 clamp(24px,5vw,34px)/1 'Partner Condensed',Arial,sans-serif; }
+.is-partner-checkout #checkout-price-dialog .checkout-negotiated-field input { min-width:0; width:100%; border:0; outline:0; border-radius:0; background:transparent; box-shadow:none; padding:4px; text-align:left; color:var(--edit-green); font:850 clamp(28px,6vw,40px)/1.1 'Partner Condensed',Arial,sans-serif; }
+.is-partner-checkout #checkout-price-dialog .checkout-negotiated-field:has([aria-invalid="true"]) { border-color:#a23430; }
+.is-partner-checkout #checkout-price-dialog #checkout-price-difference:not([hidden]) { display:block; color:#235a39; font-size:clamp(16px,3.2vw,23px); margin:0; }
+.is-partner-checkout #checkout-price-error { color:#902c28; margin:0; font-size:clamp(16px,3.2vw,22px); }
+.is-partner-checkout #checkout-price-dialog > button { display:block; width:100%; min-height:48px; margin:2px 0 0; border-radius:8px; padding:8px 7px; font:800 clamp(19px,4vw,29px)/1.1 'Partner Condensed',Arial,sans-serif !important; }
+.is-partner-checkout #checkout-price-done { border:1px solid #064b2e; color:#fff; background:linear-gradient(150deg,#088651,#00633a 55%,#003c23); box-shadow:inset 0 2px 1px #85cfa5,inset 0 -2px 1px #00351e,0 2px 3px #203a2d67; }
+.is-partner-checkout #checkout-price-done:disabled { background:#64756c; opacity:.72; box-shadow:none; }
+.is-partner-checkout #checkout-price-dialog button:focus-visible { outline:3px solid #075e3b; outline-offset:2px; }
+@media(min-width:600px) {
+  .is-partner-checkout #checkout-price-dialog { inset:0; margin:auto; width:min(640px,calc(100% - 48px)); max-height:calc(100dvh - 40px); border-radius:16px; padding-bottom:22px; box-shadow:0 8px 32px #13281d73; }
+  .is-partner-checkout #checkout-price-dialog[open] { gap:15px 11px; }
+}

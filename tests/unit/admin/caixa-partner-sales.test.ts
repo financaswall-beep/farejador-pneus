@@ -189,6 +189,8 @@ describe('Vendas metálicas do parceiro reutilizando os motores existentes', () 
         reference_unit_price: 90, line_total: 180, vehicle_type: 'car' },
     ] });
     const text = elements.receiptContent.textContent;
+    expect(elements.receiptContent.querySelectorAll('.pr-sale-title')[0].textContent).toBe('Venda #0248');
+    expect(elements.receiptContent.querySelectorAll('.pr-paper-title')[0].textContent).toBe('Pedido #0248');
     expect(text).toContain('225/45-17'); expect(text).toContain('Bridgestone');
     expect(text).toContain('2 pneus'); expect(text).toContain('Você ganhou R$');
     expect(text).toContain('A receber'); expect(text).not.toContain(' cada');

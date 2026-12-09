@@ -10,7 +10,7 @@
   }
   C.createCheckoutView = function (checkout, catalog, pricing, changeQuantity) {
     const picker = el('checkout-picker'), priceDialog = el('checkout-price-dialog'), rows = el('checkout-lines');
-    let priceLine = null;
+    let priceLine = null, sourceLine = null;
     function button(label, className, action, symbol) {
       const b = node('button', symbol ? '' : label, className); b.type = 'button'; b.setAttribute('aria-label', label);
       if (symbol) b.appendChild(C.createSvg([{ d: icons[symbol] }]));
@@ -18,17 +18,29 @@
     }
     function editPrice(line) {
       if (checkout.busy || checkout.pendingAttempt || checkout.recoveryBlocked) return;
-      priceLine = line; el('checkout-price-name').textContent = (!C.isPartner() && line.product.tire_size) || catalog.productTitle(line.product);
+      sourceLine = line;
+      const partner = C.isPartner();
+      priceLine = partner ? { ...line } : line;
+      el('checkout-price-title').textContent = partner ? 'Editar preço' : 'Preço nesta venda';
+      el('checkout-price-back').textContent = partner ? 'Cancelar' : 'Voltar';
+      el('checkout-price-done').textContent = partner ? 'Aplicar preço' : 'Concluir';
+      el('checkout-price-name').textContent = (!C.isPartner() && line.product.tire_size) || catalog.productTitle(line.product);
       el('checkout-price-reference').textContent = 'Preço oficial: ' + C.currency.format(line.referencePrice);
       el('checkout-price-image').replaceChildren(catalog.productImage(line.product));
       el('checkout-price-description').textContent = catalog.productDetails(line.product);
       el('checkout-price-official').textContent = C.currency.format(line.referencePrice);
-      el('checkout-price-field').replaceChildren(pricing.priceEditor(line, refreshPrice));
-      refreshPrice(); priceDialog.showModal(); priceDialog.querySelector('input').focus();
+      el('checkout-price-field').replaceChildren(pricing.priceEditor(priceLine, refreshPrice, { draft: partner }));
+      refreshPrice(); priceDialog.showModal();
+      const input = priceDialog.querySelector('input'); input.focus(); if (partner) input.select();
     }
     function refreshPrice() {
       const valid = priceLine?.negotiatedPrice != null && priceLine.negotiatedPrice > 0;
       el('checkout-price-error').hidden = valid; el('checkout-price-done').disabled = !valid;
+      if (C.isPartner()) {
+        const input = priceDialog.querySelector('input');
+        input?.setAttribute('aria-invalid', String(!valid));
+        if (input) { if (valid) input.removeAttribute('aria-describedby'); else input.setAttribute('aria-describedby', 'checkout-price-error'); }
+      }
       const summary = el('checkout-price-difference');
       summary.hidden = !valid;
       if (valid) {
@@ -53,16 +65,40 @@
       const title = partnerTire && product.tire_size ? 'Pneu ' + product.tire_size : product.tire_size || product.product_name;
       body.append(node('strong', title, 'co-line-title'), node('small', catalog.productDetails(product), 'co-line-meta'));
       const remove = button('Remover ' + catalog.productTitle(product), 'co-remove', () => changeQuantity(product, -line.quantity), 'trash');
-      const price = button('Alterar preço de ' + catalog.productTitle(product), 'co-line-price', () => editPrice(line));
-      price.textContent = '';
-      price.append(node('b', line.negotiatedPrice == null ? 'Corrigir preço' : C.currency.format(line.negotiatedPrice)), node('span', '/ un.'), C.createSvg([{ d: icons.pencil }]));
+      const unit = line.negotiatedPrice == null ? 'Corrigir preço' : C.currency.format(line.negotiatedPrice);
+      const partner = C.isPartner();
+      const price = button((partner ? 'Editar' : 'Alterar') + ' preço de ' + catalog.productTitle(product), 'co-line-price', () => editPrice(line));
+      let rate = price;
+      if (partner) {
+        price.replaceChildren(C.createSvg([
+          { d: 'M20.5 7.5V4.3a1.8 1.8 0 0 0-1.8-1.8H13L2.5 13a1.6 1.6 0 0 0 0 2.3l5.8 5.8a1.6 1.6 0 0 0 2.3 0l2-2' },
+          { tag: 'circle', cx: '16.4', cy: '6.5', r: '1', fill: 'currentColor', stroke: 'none' },
+          { d: 'm13.5 15.3 6.6-6.6 2.3 2.3-6.6 6.6-3.3 1Z', fill: 'currentColor', 'stroke-width': '1' },
+        ]));
+        price.title = 'Editar preço'; remove.title = 'Remover item';
+        const actions = node('div', '', 'pc-line-actions'); actions.append(price, remove);
+        const unitPrice = node('span', '', 'pc-unit-price');
+        unitPrice.append(node('small', 'Preço unitário'), node('b', unit));
+        rate = node('div', '', 'pc-line-rate'); rate.append(unitPrice, actions);
+      } else {
+        price.textContent = '';
+        price.append(node('b', unit), node('span', '/ un.'), C.createSvg([{ d: icons.pencil }]));
+      }
       const footer = node('div', '', 'co-line-footer'), stepper = node('div', '', 'co-stepper');
       const minus = button('Diminuir quantidade de ' + catalog.productTitle(product), '', () => changeQuantity(product, -1)); minus.textContent = '−';
       const plus = button('Aumentar quantidade de ' + catalog.productTitle(product), '', () => changeQuantity(product, 1)); plus.textContent = '+';
       plus.disabled = Boolean(checkout.busy || checkout.pendingAttempt || checkout.recoveryBlocked) || product.sellable === false || line.quantity >= (product.product_type === 'service' || product.stock_tracked === false ? 50 : Number(product.stock_quantity || 0));
       stepper.append(minus, node('span', String(line.quantity)), plus);
-      footer.append(stepper, node('strong', line.negotiatedPrice == null ? '—' : C.currency.format(line.quantity * line.negotiatedPrice), 'co-line-total'));
-      body.append(price, footer); card.append(body, remove); return card;
+      const amount = node('strong', line.negotiatedPrice == null ? '—' : C.currency.format(line.quantity * line.negotiatedPrice), 'co-line-total');
+      if (partner) {
+        const subtotal = node('div', '', 'pc-line-subtotal');
+        const qty = node('div', '', 'pc-line-quantity');
+        qty.append(node('small', 'Quantidade'), stepper);
+        subtotal.append(node('small', 'Subtotal do item'), amount); footer.append(qty, subtotal);
+      } else footer.append(stepper, amount);
+      body.append(rate, footer); card.appendChild(body);
+      if (!partner) card.appendChild(remove);
+      return card;
     }
     function render() {
       const total = pricing.cartTotals(), count = total.quantity + (total.quantity === 1 ? ' item' : ' itens');
@@ -92,8 +128,25 @@
     });
     ['checkout-picker-close', 'checkout-picker-done'].forEach(id => el(id).addEventListener('click', () => picker.close()));
     picker.addEventListener('click', event => { if (event.target === picker) picker.close(); });
-    ['checkout-price-close', 'checkout-price-done', 'checkout-price-back'].forEach(id => el(id).addEventListener('click', () => priceDialog.close()));
-    priceDialog.addEventListener('close', () => { priceLine = null; el('checkout-price-field').replaceChildren(); });
+    el('checkout-price-done').addEventListener('click', function () {
+      if (!C.isPartner()) { priceDialog.close(); return; }
+      if (!sourceLine || !priceLine || !(priceLine.negotiatedPrice > 0) || checkout.busy || checkout.pendingAttempt || checkout.recoveryBlocked) return;
+      if (checkout.cart.get(sourceLine.product.product_id) !== sourceLine) { priceDialog.close(); return; }
+      if (sourceLine.negotiatedPrice !== priceLine.negotiatedPrice) {
+        sourceLine.negotiatedPrice = priceLine.negotiatedPrice; checkout.idempotencyKey = null;
+        C.checkoutRuntime.renderCart();
+      }
+      priceDialog.close();
+    });
+    ['checkout-price-close', 'checkout-price-back'].forEach(id => el(id).addEventListener('click', () => priceDialog.close()));
+    priceDialog.addEventListener('close', () => {
+      const id = sourceLine?.product.product_id;
+      sourceLine = null; priceLine = null; el('checkout-price-field').replaceChildren();
+      if (C.isPartner() && id && !priceDialog.open && (document.activeElement === document.body || priceDialog.contains(document.activeElement))) {
+        const trigger = Array.from(rows.children).find(row => row.dataset.productId === id)?.querySelector('.co-line-price');
+        if (trigger?.getClientRects().length) trigger.focus({ preventScroll: true });
+      }
+    });
     return { render, close };
   };
 }());

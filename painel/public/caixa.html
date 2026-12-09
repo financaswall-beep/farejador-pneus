@@ -27,9 +27,10 @@
   <script defer src="/operacao/caixa-modules.js?v=20261209-operador2"></script>
   <script defer src="/operacao/caixa-brand-catalog.js?v=20261124-logos1"></script>
   <script defer src="/operacao/caixa-checkout-catalog.js?v=20261026-metal1"></script>
-  <script defer src="/operacao/caixa-checkout-pricing.js?v=20261026-metal1"></script>
-  <script defer src="/operacao/caixa-checkout-view.js?v=20261209-operador2"></script>
-  <script defer src="/operacao/caixa-checkout.js?v=20261026-metal1"></script>
+  <script defer src="/operacao/caixa-checkout-pricing.js?v=20261209-balcao2"></script>
+  <script defer src="/operacao/caixa-checkout-view.js?v=20261209-balcao-metal"></script>
+  <script defer src="/operacao/caixa-partner-customer-phone.js?v=20261209-balcao-metal"></script>
+  <script defer src="/operacao/caixa-checkout.js?v=20261209-balcao-metal"></script>
   <script defer src="/operacao/caixa-checkout-submit.js?v=20261209-parceiro-balcao1"></script>
   <script defer src="/operacao/caixa-checkout-session.js?v=20261002-recovery1"></script>
   <script defer src="/operacao/caixa-sales-weekly.js?v=20261209-operador2"></script>
@@ -132,7 +133,7 @@
   <link rel="stylesheet" href="/operacao/caixa-partner-idle.css?v=20261209-pedidos1" />
   <link rel="stylesheet" href="/operacao/caixa-partner-buy.css?v=20261006-partner-replenishment1" />
   <script defer src="/operacao/caixa-partner-ui.js?v=20261014-used1"></script>
-  <script defer src="/operacao/caixa-partner-receipt.js?v=20261005-partner-receipt1"></script>
+  <script defer src="/operacao/caixa-partner-receipt.js?v=20261209-atendimento1"></script>
   <script defer src="/operacao/caixa-partner-data.js?v=20261006-partner-notices2"></script>
   <script defer src="/operacao/caixa-partner-orders.js?v=20261007-photo1"></script>
   <script defer src="/operacao/caixa-partner-waiting.js?v=20261014-used1"></script>
@@ -221,9 +222,14 @@
   <script defer src="/operacao/caixa-marketing-reconciliation.js?v=20261027-marketing1"></script>
   <script defer src="/operacao/caixa.js?v=20260813-operacao1"></script>
   <link rel="stylesheet" href="/operacao/caixa-partner-operator.css?v=20261209-pedidos1" />
-  <link rel="stylesheet" href="/operacao/caixa-partner-counter.css?v=20261209-retrato3" />
+  <link rel="stylesheet" href="/operacao/caixa-partner-counter.css?v=20261209-balcao-metal" />
   <link rel="stylesheet" href="/operacao/caixa-partner-sales-screen.css?v=20261209-retrato3" />
   <link rel="stylesheet" href="/operacao/caixa-partner-orders-layout.css?v=20261209-pedidos1" />
+  <link rel="stylesheet" href="/operacao/caixa-partner-sale-detail.css?v=20261209-atendimento1" />
+  <link rel="stylesheet" href="/operacao/caixa-partner-item-picker.css?v=20261209-atendimento1" />
+  <link rel="stylesheet" href="/operacao/caixa-partner-customer-sheet.css?v=20261209-balcao2" />
+  <link rel="stylesheet" href="/operacao/caixa-partner-counter-edit.css?v=20261209-balcao-metal" />
+  <link rel="stylesheet" href="/operacao/caixa-partner-review.css?v=20261209-balcao2" />
 </head>
 <body>
   <main class="caixa-shell">
@@ -1984,8 +1990,10 @@
             <button type="button" data-close-customer aria-label="Fechar">×</button>
           </header>
           <form id="checkout-customer-form" novalidate>
+            <p id="partner-customer-hint" class="pc-customer-note">Para vender como Cliente Balcão, deixe os dois campos em branco e toque em Salvar cliente.</p>
             <label>Nome<input id="checkout-customer-name" type="text" maxlength="200" autocomplete="name" placeholder="Cliente Balcão" /></label>
-            <label>Telefone (opcional)<input id="checkout-customer-phone" type="tel" maxlength="40" autocomplete="tel" placeholder="(21) 99999-9999" /></label>
+            <label>Telefone (opcional)<input id="checkout-customer-phone" type="tel" inputmode="tel" maxlength="40" autocomplete="tel" placeholder="(21) 99999-9999" /></label>
+            <p id="partner-customer-phone-error" role="alert" hidden></p>
             <p class="mc-only mc-customer-help">Você também pode vender sem identificar.</p>
             <button class="account-modal-primary" type="submit">Salvar cliente</button>
             <button class="mc-only mc-secondary" type="button" data-close-customer>Voltar</button>
