@@ -1,0 +1,103 @@
+/* Conteúdo da aba Pedidos. Os mesmos controles e a mesma ordem permanecem nos dois formatos. */
+.is-partner-orders #partner-home-screen {
+  --order-font: 'Partner Condensed', 'Arial Narrow', Arial, sans-serif;
+  --order-title: clamp(34px, 7.6vw, 64px);
+  --order-label: clamp(21px, 4.3vw, 36px);
+  --order-copy: clamp(16px, 3.1vw, 25px);
+  --order-gap: clamp(12px, 2.6vw, 24px);
+  --order-action: linear-gradient(160deg,#088653,#006339 46%,#003821);
+  --order-plate: linear-gradient(115deg,#ffffffad,#ffffff36 55%,#c6c8ca1f),var(--ph-metal);
+  --order-bevel: inset 0 2px 1px #fffffff0,inset 0 -1px 1px #47524b73,0 2px 2px #3040366b,0 3px 5px #1b28202e;
+  font-family: var(--order-font);
+}
+.is-partner-orders .ps-home--idle,
+.is-partner-orders .ps-home--notices {
+  background-size: cover;
+}
+.is-partner-orders .ps-home--idle {
+  padding: var(--order-gap);
+}
+.is-partner-orders .ps-home--idle .ps-home-status { gap: clamp(16px,3.7vw,35px); }
+.is-partner-orders .ps-home--idle .ps-home-status img {
+  width: clamp(118px,min(53vw,31dvh),320px); height: auto; aspect-ratio: 1;
+}
+.is-partner-orders .ps-home--idle h3 { font-size: clamp(38px,8.6vw,72px); }
+.is-partner-orders .ps-home--idle p { font-size: clamp(20px,4.2vw,33px); }
+.is-partner-orders .ps-home--notices {
+  flex: 0 0 auto; min-height: 100%; padding: 8px var(--order-gap) var(--order-gap);
+}
+.is-partner-orders .ps-home--notices .ps-home-status h3,
+.is-partner-orders .ps-waiting .ps-screen-heading h3,
+.is-partner-orders :is(.ps-photo,.pu-screen) .ps-screen-heading h3,
+.is-partner-orders [data-view='message'] .ps-screen-heading h3 {
+  font: 900 var(--order-title)/1.05 var(--order-font); letter-spacing: -.03em; overflow-wrap: anywhere;
+}
+.is-partner-orders .ps-home--notices .ps-home-status img {
+  width: clamp(48px,9.5vw,85px); height: auto; flex: none;
+}
+.is-partner-orders .ps-home--notices .ps-home-status p,
+.is-partner-orders .ps-card-meta,
+.is-partner-orders .pu-summary p { font-size: var(--order-copy); }
+.is-partner-orders .ps-notices-heading { font-size: clamp(17px,3vw,25px); }
+.is-partner-orders .ps-card-copy strong,
+.is-partner-orders .ps-photo-info .ps-card-copy strong,
+.is-partner-orders .ps-replenishment-copy > strong,
+.is-partner-orders .pu-summary strong { font-size: var(--order-label); }
+.is-partner-orders .ps-card-copy,
+.is-partner-orders .ps-replenishment-copy { overflow-wrap: anywhere; }
+.is-partner-orders .ps-notice-card,
+.is-partner-orders .ps-replenishment,
+.is-partner-orders .pu-screen .pu-plate {
+  color:#101512; background: var(--order-plate) center/cover;
+  border:1px solid #8e9793; border-radius:12px; box-shadow:var(--order-bevel);
+}
+.is-partner-orders .pu-screen .pu-screw { display:block; width:9px; height:9px; }
+.is-partner-orders .ps-home--notices .ps-button--notice,
+.is-partner-orders .pu-screen .ps-button {
+  min-height:48px; font:800 clamp(19px,3.8vw,31px)/1.1 var(--order-font);
+  color:white; border:1px solid #074d30; border-radius:9px; outline:0; background:var(--order-action);
+  box-shadow:inset 0 1px 1px #82cda1,inset 0 -2px 1px #00371e,0 2px 3px #19382973;
+}
+.is-partner-orders .pu-screen :is(.ps-button--secondary,.ps-button--back) {
+  color:#075538; border-color:#8a9791; background:var(--order-plate) center/cover; box-shadow:var(--order-bevel); text-shadow:none;
+}
+.is-partner-orders .pu-screen :is(.ps-button--danger,.pd-problem-button) {
+  background:linear-gradient(155deg,#af3645,#791e31 58%,#581427); border-color:#602137;
+}
+.is-partner-orders .ps-button:focus-visible { outline:3px solid #17834f; outline-offset:2px; }
+.is-partner-orders .ps-button:disabled { opacity:.65; cursor:default; }
+.is-partner-orders #partner-home-screen:has(:is(.ps-photo,.pu-screen)),
+.is-partner-orders #partner-home-screen[data-view='waiting'] {
+  padding:clamp(8px,1.6vw,16px) var(--order-gap) var(--order-gap); background:var(--ph-metal) center/cover;
+}
+.is-partner-orders :is(.ps-photo,.pu-screen), .is-partner-orders .pu-screen .pu-label { font-family:var(--order-font); }
+.is-partner-orders .pu-screen .pu-label { font-size:var(--order-copy); }
+.is-partner-orders .pu-screen .pu-customer h4 { font-size:var(--order-label); }
+.is-partner-orders .pu-screen .pu-size { font-size:clamp(23px,4.2vw,36px); }
+.is-partner-orders .ps-photo .ps-button--secondary { min-height:44px; }
+.is-partner-orders .ps-photo .ps-button--back { min-width:44px; min-height:44px; }
+
+@media (min-width:600px) {
+  .is-partner-orders .ps-home--notices { padding-top:var(--order-gap); }
+  .is-partner-orders .ps-home--notices .ps-home-status { gap:var(--order-gap); margin-bottom:var(--order-gap); }
+  .is-partner-orders .ps-notice-card { gap:16px; min-height:96px; padding:18px var(--order-gap); margin-bottom:14px; }
+  .is-partner-orders .ps-card-count { font-size:clamp(40px,7.4vw,65px); }
+  .is-partner-orders .ps-card-symbol { width:62px; height:55px; }
+  .is-partner-orders .ps-card-symbol > svg { width:46px; height:46px; }
+  .is-partner-orders .ps-photo-info { gap:16px; }
+  .is-partner-orders .ps-photo-countdown b { font-size:clamp(24px,3.8vw,33px); }
+  .is-partner-orders .ps-photo-countdown svg { width:27px; height:27px; }
+  .is-partner-orders .ps-home--notices .ps-button--notice,.is-partner-orders .pu-screen .ps-button { min-height:56px; }
+  .is-partner-orders .ps-replenishment { grid-template-columns:minmax(115px,24%) minmax(0,1fr); padding:var(--order-gap); }
+  .is-partner-orders .ps-replenishment-count { font-size:clamp(25px,4vw,36px); }
+  .is-partner-orders .ps-replenishment-copy p { font-size:var(--order-copy); }
+  .is-partner-orders .ps-waiting .ps-timer { margin-block:18px; }
+  .is-partner-orders .ps-waiting .ps-item { padding-block:15px; }
+  .is-partner-orders .ps-photo .ps-photo-tire > strong { font-size:clamp(40px,7.6vw,64px); }
+  .is-partner-orders .pu-screen .pu-person strong { font-size:var(--order-label); }
+  .is-partner-orders .pu-screen .pu-person p { font-size:var(--order-copy); }
+  .is-partner-orders .pu-screen .pu-order { padding:var(--order-gap); }
+  .is-partner-orders .pu-screen .pu-tire-main { grid-template-columns:clamp(84px,15vw,126px) minmax(0,1fr); }
+  .is-partner-orders .pu-screen .pu-tire-photo { min-height:90px; }
+  .is-partner-orders .pu-screen .pu-customer,.is-partner-orders .pu-totals,.is-partner-orders .pu-history,.is-partner-orders .pu-actions { padding:var(--order-gap); }
+}

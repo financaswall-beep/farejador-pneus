@@ -70,7 +70,7 @@
   function saleIcon() {
     const icon = document.createElement('span');
     icon.className = 'sale-icon';
-    icon.appendChild(Caixa.createSvg([
+    icon.appendChild(Caixa.createSvg(Caixa.isPartner() ? [{ d: 'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2V3ZM8 7h8M8 11h8M8 15h4' }] : [
       { d: 'M3 4h2l2.4 10.2a2 2 0 0 0 2 1.6h7.8a2 2 0 0 0 2-1.6L21 8H6' },
       { tag: 'circle', cx: '9', cy: '20', r: '1' },
       { tag: 'circle', cx: '18', cy: '20', r: '1' },
@@ -87,7 +87,7 @@
     const heading = document.createElement('div');
     heading.className = 'sale-card-heading';
     const title = document.createElement('strong');
-    title.textContent = 'Pedido ' + orderLabel(sale.order_number);
+    title.textContent = (Caixa.isPartner() ? 'Venda ' : 'Pedido ') + orderLabel(sale.order_number);
     const badge = document.createElement('span');
     badge.className = 'sale-status sale-status--' + status.className;
     if (status.className === 'done') badge.appendChild(Caixa.createSvg([{ d: 'm5 12 4 4L19 6' }]));
@@ -131,6 +131,7 @@
     }
     const detailsButton = document.createElement('button');
     detailsButton.type = 'button';
+    if (Caixa.isPartner()) detailsButton.setAttribute('aria-label', 'Ver detalhes da venda ' + orderLabel(sale.order_number));
     detailsButton.className = 'receipt-button';
     detailsButton.append(
       Caixa.createSvg([{ d: 'M6 3h12v18l-3-2-3 2-3-2-3 2V3ZM9 8h6M9 12h6' }]),

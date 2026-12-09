@@ -1,14 +1,11 @@
 /* Captura e conferência: controles reais sobre aço escovado, conforme a referência. */
 @font-face { font-family: 'Partner Photo'; src: url('/operacao/assets/fonts/oswald-latin-v1.woff2') format('woff2'); font-style: normal; font-weight: 200 700; font-display: swap; }
-.caixa-app.is-partner-home:has(.ps-photo) { --ph-metal: url('/operacao/assets/partner-steel-v3.webp'); }
 .is-partner-home #partner-home-screen:has(.ps-photo) {
   padding: 8px 18px 18px; scrollbar-gutter: auto;
   background-image: url('/operacao/assets/partner-buy-tread-v1.svg'),url('/operacao/assets/partner-buy-tread-v1.svg'),linear-gradient(100deg,#50555515,#ffffff15 45%,#4147470d),var(--ph-metal);
   background-size: 170px 250px,190px 270px,100% 100%,540px 540px;
   background-position: right -60px top -100px,left -65px bottom -115px,center,center; background-repeat: no-repeat,no-repeat,no-repeat,repeat;
 }
-.caixa-app.is-partner-home:has(.ps-photo) .ph-store { font: 700 clamp(21px,6.4vw,27px)/1.1 'Partner Photo','Partner Condensed',Arial,sans-serif; letter-spacing: -.015em; }
-.caixa-app.is-partner-home:has(.ps-photo) #partner-home-notifications svg { width: 28px; height: 28px; fill: currentColor; stroke-width: 1.3; }
 .is-partner-home .ps-photo { font-family: 'Partner Photo','Partner Condensed',Arial,sans-serif; color: #060807; }
 .is-partner-home .ps-photo .ps-screen-heading { display: flex; align-items: center; gap: 18px; margin: 0 0 14px; }
 .is-partner-home .ps-photo .ps-screen-heading h3 { font: 700 clamp(24px,7.3vw,33px)/1.08 'Partner Photo','Partner Condensed',Arial,sans-serif; letter-spacing: 0; }

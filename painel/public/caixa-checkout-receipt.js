@@ -91,7 +91,8 @@
   const sheets = ['checkout-customer-modal', 'checkout-review-modal', 'receipt-modal'].map(id => doc.getElementById(id));
   let active = null, previousFocus = null;
   function visibleSheet() {
-    if (C.isPartner()) return null;
+    if (C.isPartner()) return C.elements.app.classList.contains('is-partner-checkout')
+      ? sheets.find(el => el !== modal && !el.classList.contains('hidden')) || null : null;
     return sheets.find(el => !el.classList.contains('hidden') &&
       (el === modal ? el.classList.contains('matrix-checkout-receipt') : C.elements.app.classList.contains('is-matrix-checkout'))) || null;
   }

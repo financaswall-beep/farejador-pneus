@@ -64,7 +64,7 @@
       const mapped = ({ sales: 'partner-sales', stock: 'partner-stock', catalog: 'partner-stock',
         pickups: 'partner-pickups', deliveries: 'partner-deliveries', profile: 'partner-profile',
         notifications: 'partner-home' })[tab] || tab;
-      const permission = ({ 'partner-sales': 'vendas', 'partner-stock': 'estoque',
+      const permission = ({ 'partner-cash': 'vendas', 'partner-sales': 'vendas', 'partner-stock': 'estoque',
         'partner-replenishment': 'estoque',
         'partner-buy': 'estoque', 'partner-cart': 'estoque',
         'partner-photos': 'vendas', 'partner-photo': 'vendas', 'partner-waiting': 'vendas', 'partner-pickups': 'retiradas',
@@ -123,7 +123,7 @@
 
   function initialOperationTab() {
     if (Caixa.isPartner()) {
-      const tab = ({ '#vendas': 'sales', '#catalogo': 'stock', '#meus-pneus': 'stock',
+      const tab = ({ '#balcao': 'partner-cash', '#nova-venda': 'partner-cash', '#vendas': 'sales', '#catalogo': 'stock', '#meus-pneus': 'stock',
         '#retiradas': 'pickups', '#entregas': 'deliveries', '#minha-loja': 'profile',
         '#fotos': 'partner-photos', '#reposicao': 'partner-replenishment', '#comprar': 'partner-buy', '#carrinho': 'partner-cart' })[window.location.hash] || 'partner-home';
       return authorizedOperationTab(tab);

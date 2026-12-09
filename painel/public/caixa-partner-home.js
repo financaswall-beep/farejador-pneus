@@ -33,7 +33,33 @@
       document.documentElement.style.removeProperty('--partner-ios-top');
     }
   }
-  function busy() { return C.partnerPhoto.busy() || C.partnerPickups.busy() || C.partnerDeliveries.busy() || C.partnerWaiting.busy() || C.partnerStock.busy() || C.partnerStore.busy() || C.partnerBuy.busy(); }
+  // Monta os mesmos elementos e listeners do caixa, devolvendo-os quando o parceiro sai.
+  let cashSlots = null;
+  function renderCash() {
+    if (cashSlots || !C.canModule('vendas')) return;
+    const page = C.partnerUI.section('Balcão');
+    page.children[0].appendChild(C.partnerUI.node('p', 'Nova venda', 'ph-counter-subtitle'));
+    const cashPanel = C.elements.cashPanel;
+    const bar = document.querySelector('.co-checkout-bar');
+    cashSlots = [cashPanel, bar].map(element => {
+      const slot = document.createComment('caixa');
+      element.before(slot);
+      page.appendChild(element);
+      return { slot, element };
+    });
+    cashPanel.classList.remove('hidden');
+    C.partnerUI.mount(page, 'partner-cash');
+    C.partnerUI.root.scrollTop = 0;
+  }
+  function leaveCash() {
+    if (!cashSlots) return;
+    cashSlots.forEach(({ slot, element }) => slot.replaceWith(element));
+    cashSlots = null;
+    C.elements.cashPanel.classList.add('hidden');
+    C.elements.customerModal.classList.add('hidden');
+    C.elements.checkoutReviewModal.classList.add('hidden');
+  }
+  function busy() { return C.checkoutRuntime?.state?.busy || C.partnerPhoto.busy() || C.partnerPickups.busy() || C.partnerDeliveries.busy() || C.partnerWaiting.busy() || C.partnerStock.busy() || C.partnerStore.busy() || C.partnerBuy.busy(); }
   function renderConnection() {
     const online = window.navigator?.onLine !== false;
     id('connection').dataset.state = online ? 'online' : 'offline';
@@ -64,11 +90,15 @@
     else if (tab === 'partner-replenishment') C.partnerReplenishment.render();
     else if (tab === 'partner-buy') C.partnerBuy.render('catalog');
     else if (tab === 'partner-cart') C.partnerBuy.render('cart');
+    else if (tab === 'partner-cash') renderCash();
     else if (tab === 'partner-sales') C.partnerSales.render();
     else C.partnerExtras.render(tab);
   }
   function start(data) {
     renderConnection();
+    C.partnerOrientation?.start();
+    const name = data.display_name || C.stored(C.keys.name) || data.username;
+    id('operator').textContent = name ? 'Vendedor: ' + name : '';
     id('store').textContent = data.store_name || data.unit_name || C.stored(C.keys.store) || 'Minha loja';
     id('store').title = id('store').textContent;
     id('profile').setAttribute('aria-label', 'Minha loja — ' + (data.display_name || C.stored(C.keys.name) || 'Operador'));
@@ -77,8 +107,8 @@
       id('avatar').setAttribute('src', data.avatar_url); id('avatar').classList.remove('hidden');
       id('profile').classList.add('has-avatar');
     }
-    ['stock', 'sales', 'buy'].forEach(name => {
-      const allowed = C.canModule(name === 'sales' ? 'vendas' : 'estoque');
+    ['stock', 'cash', 'sales', 'buy'].forEach(name => {
+      const allowed = C.canModule((name === 'cash' || name === 'sales') ? 'vendas' : 'estoque');
       id(name).disabled = !allowed;
       id(name).title = allowed ? '' : 'Indisponível para este acesso';
     });
@@ -92,6 +122,15 @@
     C.partnerReplenishment.reset();
     active = C.isPartner() && Boolean(C.token());
     tab = next;
+    const current = next === 'partner-sales' ? 'sales' : next === 'partner-cash' ? 'cash' : next === 'partner-stock' ? 'stock' : next === 'partner-profile' ? '' : ['partner-buy', 'partner-cart', 'partner-replenishment'].includes(next) ? 'buy' : 'orders';
+    const orders = active && current === 'orders';
+    const cash = active && next === 'partner-cash' && C.canModule('vendas');
+    if (!cash) leaveCash();
+    C.elements.app.classList.toggle('is-partner-checkout', cash);
+    const commerce = cash || (active && current === 'sales');
+    C.elements.app.classList.toggle('is-partner-commerce', commerce);
+    C.elements.app.classList.toggle('is-partner-orders', orders);
+    C.elements.app.classList.toggle('is-partner-operator', commerce || orders);
     if (!active || next !== 'partner-sales') C.partnerSales.leave();
     if (next !== 'partner-stock') C.partnerStockForm.reset();
     if (next !== 'partner-profile') C.partnerStore.leave();
@@ -99,8 +138,7 @@
     syncViewport(active);
     panel.classList.toggle('hidden', !active);
     if (!active) return;
-    const current = next === 'partner-sales' ? 'sales' : next === 'partner-stock' ? 'stock' : next === 'partner-profile' ? '' : ['partner-buy', 'partner-cart', 'partner-replenishment'].includes(next) ? 'buy' : 'orders';
-    ['orders', 'sales', 'stock', 'buy'].forEach(name => {
+    ['orders', 'cash', 'sales', 'stock', 'buy'].forEach(name => {
       if (name === current) id(name).setAttribute('aria-current', 'page');
       else id(name).removeAttribute('aria-current');
     });
@@ -112,6 +150,11 @@
   }
   function reset() {
     active = false; tab = 'partner-home';
+    leaveCash();
+    C.elements.app.classList.remove('is-partner-checkout');
+    C.elements.app.classList.remove('is-partner-commerce', 'is-partner-orders', 'is-partner-operator');
+    id('operator').textContent = '';
+    C.partnerOrientation?.reset();
     syncViewport(false);
     C.partnerOrders.stop();
     C.partnerReplenishment.reset();
@@ -125,9 +168,10 @@
     id('profile').setAttribute('aria-label', 'Minha loja');
     C.partnerUI.root.replaceChildren();
   }
-  const hashes = { 'partner-home': '#pedidos', 'partner-sales': '#vendas', 'partner-stock': '#meus-pneus', 'partner-pickups': '#retiradas', 'partner-deliveries': '#entregas', 'partner-profile': '#minha-loja', 'partner-photos': '#fotos', 'partner-replenishment': '#reposicao', 'partner-buy': '#comprar', 'partner-cart': '#carrinho' };
+  const hashes = { 'partner-home': '#pedidos', 'partner-cash': '#balcao', 'partner-sales': '#vendas', 'partner-stock': '#meus-pneus', 'partner-pickups': '#retiradas', 'partner-deliveries': '#entregas', 'partner-profile': '#minha-loja', 'partner-photos': '#fotos', 'partner-replenishment': '#reposicao', 'partner-buy': '#comprar', 'partner-cart': '#carrinho' };
   function open(next, afterSave) {
     if (!C.isPartner() || !C.token()) return;
+    if (next === 'partner-cash' && !C.canModule('vendas')) return;
     if (busy() && !afterSave && next !== tab) { C.showToast('Aguarde a conclusão.'); return; }
     history.replaceState(null, '', location.pathname + location.search + (hashes[next] || '#pedidos'));
     C.showTab(next);
@@ -136,6 +180,7 @@
     await Promise.allSettled([C.partnerData.load(), C.canModule('vendas') ? C.loadPhotoRequests() : Promise.resolve()]);
   }
   id('orders').addEventListener('click', () => open('partner-home'));
+  id('cash').addEventListener('click', () => open('partner-cash'));
   id('sales').addEventListener('click', () => open('partner-sales'));
   id('stock').addEventListener('click', () => open('partner-stock'));
   id('buy').addEventListener('click', () => open('partner-buy'));

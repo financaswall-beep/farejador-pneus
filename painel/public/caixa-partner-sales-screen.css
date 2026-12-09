@@ -1,0 +1,188 @@
+/* Tela Minhas vendas do parceiro. Mantém o painel compartilhado da Matriz intacto. */
+.is-partner-home .ps-sales {
+  --sale-green: #07563d;
+  --sale-metal: linear-gradient(120deg,#ffffffe0,#ffffff66 60%,#ffffff38), var(--ph-metal);
+  --sale-line: #8e9b96;
+  --sale-shadow: inset 0 1px 1px #fff, inset 0 -1px 0 #52645855, 0 2px 4px #263b3138;
+  color:#101813; font-family:'Partner Condensed','Arial Narrow',Arial,sans-serif;
+}
+.is-partner-home #partner-home-screen[data-view='sales'] {padding:8px clamp(12px,2.6vw,24px) 18px}
+.is-partner-home .ps-sales > .ps-screen-heading {display:grid;grid-template-columns:minmax(0,1fr);gap:3px;align-content:start;margin-bottom:12px}
+.is-partner-home .ps-sales > .ps-screen-heading h3 {margin:0;font-size:clamp(34px,6vw,48px);line-height:1.03;letter-spacing:-.035em}
+.is-partner-home .ps-sales > .ps-screen-heading p {margin:0;font-size:clamp(17px,3vw,23px);line-height:1.15}
+.is-partner-home .ps-sales .weekly-week-nav {
+  margin:8px 0 0;width:100%;min-height:46px;grid-template-columns:46px minmax(0,1fr) 46px;gap:0;
+  border:1px solid var(--sale-line);border-radius:10px;background:var(--sale-metal) center/cover;box-shadow:var(--sale-shadow);
+}
+.is-partner-home .ps-sales .weekly-week-nav button {
+  width:100%;height:100%;min-height:44px;padding:6px;color:var(--sale-green);
+  border:0;border-radius:0;outline-offset:-4px;box-shadow:none;background:none
+}
+.is-partner-home .ps-sales .weekly-week-nav button:first-child {border-right:1px solid var(--sale-line)}
+.is-partner-home .ps-sales .weekly-week-nav button:last-child {border-left:1px solid var(--sale-line)}
+.is-partner-home .ps-sales .weekly-week-nav > div {display:flex;flex-direction:column-reverse;align-items:center;justify-content:center;gap:1px;line-height:1.05}
+.is-partner-home .ps-sales .weekly-week-nav small {color:#101813;margin:0;font-size:clamp(17px,2.7vw,23px);font-weight:740}
+.is-partner-home .ps-sales .weekly-week-nav span {font-size:13px;font-weight:550;color:#35483d}
+.is-partner-home .ps-sales .weekly-summary-head {
+  position:relative;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,.62fr) minmax(0,1.17fr);
+  grid-template-rows:auto auto;align-content:center;align-items:center;justify-items:stretch;gap:2px 0;
+  padding:11px clamp(10px,2vw,20px);margin:0 0 10px;text-align:left;
+  border:1px solid var(--sale-line);border-radius:10px;background:var(--sale-metal) center/cover;box-shadow:var(--sale-shadow)
+}
+.is-partner-home .ps-sales .weekly-summary-head::after {
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background-image:var(--ps-screw),var(--ps-screw),var(--ps-screw),var(--ps-screw);background-repeat:no-repeat;
+  background-size:7px 7px;background-position:3px 3px,calc(100% - 3px) 3px,3px calc(100% - 3px),calc(100% - 3px) calc(100% - 3px)
+}
+.is-partner-home .ps-sales .weekly-summary-head > span,.is-partner-home .ps-sales .weekly-summary-head > div small {
+  display:block;font:700 clamp(14px,2.6vw,21px)/1.14 'Partner Condensed',Arial,sans-serif;color:#121b16;
+  margin:0;letter-spacing:-.025em;text-transform:none
+}
+.is-partner-home .ps-sales #weekly-total-label {grid-area:1/1}
+.is-partner-home .ps-sales #weekly-total {grid-area:2/1;font-size:clamp(23px,5.1vw,43px);line-height:1.08;letter-spacing:-.045em;
+  overflow-wrap:anywhere;white-space:normal;background:none;filter:none;color:var(--sale-green);-webkit-text-fill-color:currentColor}
+.is-partner-home .ps-sales .weekly-summary-head > div {
+  grid-column:2;grid-row:1/3;align-self:stretch;display:flex;align-items:center;justify-content:center;
+  border-left:1px solid #84958b96;padding:0 4px;text-align:center
+}
+.is-partner-home .ps-sales .weekly-summary-head > div.weekly-commission {grid-column:3}
+.is-partner-home .ps-sales .weekly-summary-head > div > span {margin:0;text-transform:none;letter-spacing:0}
+.is-partner-home .ps-sales .weekly-summary-head > div strong {display:block;margin-top:2px;font-size:clamp(20px,4.4vw,35px);
+  line-height:1.1;letter-spacing:-.035em;overflow-wrap:anywhere;color:var(--sale-green)}
+.is-partner-home .ps-sales .weekly-summary-head .weekly-stat-icon,.is-partner-home .ps-sales .weekly-own-label {display:none}
+.is-partner-home .ps-sales .weekly-chart {margin:0;background:var(--sale-metal) center/cover;box-shadow:var(--sale-shadow);
+  border-color:var(--sale-line);border-radius:10px;padding:45px 10px 36px 39px}
+.is-partner-home .ps-sales .weekly-chart::after {background-size:7px 7px}
+.is-partner-home .ps-sales .partner-sales-chart-title {top:9px;left:13px;font-size:clamp(21px,3.5vw,28px);line-height:1.1}
+.is-partner-home .ps-sales .weekly-chart-plot {height:clamp(103px,15vh,172px)}
+.is-partner-home .ps-sales .weekly-bars {bottom:-34px;gap:4px}
+.is-partner-home .ps-sales .weekly-bar-item i {min-height:0;width:min(72%,42px)}
+.is-partner-home .ps-sales .weekly-reference span {background:#e9ede7de}
+.is-partner-home .ps-sales .weekly-stats {margin:6px 0 0;padding:0;border:0;box-shadow:none}
+.is-partner-home .ps-sales .weekly-stats-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0}
+.is-partner-home .ps-sales .weekly-stats-grid > div {display:block;padding:2px 8px;min-height:0;text-align:center;border:0;box-shadow:none}
+.is-partner-home .ps-sales .weekly-stats-grid .weekly-stat-icon {display:none}
+.is-partner-home .ps-sales .weekly-stats-grid small,.is-partner-home .ps-sales .weekly-stats-grid strong {display:inline;margin:0 2px;font-size:14px}
+.is-partner-home .ps-sales .sales-list-heading {margin:8px 0 6px;padding:0;box-shadow:none;border:0}
+.is-partner-home .ps-sales .sales-list-heading h3 {font-size:clamp(23px,3.8vw,33px);line-height:1.15;letter-spacing:-.025em}
+.is-partner-home .ps-sales .sales-list {gap:7px}
+.is-partner-home .ps-sales .sales-list .sale-card {
+  display:grid;grid-template-columns:27px minmax(0,1fr);align-items:center;gap:8px;padding:8px 12px;margin:0;
+  border-radius:9px;border-color:var(--sale-line);background:var(--sale-metal) center/cover;box-shadow:var(--sale-shadow)
+}
+.is-partner-home .ps-sales .ps-sale-screw {position:absolute;width:7px;height:7px;pointer-events:none}
+.is-partner-home .ps-sales .sale-icon {display:grid;width:auto;height:auto;background:none;color:#122019;box-shadow:none;border:0}
+.is-partner-home .ps-sales .sale-icon svg {width:26px;height:26px}
+.is-partner-home .ps-sales .sale-details {display:grid;grid-template-columns:minmax(0,1fr) minmax(90px,max-content);gap:2px 6px}
+.is-partner-home .ps-sales .sale-card-heading {grid-area:1/1;align-self:center;justify-content:flex-start;gap:4px}
+.is-partner-home .ps-sales .sale-card-heading > strong {font-size:clamp(17px,2.7vw,24px);line-height:1.12}
+.is-partner-home .ps-sales .sale-card-body,.is-partner-home .ps-sales .sale-commission {display:contents}
+.is-partner-home .ps-sales .sale-card-copy {grid-area:2/1;min-width:0}
+.is-partner-home .ps-sales .sale-card-copy > p {font-size:clamp(14px,2.2vw,18px);line-height:1.1}
+.is-partner-home .ps-sales .sale-payment {margin:2px 0 0;color:#37443a;font-size:13px}
+.is-partner-home .ps-sales .sale-amount {grid-area:1/2;text-align:right;align-self:end;font-size:clamp(18px,3vw,28px);line-height:1.1;color:var(--sale-green)}
+.is-partner-home .ps-sales .sale-commission > span {grid-column:1/-1;text-align:left;color:#425046;font-size:12px}
+.is-partner-home .ps-sales .sale-status {min-height:0;border:0;background:none;font-size:12px}
+.is-partner-home .ps-sales .sale-status--done svg {width:14px;height:14px}
+.is-partner-home .ps-sales .receipt-button {
+  grid-area:2/2;justify-self:end;align-self:start;width:auto;min-height:40px;padding:3px 2px 3px 5px;gap:4px;
+  border:0;border-radius:4px;outline:0;background:none;color:var(--sale-green);box-shadow:none;text-shadow:none;transform:none;
+  text-transform:none;font:750 clamp(15px,2.1vw,19px)/1.12 'Partner Condensed',Arial,sans-serif
+}
+.is-partner-home .ps-sales .receipt-button svg,.is-partner-home .ps-sales .receipt-button::before {display:none}
+.is-partner-home .ps-sales .receipt-button::after {content:'›';font-size:1.35em}
+.is-partner-home .ps-sales .receipt-button:focus-visible {outline:2px solid var(--sale-green)}
+.is-partner-home .ps-sales #sales-panel:is([data-state="loading"],[data-state="error"]) :is(.weekly-summary,.sales-list-heading) {display:none}
+@media (min-width:900px) and (orientation:landscape) {
+  .is-partner-home .ps-sales > .ps-screen-heading {grid-template-columns:minmax(0,1fr) minmax(230px,40%);align-items:center}
+  .is-partner-home .ps-sales .weekly-week-nav {grid-column:2;grid-row:1/3;margin:0}
+  .is-partner-home .ps-sales #sales-panel:not(.hidden) {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 18px;align-content:start;align-items:start}
+  .is-partner-home .ps-sales .weekly-summary {grid-area:1/1/4/2}
+  .is-partner-home .ps-sales .sales-list-heading {grid-area:1/2;margin:0}
+  .is-partner-home .ps-sales :is(.sales-empty,.sales-list) {grid-area:2/2}
+  .is-partner-home .ps-sales :is(.sales-loading,.sales-error) {grid-column:1/-1}
+}
+@media (max-width:360px) {
+  .is-partner-home .ps-sales .sales-list .sale-card {grid-template-columns:minmax(0,1fr);padding:8px}
+  .is-partner-home .ps-sales .sale-icon {display:none}
+}
+
+/* Leitura a distância de balcão no tablet em pé. Os dados e controles continuam os mesmos. */
+@media (min-width:600px) and (max-width:1100px) and (orientation:portrait) {
+  .is-partner-home .ps-sales {
+    --sale-green:#064d2d;
+    --sale-line:#939793;
+    --sale-metal:linear-gradient(112deg,#ffffff96,#ffffff40 45%,#a2a1aa1c 78%,#ffffff3b),var(--ph-metal);
+    --sale-shadow:inset 0 2px 1px #fff,inset 1px 0 1px #ffffffad,inset 0 -2px 1px #626a655c,0 1px 0 #526057ad,0 3px 4px #252d2a57;
+    color:#0b0c0b;
+  }
+  .is-partner-home #partner-home-screen[data-view='sales'] {padding:4px clamp(17px,2.6vw,27px) 20px}
+  .is-partner-home .ps-sales > .ps-screen-heading {gap:0;margin:0 0 12px}
+  .is-partner-home .ps-sales > .ps-screen-heading h3 {
+    font:900 clamp(46px,7.55vw,75px)/1.02 'Partner Condensed','Arial Narrow',sans-serif;
+    color:#080909;letter-spacing:-.031em;
+  }
+  .is-partner-home .ps-sales > .ps-screen-heading p {
+    padding-left:3px;color:#141614;font-size:clamp(25px,4vw,40px);line-height:1.08;font-weight:650;
+  }
+  .is-partner-home .ps-sales .weekly-week-nav {
+    width:calc(100% - 14px);min-height:56px;margin:9px 7px 0;
+    grid-template-columns:clamp(60px,10vw,95px) minmax(0,1fr) clamp(60px,10vw,95px);
+  }
+  .is-partner-home .ps-sales .weekly-week-nav small {font-size:clamp(24px,3.85vw,39px);font-weight:850;line-height:1.05;color:#111411}
+  .is-partner-home .ps-sales .weekly-week-nav span {font-size:14px;line-height:1.04;letter-spacing:0}
+  .is-partner-home .ps-sales .weekly-week-nav svg {width:31px;height:31px;stroke-width:2.5}
+  .is-partner-home .ps-sales .weekly-summary-head {
+    grid-template-columns:minmax(0,1.45fr) minmax(0,.68fr) minmax(0,.98fr);
+    padding:clamp(11px,1.5vw,17px) clamp(18px,2.9vw,31px);gap:0;margin-bottom:13px;
+  }
+  .is-partner-home .ps-sales .weekly-summary-head::after,
+  .is-partner-home .ps-sales .weekly-chart::after {background-size:10px 10px}
+  .is-partner-home .ps-sales .weekly-summary-head > span,
+  .is-partner-home .ps-sales .weekly-summary-head > div small {font-size:clamp(22px,3.7vw,38px);font-weight:850;line-height:1.08;color:#0b0d0c}
+  .is-partner-home .ps-sales .weekly-summary-head > div small {font-size:clamp(20px,3.25vw,34px)}
+  .is-partner-home .ps-sales #weekly-total {font-size:clamp(45px,8vw,82px);line-height:1.03;letter-spacing:-.032em}
+  .is-partner-home .ps-sales .weekly-summary-head > div strong {font-size:clamp(34px,6.2vw,65px);font-weight:850;line-height:1.06}
+  .is-partner-home .ps-sales .weekly-summary-head > div {border-color:#818781;box-shadow:inset 1px 0 #ffffffd4}
+  .is-partner-home .ps-sales #weekly-total,.is-partner-home .ps-sales .weekly-summary-head > div strong,
+  .is-partner-home .ps-sales .sale-amount {text-shadow:0 1px #fff}
+  .is-partner-home .ps-sales .weekly-chart {padding:clamp(55px,8.5vw,82px) clamp(16px,2.4vw,26px) 48px clamp(58px,8.7vw,88px)}
+  .is-partner-home .ps-sales .partner-sales-chart-title {
+    top:6px;left:clamp(19px,3.1vw,33px);font-size:clamp(31px,4.9vw,49px);font-weight:850;letter-spacing:-.025em;
+  }
+  .is-partner-home .ps-sales .weekly-chart-plot {height:clamp(126px,19vw,193px);border-left:1px solid #515852;border-bottom:1px solid #515852}
+  .is-partner-home .ps-sales .weekly-grid > span {border-top:1px solid #6670688a}
+  .is-partner-home .ps-sales .weekly-grid b {min-width:0;right:calc(100% + 6px);font-size:clamp(16px,2.55vw,26px);font-weight:750;color:#151815}
+  .is-partner-home .ps-sales .weekly-reference span {font-size:14px}
+  .is-partner-home .ps-sales .weekly-bars {gap:2px}
+  .is-partner-home .ps-sales .weekly-bar-item {grid-template-rows:minmax(0,1fr) 22px 12px}
+  .is-partner-home .ps-sales .weekly-bar-item i {
+    width:min(84%,79px);background-image:linear-gradient(115deg,#08783de8,#045329f2),var(--ph-metal);
+  }
+  .is-partner-home .ps-sales .weekly-bar-value {font-size:clamp(16px,2.65vw,27px);font-weight:800;color:#074c28}
+  .is-partner-home .ps-sales .weekly-bar-item small {font-size:clamp(17px,2.7vw,26px);font-weight:800;line-height:1;text-transform:lowercase;color:#111511}
+  .is-partner-home .ps-sales .weekly-bar-item b {font-size:12px;line-height:1;color:#475448}
+  .is-partner-home .ps-sales .weekly-stats-grid small,.is-partner-home .ps-sales .weekly-stats-grid strong {font-size:16px}
+  .is-partner-home .ps-sales .sales-list-heading {margin:6px 4px 5px}
+  .is-partner-home .ps-sales .sales-list-heading h3 {font:850 clamp(32px,5vw,51px)/1.1 'Partner Condensed',Arial,sans-serif;color:#0b0d0c}
+  .is-partner-home .ps-sales .sales-list-heading > span {font-size:15px}
+  .is-partner-home .ps-sales .sales-list {gap:11px}
+  .is-partner-home .ps-sales .sales-list .sale-card {
+    grid-template-columns:clamp(42px,7.7vw,79px) minmax(0,1fr);gap:clamp(9px,2vw,21px);
+    padding:9px clamp(16px,3vw,32px);border-radius:11px;min-height:clamp(90px,12vw,120px);
+  }
+  .is-partner-home .ps-sales .ps-sale-screw {width:10px;height:10px}
+  .is-partner-home .ps-sales .sale-icon {justify-items:center}
+  .is-partner-home .ps-sales .sale-icon svg {width:clamp(38px,6.3vw,62px);height:auto}
+  .is-partner-home .ps-sales .sale-details {position:relative;grid-template-columns:minmax(0,1fr) minmax(0,38%);column-gap:14px}
+  .is-partner-home .ps-sales .sale-details::before {
+    content:'';position:absolute;top:6%;bottom:6%;right:calc(38% + 6px);
+    width:1px;background:#838984;box-shadow:1px 0 #fffc;pointer-events:none;
+  }
+  .is-partner-home .ps-sales .sale-card-heading > strong {font-size:clamp(25px,4.15vw,42px);font-weight:850;line-height:1.03}
+  .is-partner-home .ps-sales .sale-card-copy > p {font-size:clamp(19px,3.15vw,31px);font-weight:650}
+  .is-partner-home .ps-sales .sale-payment,.is-partner-home .ps-sales .sale-commission > span {font-size:14px;line-height:1.1}
+  .is-partner-home .ps-sales .sale-commission > span {grid-column:1}
+  .is-partner-home .ps-sales .sale-amount {font-size:clamp(26px,4.6vw,47px);line-height:1.03;font-weight:850;overflow-wrap:anywhere}
+  .is-partner-home .ps-sales .receipt-button {font-size:clamp(21px,3.35vw,34px);line-height:1.05;min-height:44px}
+}

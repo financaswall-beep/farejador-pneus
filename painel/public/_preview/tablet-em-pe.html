@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>App do parceiro · Tablet em pé</title>
+<style>
+* { box-sizing:border-box }
+html,body { height:100%; margin:0; overflow:hidden }
+body { display:grid; place-items:center; background:#e8ecea }
+main { overflow:hidden; position:relative; width:0; height:0 }
+iframe { position:absolute; top:0; left:0; display:block; border:0; transform-origin:top left }
+</style>
+<main aria-label="Tablet em pé"><iframe title="App do parceiro em tablet vertical"></iframe></main>
+<script>
+const area = document.querySelector('main');
+const app = area.querySelector('iframe');
+const params = new URLSearchParams(location.search);
+const celular = params.get('aparelho') === 'celular';
+const [largura, altura] = celular ? [390, 844] : [820, 1180];
+const nome = celular ? 'Celular' : 'Tablet em pé';
+area.setAttribute('aria-label', nome);
+app.title = document.title = nome + ' · App do parceiro';
+app.style.width = largura + 'px';
+app.style.height = altura + 'px';
+function ajustar() {
+  const escala = Math.min(1, document.documentElement.clientWidth / largura, document.documentElement.clientHeight / altura);
+  area.style.width = largura * escala + 'px';
+  area.style.height = altura * escala + 'px';
+  app.style.transform = 'scale(' + escala + ')';
+}
+ajustar();
+window.addEventListener('resize', ajustar);
+if ('ResizeObserver' in window) new ResizeObserver(ajustar).observe(document.documentElement);
+const cenario = params.get('cenario') === 'avisos' ? 'avisos' : 'vazio';
+app.src = '/_preview/parceiro?acesso=vendas&cenario=' + cenario + (['#pedidos', '#vendas'].includes(location.hash) ? location.hash : '#balcao');
+</script>
+</html>

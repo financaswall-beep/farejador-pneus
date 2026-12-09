@@ -48,6 +48,23 @@ describe('Operação simples exclusiva do parceiro', () => {
     expect(denied.C.authorizedOperationTab('partner-deliveries')).toBe('partner-home');
     expect(denied.C.authorizedOperationTab('partner-photo')).toBe('partner-home');
   });
+  it('separa registrar uma venda e consultar o histórico, inclusive por link direto', () => {
+    const vendedor = partnerScreen(true, { vendas: true });
+    vendedor.location.hash = '#balcao';
+    expect(vendedor.C.initialOperationTab()).toBe('partner-cash');
+    vendedor.location.hash = '#nova-venda';
+    expect(vendedor.C.authorizedOperationTab(vendedor.C.initialOperationTab())).toBe('partner-cash');
+    vendedor.location.hash = '#vendas';
+    expect(vendedor.C.authorizedOperationTab(vendedor.C.initialOperationTab())).toBe('partner-sales');
+
+    const entregador = partnerScreen(true, { vendas: false, entregas: true });
+    entregador.location.hash = '#balcao';
+    expect(entregador.C.initialOperationTab()).toBe('partner-home');
+    entregador.C.partnerHome.start({ display_name: 'Entregador' });
+    expect(entregador.node('partner-home-cash').disabled).toBe(true);
+    entregador.location.hash = '#nova-venda';
+    expect(entregador.C.authorizedOperationTab(entregador.C.initialOperationTab())).toBe('partner-home');
+  });
   it('usa o motor existente de Vendas e o libera ao navegar para Pedidos', () => {
     const { C, ready } = partnerScreen(); ready();
     C.partnerHome.open('partner-sales');

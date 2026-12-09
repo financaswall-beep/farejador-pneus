@@ -37,7 +37,13 @@ function screen() {
   elements.salesPanel.append(elements.weeklySummary, elements.salesList);
   const weekNav = node('weekNav');
   weekNav.append(elements.weeklyPrev, node('weekCopy'), elements.weeklyNext);
-  elements.weeklySummary.append(weekNav, node('summaryHead'));
+  const metrics = node('metrics');
+  elements.weeklySummary.append(weekNav, node('summaryHead'), metrics);
+  node('summaryHead').append(elements.weeklyTotal);
+  for (const id of ['weeklySalesCount', 'weeklyItemsCount', 'weeklyTicket', 'weeklyCommission']) {
+    const group = node(id + 'Group'); const label = node(id + 'Label');
+    group.append(label); label.append(elements[id]); metrics.append(group);
+  }
   elements.salesEmpty.append(new Node('span'));
   const state = { selectedSalesDay: null, salesPayload: null, weekOffset: 0, salesRequest: null };
   let partner = true; let permission = true; let session = 'partner-a';
@@ -76,9 +82,12 @@ describe('Vendas metálicas do parceiro reutilizando os motores existentes', () 
     expect(elements.salesPanel.parentNode.parentNode).toBe(root);
     const page = elements.salesPanel.parentNode;
     expect(elements.weeklyPrev.parentNode.parentNode).toBe(page.children[0]);
+    expect(page.children[0].textContent).toContain('Minhas vendasSomente suas vendas');
+    expect(node('summaryHead').children).toEqual([elements.weeklyTotal, node('weeklySalesCountGroup'), node('weeklyCommissionGroup')]);
     C.partnerSales.render(); expect(elements.salesPanel.parentNode).toBe(page);
     C.partnerSales.leave();
-    expect(elements.weeklySummary.children).toEqual([node('weekNav'), node('summaryHead')]);
+    expect(elements.weeklySummary.children).toEqual([node('weekNav'), node('summaryHead'), node('metrics')]);
+    expect(node('metrics').children).toEqual(['weeklySalesCount', 'weeklyItemsCount', 'weeklyTicket', 'weeklyCommission'].map(id => node(id + 'Group')));
     expect(sessionView.children).toEqual([elements.salesPanel, node('nextPanel')]);
     expect(elements.salesPanel.classList.contains('hidden')).toBe(true);
     scope(false); C.partnerSales.render();
@@ -92,6 +101,9 @@ describe('Vendas metálicas do parceiro reutilizando os motores existentes', () 
     expect(C.authenticatedFetch.mock.calls[0][0]).toBe('/parceiro/meier/api/minhas-vendas?week=0');
     expect(view.elements.weeklyWeekState.textContent).toBe('Semana anterior');
     expect(view.elements.salesList.textContent).toContain('03/10');
+    expect(view.elements.weeklyTotalLabel.textContent).toBe('Vendido por mim');
+    expect(view.elements.salesListTitle.textContent).toBe('Histórico da semana');
+    expect(view.elements.salesList.textContent).toContain('Venda #0248');
     expect(view.elements.salesList.textContent).toContain('Sua comissão:');
     C.authenticatedFetch.mockClear(); view.permission(false); await C.partnerSales.load();
     expect(C.authenticatedFetch).not.toHaveBeenCalled();
@@ -108,7 +120,7 @@ describe('Vendas metálicas do parceiro reutilizando os motores existentes', () 
     await vi.waitFor(() => expect(elements.weeklyWeekState.textContent).toBe('Semana anterior'));
     expect(C.authenticatedFetch.mock.calls.at(-1)[0]).toContain('week=-1');
     await elements.weeklyNext.click();
-    await vi.waitFor(() => expect(elements.weeklyWeekState.textContent).toBe('Semana atual'));
+    await vi.waitFor(() => expect(elements.weeklyWeekState.textContent).toBe('Esta semana'));
     const calls = C.authenticatedFetch.mock.calls.length; await elements.weeklyNext.click();
     expect(C.authenticatedFetch).toHaveBeenCalledTimes(calls);
     C.state.weekOffset = -52; C.renderSales({ ...payload, week_offset: -52 });
@@ -119,6 +131,7 @@ describe('Vendas metálicas do parceiro reutilizando os motores existentes', () 
     const { C, elements } = screen(); C.partnerSales.render(); C.renderSales(payload);
     C.selectSalesDay('2026-10-02');
     expect(elements.weeklyTotal.textContent).toContain('0,00');
+    expect(elements.weeklyTotalLabel.textContent).toBe('Vendido no dia');
     expect(elements.salesList.children).toHaveLength(0);
     expect(elements.salesEmpty.textContent).toBe('Nenhuma venda neste dia.');
     expect(elements.weeklyClearDay.classList.contains('hidden')).toBe(false);

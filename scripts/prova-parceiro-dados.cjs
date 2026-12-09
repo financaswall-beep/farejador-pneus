@@ -1,5 +1,7 @@
 // Cenários exclusivamente locais. Não consulta Chatwoot ou banco de dados.
 const stores = new Map();
+const { randomUUID } = require('node:crypto');
+const { checkoutFixture } = require('./prova-parceiro-caixa-dados.cjs');
 const { salesFixture } = require('./prova-parceiro-vendas.cjs');
 const { storeFixture } = require('./prova-parceiro-loja.cjs');
 const { buyFixture } = require('./prova-parceiro-comprar.cjs');
@@ -10,6 +12,7 @@ function initial(scenario) {
   const items = [item('90/90-18'), item('80/100-14')];
   const photo = { id: '44444444-4444-4444-8444-444444444444', order_number: 'PED-0248', tire_size: '90/90-18', brand: null, photo_count: 0, created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 282000).toISOString(), status: 'pending' };
   return {
+    counterSales: new Map(),
     pickups: pickupFixtures(scenario),
     deliveries: deliveryFixtures(scenario),
     photos: scenario === 'fotos-duas' ? [
@@ -22,9 +25,9 @@ function initial(scenario) {
       expires_at: new Date(Date.now() + 282000 + index * 8000).toISOString(),
     })) : [],
     stock: [
-      { ...item('90/90-18'), stock_id: 'stock-0', brand: null, item_type: 'pneu', is_tracked: true, quantity_on_hand: 3, quantity_reserved: 2 },
-      { ...item('80/100-14'), stock_id: 'stock-1', brand: 'Pirelli', tire_condition: 'novo', item_type: 'pneu', is_tracked: true, quantity_on_hand: 5, quantity_reserved: 0 },
-      { ...item('100/90-18'), stock_id: 'stock-2', brand: null, item_type: 'pneu', is_tracked: true, quantity_on_hand: 2, quantity_reserved: 0 },
+      { ...item('90/90-18'), stock_id: 'stock-0', checkout_stock_id: '71000000-0000-4000-8000-000000000001', item_name: 'Pneu 90/90-18', sale_price: 90, vehicle_type: 'motorcycle', brand: null, item_type: 'pneu', is_tracked: true, quantity_on_hand: 3, quantity_reserved: 2 },
+      { ...item('80/100-14'), stock_id: 'stock-1', checkout_stock_id: '71000000-0000-4000-8000-000000000002', item_name: 'Pneu 80/100-14', sale_price: 75, vehicle_type: 'motorcycle', brand: 'Pirelli', tire_condition: 'novo', item_type: 'pneu', is_tracked: true, quantity_on_hand: 5, quantity_reserved: 0 },
+      { ...item('100/90-18'), stock_id: 'stock-2', checkout_stock_id: '71000000-0000-4000-8000-000000000003', item_name: 'Pneu 100/90-18', sale_price: 110, vehicle_type: 'motorcycle', brand: null, item_type: 'pneu', is_tracked: true, quantity_on_hand: 2, quantity_reserved: 0 },
     ],
   };
 }
@@ -36,7 +39,9 @@ function fixturePayload(req, url, input) {
   const pathname = url.pathname;
   const store = storeFixture(req, url, input, data);
   if (store) return store;
-  const sales = salesFixture(url);
+  const checkout = checkoutFixture(req, url, input, data);
+  if (checkout) return checkout;
+  const sales = salesFixture(url, Array.from(data.counterSales.values(), entry => entry.receipt));
   if (sales) return sales;
   const buy = buyFixture(req, url, input, data);
   if (buy) return buy;
@@ -78,7 +83,7 @@ function fixturePayload(req, url, input) {
     return { changed: true, stock_id: row?.stock_id, quantity_on_hand: row?.quantity_on_hand };
   }
   if (pathname.endsWith('/operacao/estoque/itens') && req.method === 'POST') {
-    const row = { ...input, stock_id: 'stock-' + data.stock.length, item_type: 'pneu', is_tracked: true, quantity_reserved: 0 };
+    const row = { ...input, stock_id: 'stock-' + data.stock.length, checkout_stock_id: randomUUID(), item_type: 'pneu', is_tracked: true, quantity_reserved: 0 };
     data.stock.push(row); return { stock_id: row.stock_id };
   }
   return null;

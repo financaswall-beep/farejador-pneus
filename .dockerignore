@@ -29,6 +29,7 @@ output
 outputs
 artifacts
 design
+painel/public/_preview
 assets
 proposta-layout-2026-06
 dashboard.html

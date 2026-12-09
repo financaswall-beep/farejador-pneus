@@ -37,7 +37,7 @@
     Caixa.chatMetal?.sync(tab);
     if (Caixa.isPartner() && Caixa.partnerHome) {
       Caixa.matrixSalesScreen?.sync(tab);
-      Caixa.checkoutRuntime?.close();
+      if (tab !== 'partner-cash') Caixa.checkoutRuntime?.close();
       Caixa.partnerHome.sync(tab);
       return;
     }

@@ -40,9 +40,18 @@
     function cartLine(line) {
       const product = line.product, card = node('article', '', 'co-line'); card.dataset.productId = product.product_id;
       card.dataset.quantity = String(line.quantity);
-      card.appendChild(catalog.productImage(product));
+      const image = catalog.productImage(product);
+      const partnerTire = C.isPartner() && product.product_type === 'tire';
+      const brand = partnerTire && C.catalogBrandLogo?.(product.brand);
+      if (brand) {
+        const logo = node('img', '', 'pc-brand'); logo.src = brand; logo.alt = '';
+        logo.addEventListener('error', () => logo.remove(), { once: true });
+        image.prepend(logo);
+      }
+      card.appendChild(image);
       const body = node('div', '', 'co-line-body');
-      body.append(node('strong', product.tire_size || product.product_name, 'co-line-title'), node('small', catalog.productDetails(product), 'co-line-meta'));
+      const title = partnerTire && product.tire_size ? 'Pneu ' + product.tire_size : product.tire_size || product.product_name;
+      body.append(node('strong', title, 'co-line-title'), node('small', catalog.productDetails(product), 'co-line-meta'));
       const remove = button('Remover ' + catalog.productTitle(product), 'co-remove', () => changeQuantity(product, -line.quantity), 'trash');
       const price = button('Alterar preço de ' + catalog.productTitle(product), 'co-line-price', () => editPrice(line));
       price.textContent = '';

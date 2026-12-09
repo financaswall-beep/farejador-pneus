@@ -88,3 +88,13 @@
   .is-partner-home .ps-team-avatar { width: 40px; height: 40px; font-size: 20px; }
   .is-partner-home .ps-team-status { padding: 4px 6px; font-size: 14px; }
 }
+
+/* A orientação pertence ao aparelho, inclusive quando vários vendedores o utilizam. */
+.is-partner-home .ps-orientation { margin: 13px 0; padding: 0 14px; border: 1px solid #87958e; border-radius: 10px; background: linear-gradient(120deg,#ffffff92,#ffffff30),var(--ps-store-steel); box-shadow: inset 0 1px 0 white,0 2px 3px #183b2930; }
+.is-partner-home .ps-orientation > summary { padding: 13px 3px; min-height: 48px; font-size: 21px; font-weight: 700; cursor: pointer; }
+.is-partner-home .ps-orientation-body { display: grid; gap: 9px; padding: 5px 2px 15px; }
+.is-partner-home .ps-orientation-body :is(p,label) { margin: 0; font-size: 17px; line-height: 1.35; }
+.is-partner-home .ps-orientation-body label { font-weight: 700; }
+.is-partner-home .ps-orientation-body select { width: 100%; min-height: 46px; padding: 5px 9px; border: 1px solid #74857a; border-radius: 7px; font: inherit; color: #111d15; background: #f5f7f5; }
+.is-partner-home .ps-orientation-help summary { padding: 6px 0; cursor: pointer; font-weight: 700; }
+.is-partner-home .ps-orientation-help p { margin: 4px 0; }
