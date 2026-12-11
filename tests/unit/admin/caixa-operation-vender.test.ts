@@ -83,9 +83,19 @@ describe('Etapa 2 - Caixa na Operação da Loja', () => {
 
   it('normaliza somente o catálogo e o estoque da unidade autenticada', () => {
     expect(checkout).toContain("Caixa.operationPath('produtos')");
-    expect(catalog).toContain('row.quantity_on_hand || 0');
-    expect(catalog).toContain('row.quantity_reserved || 0');
-    expect(catalog).toContain('partner_stock_id: row.stock_id');
+    const sandbox = { window: { Caixa: {} }, rows: [
+      { stock_id: 'em-loja', quantity_on_hand: 14, quantity_reserved: 2, sale_price: 75 },
+      { stock_id: 'reservado', quantity_on_hand: 2, quantity_reserved: 2, sale_price: 75 },
+      { stock_id: 'sem-contagem', quantity_on_hand: null, sale_price: 75 },
+    ] };
+    runInNewContext(catalog, sandbox);
+    const produtos = runInNewContext("window.Caixa.normalizePartnerCatalog(rows, 'tire', '')", sandbox);
+    expect(produtos).toHaveLength(3);
+    expect(produtos).toEqual(expect.arrayContaining([
+      expect.objectContaining({ partner_stock_id: 'em-loja', stock_quantity: 12, sellable: true }),
+      expect.objectContaining({ partner_stock_id: 'reservado', stock_quantity: 0, sellable: false }),
+      expect.objectContaining({ partner_stock_id: 'sem-contagem', stock_quantity: null, sellable: false }),
+    ]));
     expect(partnerRoute).toContain("fastify.get('/parceiro/:slug/api/produtos'");
     expect(partnerQueries).toContain('WHERE environment = $1 AND unit_id = $2 AND deleted_at IS NULL');
   });
