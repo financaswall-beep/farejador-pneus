@@ -8,6 +8,36 @@
   grid-template-areas:"foto titulo" "foto descricao" "foto preco" "faixa faixa";
   align-items:center; align-content:start; gap:2px clamp(8px,2.5cqi,22px); padding:9px 0 4px;
 }
+.is-partner-checkout .co-line:has(.pc-line-stock) {
+  grid-template-areas: "foto titulo" "foto descricao" "foto preco" "estoque estoque" "faixa faixa";
+}
+.is-partner-checkout .pc-line-stock {
+  grid-area: estoque;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px clamp(6px, 1.5cqi, 12px);
+  padding: clamp(4px, 1.2cqi, 9px) 4px 0;
+  color: var(--pc-ink);
+  font: 650 clamp(17px, 3.2cqi, 25px)/1.15 'Partner Condensed', Arial, sans-serif;
+}
+.is-partner-checkout #cash-panel .pc-line-stock svg {
+  flex: none;
+  width: clamp(20px, 3.7cqi, 29px);
+  height: clamp(20px, 3.7cqi, 29px);
+  color: var(--pc-green);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.is-partner-checkout .pc-line-stock strong {
+  color: var(--pc-green);
+  font-size: clamp(20px, 3.8cqi, 31px);
+  font-weight: 850;
+  white-space: nowrap;
+}
+.is-partner-checkout .pc-line-stock + .co-line-footer { margin-top: 3px; }
 .is-partner-checkout .co-line-body { display:contents; }
 .is-partner-checkout #cash-panel .co-line .catalog-product-visual { grid-area:foto; align-self:center; height:clamp(86px,26.7cqi,145px); min-height:0; }
 .is-partner-checkout .co-line-title { grid-area:titulo; margin:0; padding:0; font-size:clamp(21px,5.7cqi,44px); line-height:1.07; align-self:end; overflow-wrap:anywhere; }

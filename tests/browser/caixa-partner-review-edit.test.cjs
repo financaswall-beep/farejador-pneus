@@ -15,10 +15,23 @@ async function conferirValor(campo, esperado) {
 }
 
 async function exercitarCarrinho(page) {
+  let reservedPirelli = 2;
   let envios = 0;
-  await page.route('**/*', route => {
+  await page.route('**/*', async route => {
     const req = route.request(), url = new URL(req.url());
     if (url.origin !== base) return route.abort();
+    if (req.method() === 'GET' && url.pathname === '/parceiro/meier/api/produtos') {
+      const response = await route.fetch();
+      const catalog = await response.json();
+      for (const row of catalog.rows) {
+        if (row.tire_size === '80/100-14') {
+          row.quantity_on_hand = 14;
+          row.quantity_reserved = reservedPirelli;
+        }
+        if (row.tire_size === '100/90-18') row.is_tracked = false;
+      }
+      return route.fulfill({response, json: catalog});
+    }
     if (req.method() === 'POST' && /\/api\/(?:caixa\/)?vendas\/?$/.test(url.pathname)) {
       envios++;
       return route.abort();
@@ -44,6 +57,10 @@ async function exercitarCarrinho(page) {
   assert(await primeiro.getByText('Preço unitário', {exact:true}).isVisible());
   assert(await primeiro.getByText('Quantidade', {exact:true}).isVisible());
   assert(await primeiro.getByText('Subtotal do item', {exact:true}).isVisible());
+  const saldo = primeiro.locator('.pc-line-stock');
+  assert(await saldo.getByText('Disponíveis na loja', {exact:true}).isVisible());
+  assert(await saldo.getByText('12 un.', {exact:true}).isVisible());
+  assert.match(await segundo.locator('.pc-line-stock').innerText(), /Sem controle de estoque/);
   await checarBotaoDeIcone(editar);
   await checarBotaoDeIcone(excluir);
   assert(await itens.evaluateAll(nodes => nodes.every(el => el.scrollWidth <= el.clientWidth + 1)));
@@ -55,6 +72,7 @@ async function exercitarCarrinho(page) {
   await conferirValor(segundo.locator('.co-line-total'), '110,00');
   await conferirValor(total, '260,00');
 
+  assert(await saldo.getByText('12 un.', {exact:true}).isVisible());
   const dialogo = page.locator('#checkout-price-dialog');
   const preco = dialogo.locator('input');
   const aplicar = dialogo.getByRole('button', {name:'Aplicar preço', exact:true});
@@ -74,6 +92,14 @@ async function exercitarCarrinho(page) {
   await conferirValor(segundo.locator('.co-line-total'), '110,00');
   await conferirValor(total, '249,80');
 
+  // Uma reserva feita fora do Balcão muda o saldo e preserva a venda em edição.
+  reservedPirelli = 6;
+  await page.locator('#checkout-add-item').click();
+  await catalogo.locator('.catalog-product').filter({hasText:'80/100-14'}).locator('.catalog-stock').filter({hasText:/8/}).waitFor();
+  await page.locator('#checkout-picker-done').click();
+  await saldo.getByText('8 un.', {exact:true}).waitFor();
+  assert(await primeiro.getByText(/^R\$\s*69,90$/).isVisible());
+  await conferirValor(primeiro.locator('.co-line-total'), '139,80');
   await revisar.click();
   const review = page.locator('#checkout-review-modal');
   assert.equal(await review.locator('.checkout-review-line').count(), 2);
@@ -98,6 +124,13 @@ async function exercitarCarrinho(page) {
   assert(await page.locator('#checkout-empty-cart').isVisible());
   assert(await revisar.isDisabled());
   await conferirValor(total, '0,00');
+  await page.locator('#checkout-add-item').click();
+  await catalogo.locator('[data-catalog-type="service"]').click();
+  await catalogo.locator('.catalog-product').filter({hasText:'Montagem de pneu'}).locator('.catalog-add').click();
+  await page.locator('#checkout-picker-done').click();
+  const servico = itens.filter({hasText:'Montagem de pneu'});
+  assert(await servico.isVisible());
+  assert.equal(await servico.locator('.pc-line-stock').count(), 0);
   assert.equal(envios, 0);
 }
 

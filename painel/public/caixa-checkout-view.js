@@ -49,6 +49,18 @@
           : cents < 0 ? 'Acréscimo de ' + C.currency.format(-cents / 100) : 'Preço oficial mantido';
       }
     }
+    function tireStock(product) {
+      const stock = node('div', '', 'pc-line-stock');
+      stock.appendChild(C.createSvg([{ d: 'M4 7 12 3l8 4-8 4-8-4Zm0 0v10l8 4 8-4V7M12 11v10' }]));
+      if (product.stock_tracked === false) {
+        stock.appendChild(node('span', 'Sem controle de estoque'));
+      } else if (Number.isInteger(product.stock_quantity) && product.stock_quantity >= 0) {
+        stock.append(node('span', 'Disponíveis na loja'), node('strong', product.stock_quantity + ' un.'));
+      } else {
+        stock.appendChild(node('span', 'Estoque não informado'));
+      }
+      return stock;
+    }
     function cartLine(line) {
       const product = line.product, card = node('article', '', 'co-line'); card.dataset.productId = product.product_id;
       card.dataset.quantity = String(line.quantity);
@@ -96,7 +108,9 @@
         qty.append(node('small', 'Quantidade'), stepper);
         subtotal.append(node('small', 'Subtotal do item'), amount); footer.append(qty, subtotal);
       } else footer.append(stepper, amount);
-      body.append(rate, footer); card.appendChild(body);
+      body.appendChild(rate);
+      if (partnerTire) body.appendChild(tireStock(product));
+      body.appendChild(footer); card.appendChild(body);
       if (!partner) card.appendChild(remove);
       return card;
     }

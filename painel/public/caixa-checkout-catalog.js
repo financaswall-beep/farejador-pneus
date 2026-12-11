@@ -17,6 +17,7 @@
 
     function blockLabel(reason) {
       if (reason === 'catalog_price_missing') return 'Sem preço cadastrado';
+      if (reason === 'partner_stock_unknown') return 'Estoque não informado';
       if (reason === 'partner_stock_insufficient') return 'Sem estoque';
       if (reason === 'walkin_stock_insufficient') return 'Sem estoque';
       if (reason === 'walkin_cost_missing') return 'Custo pendente';
@@ -173,15 +174,40 @@
     };
   };
 
+  function availablePartnerStock(row) {
+    if (row.is_tracked === false) return 50;
+    if (row.quantity_on_hand == null) return null;
+    return Math.max(0, Number(row.quantity_on_hand) - Number(row.quantity_reserved || 0));
+  }
+
+  Caixa.refreshPartnerCartStock = function (cart, rows) {
+    if (!cart.size) return false;
+    const byStockId = new Map(rows.map(row => [row.stock_id, row]));
+    let changed = false;
+    for (const { product } of cart.values()) {
+      if (product.product_type !== 'tire') continue;
+      const row = byStockId.get(product.partner_stock_id);
+      // O feed tem limite de resultados. Ausência da linha deixa o saldo desconhecido.
+      const tracked = row ? row.is_tracked !== false : null;
+      const available = row ? availablePartnerStock(row) : null;
+      const sellable = Boolean(row && row.sale_price != null && (!tracked || available > 0));
+      if (product.stock_quantity !== available || product.stock_tracked !== tracked || product.sellable !== sellable) {
+        product.sellable = sellable;
+        product.stock_quantity = available;
+        product.stock_tracked = tracked;
+        changed = true;
+      }
+    }
+    return changed;
+  };
+
   Caixa.normalizePartnerCatalog = function (rows, type, search) {
     const query = String(search || '').trim().toLowerCase();
     return rows.map(function (row) {
       const productType = row.item_type === 'servico' ? 'service'
         : row.item_type === 'insumo' ? 'other' : 'tire';
       const tracked = row.is_tracked !== false;
-      const available = tracked
-        ? Math.max(0, Number(row.quantity_on_hand || 0) - Number(row.quantity_reserved || 0))
-        : 50;
+      const available = availablePartnerStock(row);
       const price = row.sale_price === null || row.sale_price === undefined ? null : Number(row.sale_price);
       return {
         product_id: row.stock_id,
@@ -200,6 +226,7 @@
         image_url: null,
         sellable: price !== null && (productType === 'service' || !tracked || available > 0),
         block_reason: price === null ? 'catalog_price_missing'
+          : productType !== 'service' && tracked && available === null ? 'partner_stock_unknown'
           : productType !== 'service' && tracked && available <= 0 ? 'partner_stock_insufficient' : null,
       };
     }).filter(function (product) {
