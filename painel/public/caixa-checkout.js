@@ -63,7 +63,8 @@
       const response = await Caixa.authenticatedFetch(catalogUrl, { signal: controller.signal });
       const payload = await Caixa.json(response);
       if (!response.ok) throw new Error(payload.error || 'request_failed');
-      if (requestSession !== Caixa.sessionFingerprint()) return;
+      if (requestSession !== Caixa.sessionFingerprint() || checkout.request !== controller) return;
+      if (Caixa.isPartner() && Array.isArray(payload.rows) && Caixa.refreshPartnerCartStock(checkout.cart, payload.rows)) renderCart();
       const products = Caixa.isPartner()
         ? Caixa.normalizePartnerCatalog(Array.isArray(payload.rows) ? payload.rows : [], checkout.type, search)
         : Array.isArray(payload.products) ? payload.products : [];
@@ -81,11 +82,11 @@
     if (checkout.busy || checkout.pendingAttempt || checkout.recoveryBlocked || (delta > 0 && product.sellable === false)) return;
     const current = checkout.cart.get(product.product_id)?.quantity || 0;
     const maximum = product.product_type === 'service' || product.stock_tracked === false ? 50 : Number(product.stock_quantity || 0);
-    const next = Math.max(0, Math.min(maximum, current + delta));
-    if (delta > 0 && next === current) {
+    if (delta > 0 && current >= maximum) {
       Caixa.showToast('Não há mais unidades disponíveis deste item.');
       return;
     }
+    const next = delta > 0 ? Math.min(maximum, current + delta) : Math.max(0, current + delta);
     if (next === 0) checkout.cart.delete(product.product_id);
     else if (current === 0) checkout.cart.set(product.product_id, {
       product: product,
