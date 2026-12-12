@@ -34,6 +34,7 @@ describe('troca de senha do operador de caixa', () => {
     expect(sql).toContain('UPDATE network.partner_people');
     expect(sql).toContain('UPDATE network.partner_access_tokens');
     expect(sql).toContain('UPDATE network.matriz_staff_sessions');
+    expect(sql).toContain('UPDATE network.partner_sessions');
     expect(sql).toContain('COMMIT');
     expect(release).toHaveBeenCalledOnce();
   });

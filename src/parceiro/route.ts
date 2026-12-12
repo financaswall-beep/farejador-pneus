@@ -21,8 +21,7 @@ import { businessDateSaoPaulo, isNotFutureBusinessDate } from '../shared/busines
 import { pickupServicesSchema, pickupServicesPublicCatalog, pickupStageUpdateSchema } from '../shared/pickup-services.js';
 import { PhotoRejectedError, PHOTO_MAX_UPLOAD_BYTES } from './photo-upload.js';
 import { dispatchPhotoToCustomer } from '../atendente-v2/photo-requests.js';
-// Login por usuário+senha: mora em ./route-login.ts (teto congelado da obra 300);
-// as constantes de throttle vêm de lá (o set-credentials reusa a mesma régua).
+import { registerPartnerProfileRoutes } from './route-operation-profile.js';
 import { registerParceiroLoginRoute, LOGIN_MAX_ATTEMPTS, LOGIN_WINDOW_MS } from './route-login.js';
 import { registerPartnerCoverageRoute } from './route-coverage.js';
 import { registerPartnerStoreHoursRoutes } from './route-store-hours.js';
@@ -474,6 +473,7 @@ function retireLegacyMobile(request: FastifyRequest, reply: FastifyReply): boole
 }
 
 export async function registerParceiroRoute(fastify: FastifyInstance): Promise<void> {
+  registerPartnerProfileRoutes(fastify);
   registerPartnerSaleRecovery(fastify);
   registerPartnerOperationPickupRoutes(fastify);
   registerPartnerCoverageRoute(fastify);

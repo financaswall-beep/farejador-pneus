@@ -76,7 +76,7 @@ export function registerCaixaStaticRoutes(fastify: FastifyInstance, flagGate: Fl
   text('/operacao/caixa-partner-replenishment.js', 'caixa-partner-replenishment.js', 'text/javascript; charset=utf-8');
   text('/operacao/caixa-partner-customer-phone.js', 'caixa-partner-customer-phone.js', 'text/javascript; charset=utf-8');
   text('/operacao/caixa-partner-orders-layout.css', 'caixa-partner-orders-layout.css', 'text/css; charset=utf-8');
-  for (const file of ['caixa-partner-sale-detail', 'caixa-partner-item-picker', 'caixa-partner-customer-sheet', 'caixa-partner-counter-edit', 'caixa-partner-review']) {
+  for (const file of ['caixa-partner-profile', 'caixa-partner-sale-detail', 'caixa-partner-item-picker', 'caixa-partner-customer-sheet', 'caixa-partner-counter-edit', 'caixa-partner-review']) {
     text(`/operacao/${file}.css`, `${file}.css`, 'text/css; charset=utf-8');
   }
   text('/operacao/caixa-partner-operator.css', 'caixa-partner-operator.css', 'text/css; charset=utf-8');
@@ -110,7 +110,7 @@ export function registerCaixaStaticRoutes(fastify: FastifyInstance, flagGate: Fl
   text('/operacao/assets/partner-store-background-v2.webp', 'assets/partner-store-background-v2.webp', 'image/webp', 'public, max-age=31536000, immutable');
   text('/operacao/assets/partner-screw.svg', 'assets/partner-screw.svg', 'image/svg+xml');
   text('/operacao/assets/partner-buy-tread-v1.svg', 'assets/partner-buy-tread-v1.svg', 'image/svg+xml', 'public, max-age=31536000, immutable');
-  for (const file of ['ui', 'data', 'orders', 'waiting', 'photo', 'pickups', 'deliveries', 'stock-fields', 'stock-form', 'stock', 'store', 'store-form', 'team', 'extras', 'buy-ui', 'buy']) {
+  for (const file of ['ui', 'data', 'profile-view', 'profile', 'orders', 'waiting', 'photo', 'pickups', 'deliveries', 'stock-fields', 'stock-form', 'stock', 'store', 'store-form', 'team', 'extras', 'buy-ui', 'buy']) {
     text(`/operacao/caixa-partner-${file}.js`, `caixa-partner-${file}.js`, 'text/javascript; charset=utf-8');
   }
   text('/operacao/assets/partner-steel-v2.webp', 'assets/partner-steel-v2.webp', 'image/webp', 'public, max-age=31536000, immutable');

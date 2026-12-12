@@ -59,7 +59,7 @@
     C.elements.customerModal.classList.add('hidden');
     C.elements.checkoutReviewModal.classList.add('hidden');
   }
-  function busy() { return C.checkoutRuntime?.state?.busy || C.partnerPhoto.busy() || C.partnerPickups.busy() || C.partnerDeliveries.busy() || C.partnerWaiting.busy() || C.partnerStock.busy() || C.partnerStore.busy() || C.partnerBuy.busy(); }
+  function busy() { return C.checkoutRuntime?.state?.busy || C.partnerPhoto.busy() || C.partnerPickups.busy() || C.partnerDeliveries.busy() || C.partnerWaiting.busy() || C.partnerStock.busy() || C.partnerProfile?.busy() || C.partnerStore.busy() || C.partnerBuy.busy(); }
   function renderConnection() {
     const online = window.navigator?.onLine !== false;
     id('connection').dataset.state = online ? 'online' : 'offline';
@@ -69,6 +69,12 @@
   function clearAvatar() {
     id('avatar').removeAttribute('src'); id('avatar').classList.add('hidden');
     id('profile').classList.remove('has-avatar');
+  }
+  function paintAvatar(src) {
+    if (!src) { clearAvatar(); return; }
+    id('avatar').setAttribute('src', src);
+    id('avatar').classList.remove('hidden');
+    id('profile').classList.add('has-avatar');
   }
   function render() {
     if (!active || !C.isPartner() || !C.token()) return;
@@ -92,6 +98,7 @@
     else if (tab === 'partner-cart') C.partnerBuy.render('cart');
     else if (tab === 'partner-cash') renderCash();
     else if (tab === 'partner-sales') C.partnerSales.render();
+    else if (tab === 'partner-account') C.partnerProfile.render();
     else C.partnerExtras.render(tab);
   }
   function start(data) {
@@ -101,12 +108,12 @@
     id('operator').textContent = name ? 'Vendedor: ' + name : '';
     id('store').textContent = data.store_name || data.unit_name || C.stored(C.keys.store) || 'Minha loja';
     id('store').title = id('store').textContent;
-    id('profile').setAttribute('aria-label', 'Minha loja — ' + (data.display_name || C.stored(C.keys.name) || 'Operador'));
+    id('profile').setAttribute('aria-label', 'Meu perfil — ' + (data.display_name || C.stored(C.keys.name) || 'Operador'));
     clearAvatar();
     if (typeof data.avatar_url === 'string' && /^(https?:\/\/|\/(?!\/))/.test(data.avatar_url)) {
-      id('avatar').setAttribute('src', data.avatar_url); id('avatar').classList.remove('hidden');
-      id('profile').classList.add('has-avatar');
+      paintAvatar(data.avatar_url);
     }
+    C.partnerProfile?.start(data);
     ['stock', 'cash', 'sales', 'buy'].forEach(name => {
       const allowed = C.canModule((name === 'cash' || name === 'sales') ? 'vendas' : 'estoque');
       id(name).disabled = !allowed;
@@ -121,8 +128,13 @@
     if (next !== 'partner-delivery') C.partnerDeliveries.leave();
     C.partnerReplenishment.reset();
     active = C.isPartner() && Boolean(C.token());
+    const account = active && next === 'partner-account';
+    if (account && tab !== next) C.partnerProfile.enter(tab);
+    if (!account && tab === 'partner-account') C.partnerProfile.leave(next);
+    if (account) id('profile').setAttribute('aria-current', 'page');
+    else id('profile').removeAttribute('aria-current');
     tab = next;
-    const current = next === 'partner-sales' ? 'sales' : next === 'partner-cash' ? 'cash' : next === 'partner-stock' ? 'stock' : next === 'partner-profile' ? '' : ['partner-buy', 'partner-cart', 'partner-replenishment'].includes(next) ? 'buy' : 'orders';
+    const current = next === 'partner-sales' ? 'sales' : next === 'partner-cash' ? 'cash' : next === 'partner-stock' ? 'stock' : ['partner-profile', 'partner-account'].includes(next) ? '' : ['partner-buy', 'partner-cart', 'partner-replenishment'].includes(next) ? 'buy' : 'orders';
     const orders = active && current === 'orders';
     const cash = active && next === 'partner-cash' && C.canModule('vendas');
     if (!cash) leaveCash();
@@ -130,7 +142,8 @@
     const commerce = cash || (active && current === 'sales');
     C.elements.app.classList.toggle('is-partner-commerce', commerce);
     C.elements.app.classList.toggle('is-partner-orders', orders);
-    C.elements.app.classList.toggle('is-partner-operator', commerce || orders);
+    C.elements.app.classList.toggle('is-partner-operator', commerce || orders || account);
+    C.elements.app.classList.toggle('is-partner-account', account);
     if (!active || next !== 'partner-sales') C.partnerSales.leave();
     if (next !== 'partner-stock') C.partnerStockForm.reset();
     if (next !== 'partner-profile') C.partnerStore.leave();
@@ -152,7 +165,9 @@
     active = false; tab = 'partner-home';
     leaveCash();
     C.elements.app.classList.remove('is-partner-checkout');
-    C.elements.app.classList.remove('is-partner-commerce', 'is-partner-orders', 'is-partner-operator');
+    C.elements.app.classList.remove('is-partner-commerce', 'is-partner-orders', 'is-partner-operator', 'is-partner-account');
+    C.partnerProfile?.reset();
+    id('profile').removeAttribute('aria-current');
     id('operator').textContent = '';
     C.partnerOrientation?.reset();
     syncViewport(false);
@@ -165,10 +180,10 @@
     panel.classList.add('hidden'); C.elements.app.classList.remove('is-partner-home');
     id('badge').classList.add('hidden'); id('store').textContent = 'Minha loja';
     id('store').title = ''; clearAvatar();
-    id('profile').setAttribute('aria-label', 'Minha loja');
+    id('profile').setAttribute('aria-label', 'Meu perfil');
     C.partnerUI.root.replaceChildren();
   }
-  const hashes = { 'partner-home': '#pedidos', 'partner-cash': '#balcao', 'partner-sales': '#vendas', 'partner-stock': '#meus-pneus', 'partner-pickups': '#retiradas', 'partner-deliveries': '#entregas', 'partner-profile': '#minha-loja', 'partner-photos': '#fotos', 'partner-replenishment': '#reposicao', 'partner-buy': '#comprar', 'partner-cart': '#carrinho' };
+  const hashes = { 'partner-home': '#pedidos', 'partner-cash': '#balcao', 'partner-sales': '#vendas', 'partner-stock': '#meus-pneus', 'partner-pickups': '#retiradas', 'partner-deliveries': '#entregas', 'partner-profile': '#minha-loja', 'partner-account': '#meu-perfil', 'partner-photos': '#fotos', 'partner-replenishment': '#reposicao', 'partner-buy': '#comprar', 'partner-cart': '#carrinho' };
   function open(next, afterSave) {
     if (!C.isPartner() || !C.token()) return;
     if (next === 'partner-cash' && !C.canModule('vendas')) return;
@@ -184,11 +199,11 @@
   id('sales').addEventListener('click', () => open('partner-sales'));
   id('stock').addEventListener('click', () => open('partner-stock'));
   id('buy').addEventListener('click', () => open('partner-buy'));
-  id('profile').addEventListener('click', () => open('partner-profile'));
+  id('profile').addEventListener('click', () => open('partner-account'));
   id('notifications').addEventListener('click', () => open('partner-home'));
   id('avatar').addEventListener('error', clearAvatar);
   window.addEventListener?.('online', renderConnection);
   window.addEventListener?.('offline', renderConnection);
   document.getElementById('nav-partner-home').addEventListener('click', () => open('partner-home'));
-  C.partnerHome = { start, sync, reset, render, open, refresh, currentTab: () => tab };
+  C.partnerHome = { paintAvatar, start, sync, reset, render, open, refresh, currentTab: () => tab };
 }());

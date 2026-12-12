@@ -79,3 +79,9 @@ function maybeSweep(): void {
 export function __resetLoginTickets(): void {
   tickets.clear();
 }
+
+export function revokeLoginTickets(environment: string, personId: string): void {
+  for (const [key, data] of tickets) {
+    if (data.environment === environment && data.personId === personId) tickets.delete(key);
+  }
+}
