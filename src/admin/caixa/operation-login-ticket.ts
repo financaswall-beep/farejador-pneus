@@ -58,3 +58,9 @@ export function consumeOperationLoginTicket(
 export function __resetOperationLoginTickets(): void {
   tickets.clear();
 }
+
+export function revokeOperationLoginTickets(environment: string, personId: string): void {
+  for (const [key, data] of tickets) {
+    if (data.environment === environment && data.personId === personId) tickets.delete(key);
+  }
+}

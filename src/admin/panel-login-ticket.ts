@@ -47,3 +47,9 @@ export function consumePanelLoginTicket(
 export function __resetPanelLoginTickets(): void {
   tickets.clear();
 }
+
+export function revokePanelLoginTickets(environment: string, personId: string): void {
+  for (const [key, data] of tickets) {
+    if (data.environment === environment && data.personId === personId) tickets.delete(key);
+  }
+}

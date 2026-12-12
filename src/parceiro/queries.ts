@@ -29,6 +29,7 @@ import type { Pool, PoolClient } from 'pg';
 import { withPartnerContext } from './db.js';
 import { hashPassword, verifyPassword, fakeVerify, newSessionToken, hashSessionToken } from './password.js';
 import { pool } from '../persistence/db.js';
+import { createOperationProfile } from './operation-profile.js';
 import { logger } from '../shared/logger.js';
 import { ChatwootApiClient } from '../admin/chatwoot-api.client.js';
 import { normalizeBrazilianPhone } from '../shared/phone.js';
@@ -3503,10 +3504,9 @@ export async function upsertPartnerTokenCommission(
   return { kind, value, active };
 }
 
-/**
- * Nome de exibição do login ATUAL (chip do topo). Só o PRÓPRIO (ctx.tokenId) —
- * não lê de ninguém. Mata o "Caixa 01" chumbado no front.
- */
+export const operationProfile = createOperationProfile(pool);
+
+/** Nome de exibição do próprio login. */
 export async function getPartnerSelfIdentity(
   ctx: PartnerContext,
 ): Promise<{ display_name: string | null; username: string | null }> {

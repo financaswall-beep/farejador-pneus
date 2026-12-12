@@ -31,6 +31,10 @@ const server = createServer(async (req, res) => {
       const image = await readFile(path.resolve(__dirname, 'fixtures/partner-pickup-demo.webp'));
       res.writeHead(200, { 'Content-Type': 'image/webp', 'Cache-Control': 'no-store' }); res.end(image); return;
     }
+    if (/^\/parceiro\/meier\/api\/operacao\/perfil(?:\/(?:senha|foto))?$/.test(url.pathname)) {
+      const access = String(req.headers.authorization || '').split(':')[1];
+      return await require('./prova-parceiro-perfil.cjs').profileFixture(req, res, url, previewIdentity(access, true));
+    }
     if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/parceiro/')) {
       let input = {};
       if (req.method !== 'GET') {

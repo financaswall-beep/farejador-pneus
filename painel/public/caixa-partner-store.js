@@ -63,7 +63,7 @@
     el.append(icon('sound'), copy, toggle); return el;
   }
   function home() {
-    const el = screen('Minha loja', () => C.partnerHome.open('partner-home'));
+    const el = screen('Minha loja', () => C.partnerHome.open(C.partnerProfile?.storeBack() || 'partner-home'));
     el.classList.add('ps-store--home');
     const identity = U.node('div', null, 'ps-store-identity');
     identity.append(U.node('strong', C.stored(C.keys.name) || 'Operador'), U.node('p', owner() ? 'Responsável pela loja' : 'Funcionário da loja'));
