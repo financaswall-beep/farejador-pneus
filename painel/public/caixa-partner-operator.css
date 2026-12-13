@@ -99,3 +99,24 @@
   .is-partner-operator .ph-nav button[aria-current=page] svg { width:clamp(30px,5.2vw,45px); height:clamp(30px,5.2vw,45px); }
   .is-partner-operator .ph-nav button:disabled { color:#56605a; opacity:1; }
 }
+
+/* O nome inteiro é o alvo de toque. A seta fica visível mesmo em nomes compridos. */
+.caixa-app .sales-heading:has(.fj-unit-trigger) > div { min-width:0; }
+.caixa-app :is(#partner-home-store,#operation-unit-label).fj-unit-trigger {
+  display:block; box-sizing:border-box; width:fit-content; max-width:100%; min-width:0;
+  min-height:44px; margin:0; padding:0 34px 0 10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  line-height:max(42px,1.36em); color:#0b1712; border:1px solid #8b9b95; border-radius:10px;
+  background:linear-gradient(#ffffffc9,#e6ebe954 40%,#aeb9b55c),url('/operacao/assets/partner-steel-v3.webp') center/cover;
+  box-shadow:inset 0 1px 1px #fff,0 2px 2px #132e2352;
+}
+.caixa-app :is(#partner-home-store,#operation-unit-label).fj-unit-trigger[aria-expanded=true] {
+  border-color:#08673d; box-shadow:inset 0 1px 3px #042f2340,0 0 0 1px #08673d;
+}
+@media(max-width:430px) {
+  .is-partner-home .ph-header-bar:has(.fj-unit-trigger) { gap:6px; padding-inline:8px; }
+  .is-partner-operator #partner-home-store.fj-unit-trigger { font-size:clamp(16px,4.55vw,20px); }
+  .is-matrix-header .sales-header:has(.fj-unit-trigger) .operator-actions { gap:6px; padding-left:6px; }
+}
+@media(min-width:600px) {
+  .is-partner-operator #partner-home-store.fj-unit-trigger { padding-inline:14px 44px; font-size:clamp(27px,4.75vw,43px); }
+}

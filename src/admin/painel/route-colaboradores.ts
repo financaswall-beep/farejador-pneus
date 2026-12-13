@@ -143,6 +143,7 @@ export async function registerPainelColaboradores(fastify: FastifyInstance): Pro
     }
     try {
       const result = await resetMatrizCollaboratorPassword(parsed.data);
+      if (!result.reset && result.error) return reply.status(409).send({ error: result.error });
       if (!result.reset) return reply.status(404).send({ error: 'collaborator_not_found' });
       return reply.status(200).send({ reset: true });
     } catch (err) {

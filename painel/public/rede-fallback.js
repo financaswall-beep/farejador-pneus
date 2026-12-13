@@ -136,7 +136,7 @@
       const response = await fetch('/admin/api/dashboard/rede', {
         credentials: 'same-origin',
       });
-      if (response.status === 401) { location.replace('/admin/login'); return; }
+      if (response.status === 401) { location.replace('/login'); return; }
       if (!response.ok) throw new Error(`api_${response.status}`);
       const payload = await response.json();
       renderFallback(payload.rows || []);

@@ -5,21 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Portal Parceiro - Farejador</title>
 
-  <!-- O painel por slug é web/desktop. No celular, a operação unificada substitui
-       definitivamente a experiência antiga, inclusive para PWA já instalada. -->
+  <!-- O login define o destino. A largura da tela só altera o layout. -->
   <script>
     (() => {
-      const narrow = window.matchMedia('(max-width: 768px)').matches;
-      const touch = window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
-      if (narrow && touch) {
-        if ('serviceWorker' in navigator) {
-          void navigator.serviceWorker.getRegistration().then((registration) => registration?.unregister()).catch(() => {});
-        }
-        location.replace('/operacao');
-        return;
-      }
       const slug = location.pathname.split('/').filter(Boolean)[1] || '';
       if (!slug) return;
+      // Remova somente a PWA antiga desta loja, preservando a Operação.
+      if (navigator.serviceWorker) {
+        void navigator.serviceWorker.getRegistration().then((registration) => {
+          if (registration?.scope === location.origin + location.pathname) return registration.unregister();
+        }).catch(() => {});
+      }
       let token = '';
       try { token = sessionStorage.getItem(`farejador_partner_token_${slug}`) || localStorage.getItem(`farejador_partner_token_${slug}`) || ''; }
       catch (e) { /* armazenamento bloqueado: segue para o login central */ }
@@ -38,6 +34,13 @@
   <script src="./vendor/chart-4.4.7.umd.min.js"></script>
 
   <link rel="stylesheet" href="./style.css?v=20261213-origem-vendedor" />
+  <link rel="stylesheet" href="/login-unidades.css?v=20261213-troca1" />
+  <script src="/login-unidades.js?v=20261213-troca1"></script>
+  <style>
+    .pos-company:has(.fj-unit-trigger){min-width:0;max-width:100%}
+    #classic-unit-anchor.fj-unit-trigger{display:flex;align-items:center;gap:.5rem;min-height:2.5rem;color:inherit}
+    #classic-unit-anchor.fj-unit-trigger>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  </style>
   <!-- Pre-carrega a textura do chat: senao so baixa ao abrir a 1a conversa (atraso "sai e volta"). -->
   <link rel="preload" as="image" href="./assets/chat-bg.jpg" />
 
@@ -234,7 +237,7 @@
           </button>
           <div class="pos-mobile-brand" aria-label="2W Pneus"><b>2W</b><small>PNEUS</small></div>
           <div class="pos-company">
-            <div class="font-bold" x-text="unitName || partnerName || 'Minha loja'">Minha loja</div>
+            <div class="font-bold" id="classic-unit-anchor"><span x-text="unitName || partnerName || 'Minha loja'">Minha loja</span></div>
             <div class="text-xs text-slate-400" x-show="partnerName && partnerName !== unitName" x-text="partnerName"></div>
           </div>
         </div>
@@ -3505,7 +3508,7 @@
 
 <script src="./app.business-time.js?v=20260822-continuity1"></script>
 <script src="./app.format.js?v=20260822-continuity1"></script>
-<script src="./app.labels.js?v=20261213-origem-vendedor"></script>
+<script src="./app.labels.js?v=20261213-troca2"></script>
 <script src="./app.charts.resumo.js?v=20260611-onda-c"></script>
 <script src="./app.charts.pdv.js?v=20260805-matriz-light1"></script>
 <script src="./app.foto.js?v=20261213-avisos"></script>
@@ -3527,8 +3530,8 @@
 <script src="./app.financeiro.compras.js?v=20260817-arrival-adjustment1"></script>
 <script src="./app.financeiro.contas.js?v=20260818-business-time1"></script>
 <script src="./app.financeiro.receber.js?v=20260818-business-time1"></script>
- <script src="./app.core.js?v=20261213-permissoes-20261213-origem-vendedor"></script>
-<script src="./app.auth.js?v=20261213-origem-vendedor"></script>
+ <script src="./app.core.js?v=20261213-troca1"></script>
+<script src="./app.auth.js?v=20261213-troca2"></script>
 <script src="./app.resumo.js?v=20260822-continuity1"></script>
 <script src="./app.pedidos.js?v=20261213-origem-vendedor"></script>
 <script src="./app.entregas.js?v=20260731-condicao2"></script>

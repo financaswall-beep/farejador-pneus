@@ -1,11 +1,9 @@
-// Diretório da equipe no painel moderno; remuneração, acessos e alterações são
-// owner-only no cliente e no servidor. Usa APIs do parceiro e nunca a Matriz.
+// Equipe do parceiro. Somente o dono gerencia remuneração e acessos.
 window.PAINEL_MODULES = window.PAINEL_MODULES || {};
 window.PAINEL_MODULES.partnerColaboradores = function () {
   const permissions = () => ({
     vendas: false, atribuir_vendas: false, minhas_vendas: false, faturamento: false, comissoes_equipe: false,
-    estoque: false, pedidos: false, clientes: false,
-    entregas: false, retiradas: false, batepapo: false, resumo: false, financeiro: false,
+    estoque: false, pedidos: false, clientes: false, entregas: false, retiradas: false, batepapo: false, resumo: false, financeiro: false,
     compras: false, colaboradores: false, catalogo: false,
   });
   const rules = () => ({
@@ -29,8 +27,7 @@ window.PAINEL_MODULES.partnerColaboradores = function () {
   return {
     partnerColaboradores: {
       rows: [], activeCount: 0, loading: false, error: null, notice: '', request: 0,
-      unitName: '', commissionTotal: 0,
-      tab: 'equipe', q: '', filter: 'active', remunerationFilter: 'all',
+      unitName: '', commissionTotal: 0, tab: 'equipe', q: '', filter: 'active', remunerationFilter: 'all',
       permissionModel: 'custom',
       selected: null, detail: emptyDetail(),
       detailRequest: 0, detailLoading: false, detailError: null, saving: false,
@@ -274,13 +271,15 @@ window.PAINEL_MODULES.partnerColaboradores = function () {
       }
       state.saving = true;
       try {
-        await this.partnerApiWrite(`funcionarios/${encodeURIComponent(state.selected.id)}/reset-senha`, 'POST', {
-          password: state.password.value,
-        });
+        const path = `funcionarios/${encodeURIComponent(state.selected.id)}/reset-senha`;
+        await this.partnerApiWrite(path, 'POST', { password: state.password.value });
         state.password = { open: false, value: '', error: '' };
         state.notice = 'Senha redefinida e sessões antigas encerradas.';
-      } catch (_) { state.password.error = 'Não foi possível redefinir a senha.'; }
-      finally { state.saving = false; }
+      } catch (err) {
+        state.password.error = (err?.code || err?.message) === 'personal_password_required'
+          ? 'Esta senha é pessoal. A própria pessoa deve alterá-la no perfil com a senha atual.'
+          : 'Não foi possível redefinir a senha.';
+      } finally { state.saving = false; }
     },
     async partnerColaboradoresSetActive(row, active) {
       const state = this.partnerColaboradores;

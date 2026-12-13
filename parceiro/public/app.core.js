@@ -10,7 +10,9 @@
  * REGRA: teto 300 (npm run checar-tamanho); `this` e o objeto unico de app.js.
  */
 window.PARCEIRO_MODULES = window.PARCEIRO_MODULES || {};
-window.PARCEIRO_MODULES.core = () => ({
+window.PARCEIRO_MODULES.core = () => {
+  let writes = 0;
+  return {
     // â”€â”€â”€ INIT â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     // Recolhe/expande o menu lateral (só ícones <-> completo). Libera largura pra tela.
     toggleSidebar() {
@@ -38,13 +40,17 @@ window.PARCEIRO_MODULES.core = () => ({
         // Sessão pode ter expirado/sido revogada (validade de 30d). Se a carga
         // falhar com 401, volta pro login limpo em vez de travar numa tela vazia.
         this.$nextTick(async () => {
+          const token = this.apiToken;
           try {
             await this.loadData();
+            if (!this.authed || this.apiToken !== token) return;
+            window.PARCEIRO_MODULES.auth?.mountUnits(this, () => writes > 0);
             // Foto sob demanda: canal global (SSE + poll) vive desde já — o
             // alerta tem que tocar em QUALQUER aba, não só em Avisos.
             this.startPhotoGlobal();
           } catch (err) {
-            if (err && err.status === 401) {
+            if (err && err.status === 401 && this.apiToken === token) {
+              window.FarejadorUnits?.unmount();
               this.apiToken = '';
               localStorage.removeItem(this.tokenKey);
               sessionStorage.removeItem(this.tokenKey);
@@ -76,6 +82,7 @@ window.PARCEIRO_MODULES.core = () => ({
 
       this.posKeydownHandler = (event) => {
         if (!this.authed || this.currentSection !== 'vendas') return;
+        if (event.defaultPrevented || document.querySelector('#classic-unit-anchor[aria-expanded="true"]')) return;
         if (event.key === 'F2') {
           event.preventDefault();
           if (!this.saving) void this.posFinalizeSale();
@@ -125,18 +132,22 @@ window.PARCEIRO_MODULES.core = () => ({
 
     async api(path, options = {}) {
       const hasBody = options.body !== undefined;
-      const response = await fetch(`/parceiro/${this.slug}/api/${path}`, {
-        ...options,
-        headers: { ...this.apiHeaders(hasBody), ...(options.headers || {}) },
-      });
-      if (!response.ok) {
-        const payload = await response.json().catch(() => ({}));
-        const err = new Error(payload.error || `api_${response.status}`);
-        err.status = response.status;
-        err.payload = payload;
-        throw err;
-      }
-      return response.json();
+      const write = (options.method || 'GET').toUpperCase() !== 'GET';
+      if (write) writes++;
+      try {
+        const response = await fetch(`/parceiro/${this.slug}/api/${path}`, {
+          ...options,
+          headers: { ...this.apiHeaders(hasBody), ...(options.headers || {}) },
+        });
+        if (!response.ok) {
+          const payload = await response.json().catch(() => ({}));
+          const err = new Error(payload.error || `api_${response.status}`);
+          err.status = response.status;
+          err.payload = payload;
+          throw err;
+        }
+        return await response.json();
+      } finally { if (write) writes--; }
     },
 
     async loadData() {
@@ -276,4 +287,5 @@ window.PARCEIRO_MODULES.core = () => ({
         requestAnimationFrame(() => this.renderAllCharts());
       });
     },
-});
+  };
+};

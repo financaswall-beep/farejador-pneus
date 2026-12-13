@@ -42,7 +42,7 @@ function modulesForAccess(
   job: 'vendedor' | 'entregador' | 'colaborador',
   workArea: string | null,
   panelRole: 'owner' | 'admin' | null,
-  overrides?: { vendas: boolean | null; estoque: boolean | null; entregas: boolean | null; financeiro: boolean | null },
+  overrides?: { [K in keyof CaixaModules]: boolean | null },
 ): CaixaModules {
   const legacy = {
     vendas: job === 'vendedor' && workArea === 'sales',
@@ -58,7 +58,7 @@ function modulesForAccess(
     vendas: overrides?.vendas ?? legacy.vendas,
     estoque: overrides?.estoque ?? legacy.estoque,
     entregas: overrides?.entregas ?? legacy.entregas,
-    retiradas: legacy.retiradas,
+    retiradas: overrides?.retiradas ?? legacy.retiradas,
     financeiro: overrides?.financeiro ?? legacy.financeiro,
   };
 }
@@ -76,7 +76,8 @@ export async function mintCaixaSessionForPerson(
   environment: 'prod' | 'test',
   personId: string,
   collaboratorId: string,
-  dbPool: Pool = defaultPool,
+  dbPool: Pick<Pool, 'query'> = defaultPool,
+  until = Infinity,
 ): Promise<CaixaLoginResult | null> {
   const result = await dbPool.query<{
     display_name: string;
@@ -87,10 +88,11 @@ export async function mintCaixaSessionForPerson(
     allow_vendas: boolean | null;
     allow_estoque: boolean | null;
     allow_entregas: boolean | null;
+    allow_retiradas: boolean | null;
     allow_financeiro: boolean | null;
   }>(
     `SELECT mc.display_name, pp.username, mc.job, mc.work_area, mc.panel_role,
-            op.allow_vendas,op.allow_estoque,op.allow_entregas,op.allow_financeiro
+            op.allow_vendas,op.allow_estoque,op.allow_entregas,op.allow_retiradas,op.allow_financeiro
        FROM network.matriz_collaborators mc
        JOIN network.partner_people pp
          ON pp.id = mc.person_id AND pp.environment = mc.environment
@@ -106,6 +108,7 @@ export async function mintCaixaSessionForPerson(
           OR COALESCE(op.allow_vendas,false)
           OR COALESCE(op.allow_estoque,false)
           OR COALESCE(op.allow_entregas,false)
+          OR COALESCE(op.allow_retiradas,false)
           OR COALESCE(op.allow_financeiro,false))
         AND pp.revoked_at IS NULL
       LIMIT 1`,
@@ -115,7 +118,7 @@ export async function mintCaixaSessionForPerson(
   if (!row) return null;
 
   const { token, hash } = newCaixaSessionToken();
-  const expiresAt = new Date(Date.now() + CAIXA_SESSION_TTL_HOURS * 60 * 60 * 1000).toISOString();
+  const expiresAt = new Date(Math.min(until, Date.now() + CAIXA_SESSION_TTL_HOURS * 3_600_000)).toISOString();
   await dbPool.query(
     `INSERT INTO network.matriz_staff_sessions
        (environment, person_id, session_hash, expires_at)
@@ -205,6 +208,7 @@ export async function validateCaixaSession(
     allow_vendas: boolean | null;
     allow_estoque: boolean | null;
     allow_entregas: boolean | null;
+    allow_retiradas: boolean | null;
     allow_financeiro: boolean | null;
   }>(
     `UPDATE network.matriz_staff_sessions s
@@ -224,11 +228,12 @@ export async function validateCaixaSession(
           OR COALESCE(op.allow_vendas,false)
           OR COALESCE(op.allow_estoque,false)
           OR COALESCE(op.allow_entregas,false)
+          OR COALESCE(op.allow_retiradas,false)
           OR COALESCE(op.allow_financeiro,false))
         AND pp.revoked_at IS NULL
       RETURNING s.person_id, mc.id AS collaborator_id, mc.display_name, pp.username,
                 mc.job, mc.work_area, mc.panel_role,
-                op.allow_vendas,op.allow_estoque,op.allow_entregas,op.allow_financeiro`,
+                op.allow_vendas,op.allow_estoque,op.allow_entregas,op.allow_retiradas,op.allow_financeiro`,
     [hashSessionToken(sessionToken), environment],
   );
   const row = result.rows[0];
@@ -245,6 +250,7 @@ export async function validateCaixaSession(
       vendas: row.allow_vendas ?? null,
       estoque: row.allow_estoque ?? null,
       entregas: row.allow_entregas ?? null,
+      retiradas: row.allow_retiradas ?? null,
       financeiro: row.allow_financeiro ?? null,
     }),
   };

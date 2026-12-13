@@ -14,6 +14,7 @@ import { registerPainelRoute } from '../admin/painel/route.js';
 import { registerCaixaRoute } from '../admin/caixa/route.js';
 // 0132: o painel autentica por login humano + cookie — sem esta rota o preview
 // não tem como logar (o front não usa mais bearer).
+import { registerLoginGlobalRoute } from '../parceiro/login-global.route.js';
 import { registerAdminLoginRoute } from '../admin/login.route.js';
 import { startClientesKanbanNotifyHub } from '../shared/clientes-kanban.notify.js';
 import { createRequestId, registerRequestContext } from '../shared/request-context.js';
@@ -37,6 +38,7 @@ fastify.addContentTypeParser(
 );
 
 async function start(): Promise<void> {
+  await registerLoginGlobalRoute(fastify);
   await registerAdminLoginRoute(fastify);
   await registerMunicipalityCatalogRoute(fastify);
   await registerPainelRoute(fastify);

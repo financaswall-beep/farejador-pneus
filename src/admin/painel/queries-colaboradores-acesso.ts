@@ -176,43 +176,52 @@ export async function reactivateMatrizCollaborator(
   }
 }
 
-/** Troca a senha do colaborador ativo (a senha é DA PESSOA — porta única). */
+/** A Matriz só pode redefinir uma senha exclusiva dela. */
 export async function resetMatrizCollaboratorPassword(
   input: { environment?: 'prod' | 'test'; id: string; password: string },
   dbPool: Pool = defaultPool,
-): Promise<{ reset: boolean }> {
+): Promise<{ reset: true } | { reset: false; error?: 'personal_password_required' }> {
   const environment = input.environment ?? env.FAREJADOR_ENV;
   const passwordHash = await hashPassword(input.password);
   const client = await dbPool.connect();
   try {
     await client.query('BEGIN');
     const res = await client.query<{ id: string }>(
-      `UPDATE network.partner_people pp
-          SET password_hash = $3, password_set_at = now()
-         FROM network.matriz_collaborators mc
+      `SELECT pp.id
+         FROM network.partner_people pp
+         JOIN network.matriz_collaborators mc ON pp.id = mc.person_id AND pp.environment = mc.environment
         WHERE mc.id = $2 AND mc.environment = $1 AND mc.revoked_at IS NULL
-          AND pp.id = mc.person_id AND pp.revoked_at IS NULL
-        RETURNING pp.id`,
-      [environment, input.id, passwordHash],
+          AND pp.revoked_at IS NULL
+        FOR UPDATE OF pp, mc`,
+      [environment, input.id],
     );
-    const personId = res.rows[0]?.id ?? null;
-    // Espelho nos vínculos de loja da pessoa (hoje zero — colaborador não tem
-    // loja; defesa pro futuro multi-papel, mesmo padrão do reset do parceiro).
-    if (personId) {
-      await client.query(
-        `UPDATE network.partner_access_tokens
-            SET login_password_hash = $2, login_password_set_at = now()
-          WHERE person_id = $1 AND revoked_at IS NULL`,
-        [personId, passwordHash],
-      );
-      await client.query(
-        `UPDATE network.matriz_staff_sessions SET revoked_at = now()
-          WHERE person_id = $1 AND revoked_at IS NULL`,
-        [personId],
-      );
+    const personId = res.rows[0]?.id;
+    if (!personId) {
+      await client.query('ROLLBACK');
+      return { reset: false };
     }
+    // Após bloquear a pessoa, consulta os vínculos e serializa eventuais reativações.
+    const partner = await client.query<{ active: boolean }>(
+      `SELECT revoked_at IS NULL AS active FROM network.partner_access_tokens
+        WHERE environment = $1 AND person_id = $2 FOR SHARE`,
+      [environment, personId],
+    );
+    if (partner.rows.some(row => row.active)) {
+      await client.query('ROLLBACK');
+      return { reset: false, error: 'personal_password_required' };
+    }
+    await client.query(
+      `UPDATE network.partner_people SET password_hash = $3, password_set_at = now()
+        WHERE environment = $1 AND id = $2 AND revoked_at IS NULL`,
+      [environment, personId, passwordHash],
+    );
+    await client.query(
+      `UPDATE network.matriz_staff_sessions SET revoked_at = now()
+        WHERE environment = $1 AND person_id = $2 AND revoked_at IS NULL`,
+      [environment, personId],
+    );
     await client.query('COMMIT');
-    return { reset: personId !== null };
+    return { reset: true };
   } catch (err) {
     await client.query('ROLLBACK').catch(() => undefined);
     throw err;

@@ -11,6 +11,7 @@ import Fastify from 'fastify';
 import { loggerOptions, logger } from '../shared/logger.js';
 import { partnerPool } from '../parceiro/db.js';
 import { registerParceiroRoute } from '../parceiro/route.js';
+import { registerAdminLoginRoute } from '../admin/login.route.js';
 import { registerLoginGlobalRoute } from '../parceiro/login-global.route.js';
 import { registerPartnerOperationStockRoutes } from '../parceiro/route-operation-stock.js';
 import { registerPartnerOperationStockDetailRoutes } from '../parceiro/route-operation-stock-detail.js';
@@ -51,6 +52,7 @@ async function start(): Promise<void> {
   await registerMunicipalityCatalogRoute(fastify);
   await registerParceiroRoute(fastify);
   await registerLoginGlobalRoute(fastify);
+  await registerAdminLoginRoute(fastify);
   registerPartnerOperationStockRoutes(fastify);
   registerPartnerOperationStockDetailRoutes(fastify);
   registerPartnerOperationStockUpdateRoutes(fastify);

@@ -29,7 +29,8 @@ describe('permissÃµes individuais da Matriz na OperaÃ§Ã£o', () => {
 
   it('revalida os mÃ³dulos em toda sessÃ£o da Matriz', () => {
     expect(sessions).toContain('matriz_collaborator_operation_permissions');
-    expect(sessions).toContain('op.allow_vendas,op.allow_estoque,op.allow_entregas,op.allow_financeiro');
+    expect(sessions).toContain('op.allow_vendas,op.allow_estoque,op.allow_entregas,op.allow_retiradas,op.allow_financeiro');
+    expect(sessions).toContain('overrides?.retiradas ?? legacy.retiradas');
   });
 
   it('adiciona o Estoque com padrão fechado e sem expor custo', () => {

@@ -77,6 +77,7 @@ window.PARCEIRO_MODULES.auth = () => ({
           if (res.status === 429) this.loginError = 'Muitas tentativas. Espere alguns minutos e tente de novo.';
           else if (res.status === 401) this.loginError = 'Código de acesso inválido ou expirado.';
           else if (payload.error === 'username_taken') this.loginError = 'Esse usuário já existe. Escolha outro.';
+          else if (payload.error === 'personal_password_required') this.loginError = this.errMessage(payload.error);
           else if (payload.error === 'credentials_already_set') this.loginError = 'Esse login já tem senha. Entre com usuário e senha.';
           else this.loginError = 'Não foi possível concluir o primeiro acesso.';
           return;
@@ -99,29 +100,57 @@ window.PARCEIRO_MODULES.auth = () => ({
     },
 
     async logout() {
+      window.FarejadorUnits?.unmount();
+      sessionStorage.removeItem('farejador_unit_access');
+      sessionStorage.removeItem('farejador_unified_entry');
       // Revoga a sessão no servidor (idempotente; código cru = no-op).
       try {
         await fetch(`/parceiro/${this.slug}/api/logout`, { method: 'POST', headers: this.apiHeaders(false) });
       } catch (e) { /* offline: o front limpa local mesmo assim */ }
-      this.stopPhotoGlobal();
-      this.photoRequests = [];
-      this.apiToken = '';
-      this.saleForm.resetAttribution(this);
-      this.tokenInput = '';
-      this.loginUsername = '';
-      this.loginPassword = '';
-      this.loginMode = 'login';
-      localStorage.removeItem(this.tokenKey);
-      sessionStorage.removeItem(this.tokenKey);
-      this.authed = false;
-      this.resumo = null;
-      this.vendas = [];
-      this.estoque = [];
-      this.compras = [];
-      this.despesas = [];
-      this.produtos = [];
-      this.payables = [];
-      this.receivables = [];
+      window.PARCEIRO_MODULES.auth.clearLocal(this);
       location.replace('/login');
     },
 });
+
+// A troca só limpa a unidade antiga depois da confirmação do servidor.
+window.PARCEIRO_MODULES.auth.clearLocal = app => {
+  app.stopPhotoGlobal();
+  app.stopChatPolling?.();
+  app.photoRequests = [];
+  app.apiToken = '';
+  app.saleForm.resetAttribution(app);
+  app.tokenInput = '';
+  app.loginUsername = '';
+  app.loginPassword = '';
+  app.loginMode = 'login';
+  localStorage.removeItem(app.tokenKey);
+  sessionStorage.removeItem(app.tokenKey);
+  app.authed = false;
+  app.resumo = null;
+  app.vendas = [];
+  app.estoque = [];
+  app.compras = [];
+  app.despesas = [];
+  app.produtos = [];
+  app.payables = [];
+  app.receivables = [];
+};
+
+window.PARCEIRO_MODULES.auth.mountUnits = (app, hasWrites) => {
+  window.FarejadorUnits?.mount({
+    anchor: document.getElementById('classic-unit-anchor'),
+    id: 'partner:' + app.slug, channel: 'panel', token: app.apiToken,
+    canSwitch: () => {
+      if (hasWrites() || app.saving || app.chatSending || Object.values(app.photoSending).some(Boolean))
+        return 'Aguarde a conclusão do envio antes de trocar de unidade.';
+      if (app.posCart.length || app.posSaleIdempotencyKey || app.saleForm.partner_stock_id)
+        return 'Conclua ou cancele a venda antes de trocar de unidade.';
+      if (app.orderCart.length || app.chatOrderCart.length)
+        return 'Conclua ou cancele o pedido antes de trocar de unidade.';
+      if (app.stockModalOpen || app.stockEntryOpen || app.stockAdjustOpen || app.chatDraft.trim() || app.photoPreview?.blob)
+        return 'Conclua ou cancele a edição antes de trocar de unidade.';
+      return true;
+    },
+    clear: () => window.PARCEIRO_MODULES.auth.clearLocal(app),
+  });
+};

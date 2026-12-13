@@ -14,7 +14,7 @@ type StoreRow = PersonStore & PermissionRow & {
 };
 
 /** Lojas com acesso efetivo. A Operação aplica ainda o filtro dos seus módulos. */
-export async function listAuthorizedStores(environment: string, personId: string, dbPool: Pool) {
+export async function listAuthorizedStores(environment: string, personId: string, dbPool: Pick<Pool, 'query'>) {
   const { rows } = await dbPool.query<StoreRow>(
     `SELECT pat.id AS token_id, pu.slug, COALESCE(pu.display_name, u.name) AS store_name,
             pat.role, COALESCE(NULLIF(btrim(pat.label), ''), pp.username) AS display_name,

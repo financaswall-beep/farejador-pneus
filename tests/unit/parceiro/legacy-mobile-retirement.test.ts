@@ -1,7 +1,7 @@
 import { access, readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { isLegacyPartnerMobile } from '../../../src/parceiro/legacy-mobile.js';
+import Fastify from 'fastify';
+import { describe, expect, it, vi } from 'vitest';
 
 const root = process.cwd();
 
@@ -9,56 +9,75 @@ async function source(relativePath: string): Promise<string> {
   return readFile(path.join(root, relativePath), 'utf8');
 }
 
-async function runPartnerPanelRouting(options: { narrow: boolean; touch: boolean }) {
+async function runPartnerPanelRouting(mobile: boolean, token: boolean, workerScope = '/parceiro/loja-teste/') {
   const html = await source('parceiro/public/index.html');
   const inlineScript = html.match(/<script>\s*([\s\S]*?)\s*<\/script>/)?.[1];
-  if (!inlineScript) throw new Error('script de corte mobile não encontrado');
+  if (!inlineScript) throw new Error('script de entrada do painel não encontrado');
 
   let redirect: string | null = null;
-  const fakeWindow = {
-    matchMedia: (query: string) => ({
-      matches: query.includes('max-width') ? options.narrow : options.touch,
-    }),
-  };
   const fakeLocation = {
+    origin: 'https://farejador.test',
     pathname: '/parceiro/loja-teste/',
     replace: (value: string) => { redirect = value; },
   };
-  const fakeNavigator = { maxTouchPoints: options.touch ? 1 : 0 };
-  const fakeStorage = { getItem: () => 'sessao-existente' };
+  const unregister = vi.fn();
+  const fakeNavigator = {
+    maxTouchPoints: mobile ? 1 : 0,
+    serviceWorker: {
+      getRegistration: async () => ({ scope: fakeLocation.origin + workerScope, unregister }),
+    },
+  };
+  const fakeStorage = {
+    getItem: (key: string) => token && key === 'farejador_partner_token_loja-teste' ? 'sessao-existente' : null,
+  };
 
   new Function('window', 'location', 'navigator', 'sessionStorage', 'localStorage', inlineScript)(
-    fakeWindow,
+    { matchMedia: () => ({ matches: mobile }) },
     fakeLocation,
     fakeNavigator,
-    fakeStorage,
+    { getItem: () => null },
     fakeStorage,
   );
-  return redirect;
+  return { redirect, unregister };
 }
 
-describe('aposentadoria do mobile legado do parceiro', () => {
-  it('manda celular para /operacao e preserva o painel desktop', async () => {
-    await expect(runPartnerPanelRouting({ narrow: true, touch: true })).resolves.toBe('/operacao');
-    await expect(runPartnerPanelRouting({ narrow: false, touch: false })).resolves.toBeNull();
+describe('entrada web do parceiro e aposentadoria da PWA antiga', () => {
+  it.each([true, false])('respeita a sessão da loja e pede login quando ausente (celular: %s)', async mobile => {
+    const active = await runPartnerPanelRouting(mobile, true);
+    expect(active.redirect).toBeNull();
+    expect(active.unregister).toHaveBeenCalledOnce();
+    const expired = await runPartnerPanelRouting(mobile, false);
+    expect(expired.redirect).toBe('/login?loja=loja-teste');
   });
 
-  it('aplica o corte também no servidor por Client Hint ou User-Agent', async () => {
-    const [route, detector] = await Promise.all([
-      source('src/parceiro/route.ts'),
-      source('src/parceiro/legacy-mobile.ts'),
-    ]);
+  it('não remove um worker compartilhado fora do escopo da loja', async () => {
+    const panel = await runPartnerPanelRouting(true, true, '/');
+    expect(panel.unregister).not.toHaveBeenCalled();
+  });
 
-    expect(isLegacyPartnerMobile({ 'sec-ch-ua-mobile': '?1' })).toBe(true);
-    expect(isLegacyPartnerMobile({ 'sec-ch-ua-mobile': '?0', 'user-agent': 'iPhone' })).toBe(false);
-    expect(isLegacyPartnerMobile({ 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS)' })).toBe(true);
-    expect(isLegacyPartnerMobile({ 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })).toBe(false);
-
-    expect(detector).toContain("headers['sec-ch-ua-mobile']");
-    expect(detector).toContain('Android|iPhone|iPad|iPod');
-    expect(route).toContain('isLegacyPartnerMobile(request.headers)');
-    expect(route).toContain(".redirect('/operacao')");
-    expect(route).toContain(".header('Vary', 'Sec-CH-UA-Mobile, User-Agent')");
+  it('entrega o painel clássico mesmo com indicação de dispositivo móvel no servidor', async () => {
+    vi.stubEnv('FAREJADOR_ENV', 'test');
+    vi.stubEnv('DATABASE_URL', 'postgresql://localhost:1/test');
+    vi.stubEnv('PARTNER_DATABASE_URL', 'postgresql://localhost:1/test');
+    vi.stubEnv('CHATWOOT_HMAC_SECRET', 'test-secret');
+    vi.stubEnv('ADMIN_AUTH_TOKEN', 'test-admin');
+    const app = Fastify();
+    try {
+      const { registerParceiroRoute } = await import('../../../src/parceiro/route.js');
+      await registerParceiroRoute(app);
+      const path = '/parceiro/loja-teste';
+      for (const headers of [{ 'sec-ch-ua-mobile': '?1' }, { 'user-agent': 'Mozilla/5.0 (iPhone)' }]) {
+        const canonical = await app.inject({ url: path, headers });
+        expect(canonical.headers.location).toBe(path + '/');
+        const panel = await app.inject({ url: path + '/', headers });
+        expect(panel.statusCode).toBe(200);
+        expect(panel.headers['content-type']).toContain('text/html');
+        expect(panel.body).toContain('farejador_partner_token_');
+      }
+    } finally {
+      await app.close();
+      vi.unstubAllEnvs();
+    }
   });
 
   it('impede novas instalações e desarma instalações PWA existentes', async () => {

@@ -86,6 +86,12 @@ function recoverPendingIntegrityOperations(state) {
   return integrityRecoveryPromise;
 }
 window.PAINEL_MODULES.api = function () {
+  let writes = 0;
+  async function send(path, options) {
+    writes++;
+    try { return await fetch(path, options); }
+    finally { writes--; }
+  }
   return {
     async ensureCredentials() {
       if (this.adminAuthenticated) {
@@ -96,7 +102,7 @@ window.PAINEL_MODULES.api = function () {
       if (selectedPartner) return this.ensurePartnerPanelCredentials(selectedPartner);
       const response = await fetch('/admin/api/auth/me', { credentials: 'same-origin' });
       if (!response.ok) {
-        location.replace('/admin/login');
+        location.replace('/login');
         return false;
       }
       const payload = await response.json();
@@ -110,6 +116,21 @@ window.PAINEL_MODULES.api = function () {
         this.currentPage = this.firstPanelPage() || 'resumo';
       }
       await recoverPendingIntegrityOperations(this);
+      if (payload.user.auth_type === 'session') window.FarejadorUnits?.mount({
+        anchor: document.getElementById('matrix-unit-anchor'), id: 'matrix', channel: 'panel',
+        canSwitch: () => {
+          if (writes || this.orderSubmitting || this.partnerSubmitting || this.approveSubmitting)
+            return 'Aguarde a conclusão do envio antes de trocar de unidade.';
+          if (this.saleModalOpen || this.lotSales?.pending || this.lotSales?.form?.quantity || this.atacadoSaving ||
+              this.atacadoForm?.items?.some(item => item.measure || item.unit_price))
+            return 'Conclua ou cancele a venda antes de trocar de unidade.';
+          if (this.partnerModalOpen || this.compraPendingSubmission || this.lotPurchasePendingBody ||
+              Object.keys(window.PAINEL_INTEGRITY.operations).length)
+            return 'Confira a operação pendente na Matriz antes de mudar de unidade.';
+          return true;
+        },
+        clear: () => { this.adminAuthenticated = false; this.adminUser = null; this.resetSino?.(); },
+      });
       return true;
     },
 
@@ -120,10 +141,11 @@ window.PAINEL_MODULES.api = function () {
     },
 
     adminUnauthorized() {
+      window.FarejadorUnits?.unmount();
       this.adminAuthenticated = false;
       this.adminUser = null;
       this.resetSino?.();
-      location.replace('/admin/login');
+      location.replace('/login');
     },
 
     async apiGet(path) {
@@ -136,7 +158,7 @@ window.PAINEL_MODULES.api = function () {
 
     async apiPost(path, body) {
       if (!this.adminAuthenticated) throw new Error('missing_admin_session');
-      const response = await fetch(path, {
+      const response = await send(path, {
         method: 'POST',
         credentials: 'same-origin',
         headers: this.apiHeaders(),
@@ -156,7 +178,7 @@ window.PAINEL_MODULES.api = function () {
 
     async apiDelete(path, body) {
       if (!this.adminAuthenticated) throw new Error('missing_admin_session');
-      const response = await fetch(path, {
+      const response = await send(path, {
         method: 'DELETE',
         credentials: 'same-origin',
         headers: this.apiHeaders(),
@@ -176,7 +198,7 @@ window.PAINEL_MODULES.api = function () {
 
     async apiPut(path, body) {
       if (!this.adminAuthenticated) throw new Error('missing_admin_session');
-      const response = await fetch(path, {
+      const response = await send(path, {
         method: 'PUT',
         credentials: 'same-origin',
         headers: this.apiHeaders(),
@@ -194,6 +216,9 @@ window.PAINEL_MODULES.api = function () {
 
     async logoutAdmin() {
       if (this.isPartnerPanel()) return this.logoutPartnerPanel();
+      window.FarejadorUnits?.unmount();
+      sessionStorage.removeItem('farejador_unit_access');
+      sessionStorage.removeItem('farejador_unified_entry');
       try {
         await fetch('/admin/api/auth/logout', {
           method: 'POST',
@@ -205,7 +230,7 @@ window.PAINEL_MODULES.api = function () {
         this.adminAuthenticated = false;
         this.adminUser = null;
         this.resetSino?.();
-        location.replace('/admin/login');
+        location.replace('/login');
       }
     },
 

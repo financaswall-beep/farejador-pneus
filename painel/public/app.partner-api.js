@@ -2,6 +2,18 @@
 // entra em apiGet/admin: ele só é anexado a URLs /parceiro/:slug/api/*.
 window.PAINEL_MODULES = window.PAINEL_MODULES || {};
 window.PAINEL_MODULES.partnerApi = function () {
+  let writes = 0;
+  function clearPartnerSession(app, slug) {
+    app.partnerVendasClose?.(true);
+    app.partnerVendasResetScope?.();
+    if (slug) {
+      sessionStorage.removeItem(`farejador_partner_token_${slug}`);
+      localStorage.removeItem(`farejador_partner_token_${slug}`);
+    }
+    sessionStorage.removeItem('farejador_panel_workplace');
+    app.adminAuthenticated = false;
+    app.panelPartnerToken = '';
+  }
   return {
     panelSelectedPartner() {
       try {
@@ -60,6 +72,26 @@ window.PAINEL_MODULES.partnerApi = function () {
       if (!this.panelPageEnabled(this.currentPage)) {
         this.currentPage = this.firstPanelPage() || 'resumo';
       }
+      window.FarejadorUnits?.mount({
+        anchor: document.getElementById('panel-unit-anchor'),
+        id: 'partner:' + slug, channel: 'panel', token,
+        canSwitch: () => {
+          const sale = this.partnerVendas?.form;
+          if (writes || sale?.saving || this.partnerColaboradores?.saving)
+            return 'Aguarde a conclusão do envio antes de trocar de unidade.';
+          if (sale?.open || sale?.items?.length || sale?.idempotency_key)
+            return 'Conclua ou cancele a venda antes de trocar de unidade.';
+          const forms = [
+            this.partnerCompras?.form, this.partnerComprasReceipt, this.partnerEstoque?.count,
+            this.partnerEstoqueNew, this.partnerEstoqueBalance, this.partnerEstoquePrice,
+            this.partnerColaboradores?.create, this.partnerColaboradores?.password,
+          ];
+          if (forms.some(form => form?.open || form?.saving))
+            return 'Conclua ou cancele a edição antes de trocar de unidade.';
+          return true;
+        },
+        clear: () => clearPartnerSession(this, slug),
+      });
       return true;
     },
 
@@ -102,12 +134,15 @@ window.PAINEL_MODULES.partnerApi = function () {
 
     async partnerApiWrite(resource, method, body) {
       if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) throw new Error('invalid_partner_write_method');
-      const response = await this.partnerApiFetch(resource, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body ?? {}),
-      });
-      return response.json();
+      writes++;
+      try {
+        const response = await this.partnerApiFetch(resource, {
+          method,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body ?? {}),
+        });
+        return await response.json();
+      } finally { writes--; }
     },
 
     async partnerApiBlob(resource) {
@@ -141,19 +176,15 @@ window.PAINEL_MODULES.partnerApi = function () {
     },
 
     partnerPanelUnauthorized(slug) {
-      this.partnerVendasClose?.(true);
-      this.partnerVendasResetScope?.();
-      if (slug) {
-        sessionStorage.removeItem(`farejador_partner_token_${slug}`);
-        localStorage.removeItem(`farejador_partner_token_${slug}`);
-      }
-      sessionStorage.removeItem('farejador_panel_workplace');
-      this.adminAuthenticated = false;
-      this.panelPartnerToken = '';
-      location.replace('/admin/login');
+      window.FarejadorUnits?.unmount();
+      clearPartnerSession(this, slug);
+      location.replace('/login');
     },
 
     async logoutPartnerPanel() {
+      window.FarejadorUnits?.unmount();
+      sessionStorage.removeItem('farejador_unit_access');
+      sessionStorage.removeItem('farejador_unified_entry');
       try {
         await fetch(`/parceiro/${encodeURIComponent(this.panelPartnerSlug)}/api/logout`, {
           method: 'POST', credentials: 'same-origin',
