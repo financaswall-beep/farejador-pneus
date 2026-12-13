@@ -2,6 +2,15 @@ import { partnerActor } from './actor.js';
 import type { PartnerContext } from './auth.js';
 import { withPartnerContext } from './db.js';
 
+export class DeliveryReturnRequiredError extends Error {
+  readonly code = 'delivery_return_required';
+  constructor(status: 'dispatched' | 'failed') {
+    super(status === 'dispatched'
+      ? 'Entrega em rota. Se não for entregue, registre a falha e confirme o retorno dos pneus à loja.'
+      : 'Confirme o retorno físico dos pneus à loja para liberar a reserva.');
+  }
+}
+
 export class DeliveryAlreadyFinalizedError extends Error {
   readonly code = 'delivery_already_finalized';
   constructor() {

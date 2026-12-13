@@ -54,6 +54,7 @@ import {
   cancelPartnerPayable,
   cancelPartnerReceivable,
   DeliveryAlreadyFinalizedError,
+  DeliveryReturnRequiredError,
   DeliveryReturnNotAwaitingError,
   PickupAlreadyRetrievedError,
   markPartnerPickupRetrieved,
@@ -1311,13 +1312,18 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
     const parsed = saleParamsSchema.safeParse(request.params);
     if (!parsed.success) return reply.status(404).send({ error: 'order_not_found' });
 
-    // Motivo opcional no corpo (free-text). Pedido 2w: o front exige o motivo (anti-trapaça).
     const body = cancelSchema.safeParse(request.body ?? {});
     const reason = body.success ? (body.data.reason ?? null) : null;
-
-    const result = await cancelPartnerSale(getPartnerContext(request), parsed.data.orderId, reason);
-    if (!result.cancelled) return reply.status(404).send({ error: 'order_not_found' });
-    return reply.status(200).send(result);
+    try {
+      const result = await cancelPartnerSale(getPartnerContext(request), parsed.data.orderId, reason);
+      if (!result.cancelled) return reply.status(404).send({ error: 'order_not_found' });
+      return reply.status(200).send(result);
+    } catch (err) {
+      if (err instanceof DeliveryReturnRequiredError) {
+        return reply.status(409).send({ error: err.code, message: err.message });
+      }
+      throw err;
+    }
   });
 
   // Entrega: atualiza status (pendente/saiu/entregue) e entregador de uma venda delivery.
@@ -1333,14 +1339,15 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
     try {
       return reply.status(200).send(await updatePartnerDeliveryStatus(getPartnerContext(request), params.data.orderId, parsed.data));
     } catch (err) {
+      if (err instanceof DeliveryReturnRequiredError) {
+        return reply.status(409).send({ error: err.code, message: err.message });
+      }
       if (err instanceof DeliveryAlreadyFinalizedError) {
         return reply.status(409).send({ error: err.code, message: 'Esta entrega ja foi finalizada e nao pode ser reaberta.' });
       }
       if (err instanceof Error && err.message === 'delivery_not_found') {
         return reply.status(404).send({ error: 'delivery_not_found' });
       }
-      // 0076: deliver_partner_local_order falha alto se a reserva for insuficiente, ou
-      // se a entrega já estiver finalizada (backstop do guard de estado no TS).
       if (err instanceof Error && err.message.includes('Reserva insuficiente')) {
         return reply.status(409).send({ error: 'reserva_insuficiente', message: err.message });
       }
@@ -1351,8 +1358,7 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
     }
   });
 
-  // A falha apenas preserva a reserva. A baixa definitiva só acontece quando
-  // alguém da loja confirma que os pneus voltaram fisicamente.
+  // O retorno físico libera a reserva sem alterar a quantidade em mãos.
   fastify.post('/parceiro/:slug/api/entregas/:orderId/confirmar-retorno', { preHandler: [requirePartnerAuth, requireScreen('entregas')] }, async (request: PartnerAuthedRequest, reply) => {
     const params = saleParamsSchema.safeParse(request.params);
     if (!params.success) return reply.status(404).send({ error: 'delivery_not_found' });

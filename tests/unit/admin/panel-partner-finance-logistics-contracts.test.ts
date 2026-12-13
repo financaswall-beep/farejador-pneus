@@ -166,9 +166,9 @@ describe('contratos Financeiro e Logística do parceiro', () => {
       order_id: '44444444-4444-4444-8444-444444444444',
       order_status: 'pending', delivery_status: 'dispatched', delivery_courier: null,
     };
-    expect(app.partnerLogisticaTransitions(dispatched)).toEqual([
-      'pending', 'delivered', 'failed',
-    ]);
+    expect(app.partnerLogisticaTransitions(dispatched)).toEqual(['delivered', 'failed']);
+    expect(await app.partnerLogisticaMove(dispatched, 'pending')).toBe(false);
+    expect(apiWrite).not.toHaveBeenCalled();
     expect(await app.partnerLogisticaMove(dispatched, 'delivered', {})).toBe(false);
     await app.partnerLogisticaMove(dispatched, 'delivered', { payment_method: 'Pix' });
     expect(apiWrite).toHaveBeenCalledWith(`entregas/${dispatched.order_id}`, 'POST', {

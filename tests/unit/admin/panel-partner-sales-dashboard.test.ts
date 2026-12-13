@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { runInNewContext } from 'node:vm';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 function factory(file: string, name: string) {
   const sandbox: Record<string, any> = { window: {}, Intl, Date, encodeURIComponent,
@@ -24,6 +24,51 @@ function makeApp() {
 }
 
 describe('dashboard de vendas da unidade', () => {
+  it.each(['dispatched', 'failed'])('protege a reserva quando a entrega está em %s', async (delivery_status) => {
+    const app = makeApp();
+    app.partnerApiWrite = vi.fn();
+    const row = { order_id: '1', status: 'confirmed', fulfillment_mode: 'delivery', delivery_status };
+    expect(app.partnerVendas.returnRequired(row)).toBe(true);
+    expect(app.partnerVendasStatus(row)).toBe(delivery_status === 'failed' ? 'Aguarda retorno' : 'Em entrega');
+    await app.partnerVendasCancel(row, 'Desistência');
+    expect(app.partnerApiWrite).not.toHaveBeenCalled();
+    expect(app.partnerVendas.returnRequired({ ...row, status: 'cancelled' })).toBe(false);
+  });
+
+  it('atualiza a lista e orienta sobre o retorno se a entrega saiu em outra tela', async () => {
+    const app = makeApp();
+    app.partnerApiWrite = vi.fn().mockRejectedValue({ status: 409, code: 'delivery_return_required' });
+    app.loadPartnerVendas = vi.fn();
+    const row = { order_id: '1', status: 'confirmed', fulfillment_mode: 'delivery', delivery_status: 'pending' };
+    await app.partnerVendasCancel(row, 'Desistência');
+    expect(app.partnerApiWrite).toHaveBeenCalledOnce();
+    expect(app.loadPartnerVendas).toHaveBeenCalledOnce();
+    expect(app.partnerVendas.actionError).toMatch(/Logística.*retorno/);
+    expect(app.partnerVendas.error).toBe('');
+    expect(app.partnerVendas.notice).toBe('');
+  });
+
+  it.each(['pending', 'delivered'])('preserva cancelamento de entrega %s após confirmação', async (delivery_status) => {
+    const app = makeApp();
+    app.partnerApiWrite = vi.fn();
+    app.loadPartnerVendas = vi.fn();
+    const row = { order_id: '1', status: 'confirmed', fulfillment_mode: 'delivery', delivery_status };
+    expect(app.partnerVendas.returnRequired(row)).toBe(false);
+    await app.partnerVendasCancel(row, null);
+    expect(app.partnerApiWrite).not.toHaveBeenCalled();
+    await app.partnerVendasCancel(row, ' Desistência ');
+    expect(app.partnerApiWrite).toHaveBeenCalledWith('vendas/1', 'DELETE', { reason: 'Desistência' });
+    expect(app.partnerVendas.notice).toContain('Venda cancelada');
+  });
+
+  it('protege a tabela e os cartões e não reabre entregas em rota nos dois painéis', () => {
+    const modern = readFileSync('painel/public/index.html', 'utf8');
+    expect(modern.match(/row.status!=='cancelled'&&!partnerVendas\.returnRequired\(row\)/g)).toHaveLength(2);
+    expect(modern).toContain('x-text="partnerVendas.actionError"');
+    expect(modern).not.toContain("partnerLogisticaMove(partnerLogisticaSelected(),'pending'");
+    expect(readFileSync('parceiro/public/index.html', 'utf8')).not.toContain("setDeliveryStatus(d, 'pending')");
+  });
+
   it('não realiza retirada ou entrega pendente e separa recebido de a receber', () => {
     const app = makeApp();
     const createdAt = new Date().toISOString();

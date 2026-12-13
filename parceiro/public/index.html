@@ -1938,9 +1938,6 @@
                     <button x-show="d.delivery_status === 'dispatched'" class="act-primary done" @click="setDeliveryStatus(d, 'delivered')" :disabled="isSaving('delivery-' + d.order_id)">
                       <i data-lucide="check"></i> Finalizar entrega
                     </button>
-                    <button x-show="d.delivery_status === 'dispatched'" class="act-icon undo" @click="setDeliveryStatus(d, 'pending')" :disabled="isSaving('delivery-' + d.order_id)" title="Voltar pra pendente">
-                      <i data-lucide="rotate-ccw"></i>
-                    </button>
                     <!-- Falha reportada preserva a reserva; o retorno físico é outra confirmação. -->
                     <button x-show="d.delivery_status === 'pending' || d.delivery_status === 'dispatched'" class="act-icon failed" @click="confirmDeliveryFailed(d)" :disabled="isSaving('delivery-' + d.order_id)" title="Não entregue / devolveu">
                       <i data-lucide="package-x"></i>

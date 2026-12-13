@@ -50,7 +50,7 @@ import {
 } from './partner-finance-input.js';
 import { reversePurchaseStockCost } from './partner-stock-cost.js';
 import { partnerPurchaseTotalCents } from './purchase-schema.js';
-import { DeliveryAlreadyFinalizedError } from './delivery-return.js';
+import { DeliveryAlreadyFinalizedError, DeliveryReturnRequiredError } from './delivery-return.js';
 import { normalizeMunicipalityKey } from '../network/municipality-catalog.js';
 import {
   assertStrongNewPassword, isUsernameConflict, PartnerUsernameConflictError,
@@ -59,7 +59,10 @@ import {
 import {
   getPartnerSummaryDashboard, type PartnerSummaryPeriod,
 } from './partner-summary-dashboard.js';
-export { DeliveryAlreadyFinalizedError, DeliveryReturnNotAwaitingError, confirmPartnerDeliveryReturn } from './delivery-return.js';
+export {
+  DeliveryAlreadyFinalizedError, DeliveryReturnNotAwaitingError, DeliveryReturnRequiredError,
+  confirmPartnerDeliveryReturn,
+} from './delivery-return.js';
 export {
   getPartnerRetiradas, markPartnerPickupRetrieved, PickupAlreadyRetrievedError,
   updatePartnerPickupStage,
@@ -1090,19 +1093,25 @@ export async function cancelPartnerSale(
   reason?: string | null,
 ): Promise<{ order_id: string; cancelled: boolean }> {
   return withPartnerContext(ctx.partnerUnitId, async (client) => {
-    const exists = await client.query<{ id: string }>(
-      `SELECT id
+    // A saída e o cancelamento disputam a mesma linha. Reavaliar o estado sob a trava.
+    const { rows } = await client.query<{ fulfillment_mode: string; delivery_status: string | null }>(
+      `SELECT fulfillment_mode, delivery_status
        FROM commerce.partner_orders
        WHERE id = $1
          AND environment = $2
          AND unit_id = $3
          AND status <> 'cancelled'
          AND deleted_at IS NULL
-       LIMIT 1`,
+       FOR UPDATE`,
       [orderId, ctx.environment, ctx.unitId],
     );
 
-    if (exists.rowCount !== 1) return { order_id: orderId, cancelled: false };
+    const order = rows[0];
+    if (!order) return { order_id: orderId, cancelled: false };
+    if (order.fulfillment_mode === 'delivery'
+        && (order.delivery_status === 'dispatched' || order.delivery_status === 'failed')) {
+      throw new DeliveryReturnRequiredError(order.delivery_status);
+    }
 
     // Motivo do cancelamento (free-text do parceiro). Fica gravado no audit e alimenta
     // o antifraude da matriz (2w cancelado + venda porta do mesmo cliente).
@@ -1124,23 +1133,14 @@ export interface UpdatePartnerDeliveryInput {
   // Metodo recebido na entrega (pix/dinheiro/cartao). So usado quando delivery_status='delivered':
   // dispara o recebimento da conta a receber vinculada (COD).
   payment_method?: string | null;
-  // Motivo (free-text) do "não entregue" (failed). Vai pro cancel + audit.
+  // Motivo da falha registrado na auditoria. A reserva aguarda o retorno.
   reason?: string | null;
 }
 
 // Atualiza o estado operacional da entrega de um pedido (fulfillment_mode=delivery).
 //
-// COD (0069): o pedido de entrega nasce como "a receber" (payment_method='A receber'
-// + conta a receber aberta apontando via source_order_id). Os gatilhos sao:
-//   - delivered (finalizada): RECEBE a conta a receber -> entra no caixa do dia +
-//     marca o pedido como 'paid'. So aqui ele vira venda do mes (a view exclui
-//     entrega nao-delivered).
-//   - failed (nao entregue/devolvido): CANCELA o pedido (devolve estoque) + CANCELA
-//     a conta a receber. Nada entra no caixa.
-//   - pending/dispatched: so muda estado operacional + carimba dispatched_at.
-//
-// O pedido mantem payment_method='A receber' mesmo apos finalizado: o caixa vem
-// SO da conta a receber recebida, pra nao duplicar.
+// A entrega recebida converte reserva em baixa e gera um único recebimento.
+// Após a saída, a falha mantém os pneus reservados até confirmPartnerDeliveryReturn.
 export async function updatePartnerDeliveryStatus(
   ctx: PartnerContext,
   orderId: string,
@@ -1178,6 +1178,10 @@ export async function updatePartnerDeliveryStatus(
         || current.delivery_status === 'delivered'
         || current.delivery_status === 'failed') {
       throw new DeliveryAlreadyFinalizedError();
+    }
+
+    if (current.delivery_status === 'dispatched' && input.delivery_status === 'pending') {
+      throw new DeliveryReturnRequiredError(current.delivery_status);
     }
 
     // ── Falha reportada: preserva reserva até o pneu voltar fisicamente ──

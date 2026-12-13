@@ -21,9 +21,13 @@ window.PAINEL_MODULES.partnerVendas = function () {
   const key = () => `panel-sale-${crypto.randomUUID()}`;
   return {
     partnerVendas: {
-      rows: [], products: [], loading: false, error: '', notice: '', request: 0,
+      rows: [], products: [], loading: false, error: '', notice: '', request: 0, actionError: '',
       busca: '', filtro: 'todos', period: 'month', page: 1, pageSize: 10,
       form: freshForm(),
+      returnRequired(row) {
+        return row.status !== 'cancelled' && row.fulfillment_mode === 'delivery'
+          && ['dispatched', 'failed'].includes(row.delivery_status);
+      },
     },
 
     async loadPartnerVendas() {
@@ -31,6 +35,7 @@ window.PAINEL_MODULES.partnerVendas = function () {
       const request = ++this.partnerVendas.request;
       this.partnerVendas.loading = true;
       this.partnerVendas.error = '';
+      this.partnerVendas.actionError = '';
       try {
         const [sales, products] = await Promise.all([
           this.partnerApiGet('vendas'), this.partnerApiGet('produtos'),
@@ -94,6 +99,7 @@ window.PAINEL_MODULES.partnerVendas = function () {
     partnerVendasStatus(row) {
       if (row.status === 'cancelled') return 'Cancelada';
       if (row.awaiting_pickup) return 'Aguardando retirada';
+      if (row.fulfillment_mode === 'delivery' && row.delivery_status === 'failed') return 'Aguarda retorno';
       if (row.fulfillment_mode === 'delivery' && row.delivery_status !== 'delivered') return 'Em entrega';
       return 'Confirmada';
     },
@@ -227,12 +233,23 @@ window.PAINEL_MODULES.partnerVendas = function () {
     },
 
     async partnerVendasCancel(row, reason) {
-      const text = String(reason || '').trim();
-      await this.partnerApiWrite(`vendas/${encodeURIComponent(row.order_id)}`, 'DELETE', {
-        reason: text || null,
-      });
-      this.partnerVendas.notice = 'Venda cancelada e efeitos causais revertidos.';
-      await this.loadPartnerVendas();
+      if (reason === null || row.status === 'cancelled' || this.partnerVendas.returnRequired(row)) return;
+      const state = this.partnerVendas;
+      state.notice = ''; state.actionError = '';
+      try {
+        await this.partnerApiWrite(`vendas/${encodeURIComponent(row.order_id)}`, 'DELETE', {
+          reason: String(reason || '').trim() || null,
+        });
+        state.notice = 'Venda cancelada e efeitos causais revertidos.';
+        await this.loadPartnerVendas();
+      } catch (error) {
+        if (error?.code === 'delivery_return_required') {
+          await this.loadPartnerVendas();
+          state.actionError = 'A entrega já saiu. A Logística precisa confirmar o retorno dos pneus à loja antes do cancelamento.';
+        } else {
+          state.actionError = 'Não foi possível confirmar o cancelamento. Atualize as vendas antes de tentar novamente.';
+        }
+      }
     },
   };
 };
