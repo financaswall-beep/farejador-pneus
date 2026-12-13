@@ -93,6 +93,7 @@ async function readSensitivePrivileges(db: Queryable): Promise<SensitivePrivileg
        WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f')
          AND (
            (n.nspname = 'commerce' AND c.relname ~ '^(wholesale_|matriz_)')
+           OR (n.nspname = 'commerce' AND c.relname = 'partner_messages')
            OR (n.nspname = 'network' AND c.relname IN ('commission_entries', 'commission_entry_events'))
            OR (n.nspname = 'finance' AND c.relname ~ '^matriz_ledger_')
          )
@@ -144,6 +145,18 @@ export async function auditPartnerGrants(db: Queryable): Promise<PartnerGrantAud
     SELECT table_schema, table_name, privilege_type, is_grantable
       FROM information_schema.role_table_grants
      WHERE grantee = $1
+    UNION ALL
+    -- 0309 restringiu conversas às colunas usadas pelo avatar em retiradas e entregas.
+    -- Conferir o acesso efetivo inclui permissões públicas e qualquer coluna futura.
+    SELECT 'commerce', 'partner_conversations.' || a.attname, p.kind,
+           CASE WHEN has_column_privilege($1::name, a.attrelid, a.attnum,
+                                         p.kind || ' WITH GRANT OPTION')
+                THEN 'YES' ELSE 'NO' END
+      FROM pg_attribute a
+      CROSS JOIN (VALUES ('SELECT'),('INSERT'),('UPDATE'),('REFERENCES')) p(kind)
+     WHERE a.attrelid = 'commerce.partner_conversations'::regclass
+       AND a.attnum > 0 AND NOT a.attisdropped
+       AND has_column_privilege($1::name, a.attrelid, a.attnum, p.kind)
      ORDER BY table_schema, table_name, privilege_type, is_grantable
   `, [PARTNER_DATABASE_ROLE]);
   const actualGrants = grantResult.rows.map(canonicalGrant).sort();

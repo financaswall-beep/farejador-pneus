@@ -26,7 +26,7 @@ Revisão 4, 13 de dezembro de 2026. Atualiza a revisão 3, que considerou o cód
 
 ## Seis frentes do plano atual
 
-1. **Operação e privacidade.** As cinco correções de acesso e comissão têm testes locais. Em 13/12 a [saúde pública](https://farejador.smarttecsolutions.com.br/readyz) indicava como último evento recebido 07/12 às 18h28, horário de Brasília. O alerta já existia antes das migrações. Comparar os registros de entrega do Chatwoot e do Farejador sem copiar mensagens. Validar o aplicativo após o deploy.
+1. **Operação e privacidade.** As cinco correções de acesso e comissão têm testes locais. A conferência de 13/12 até 11h26 encontrou quatro entradas em 07/12 e nenhuma posterior nos dois sistemas. A [saúde pública](https://farejador.smarttecsolutions.com.br/readyz) indicava como último evento bruto 07/12 às 18h28, horário de Brasília. O alerta de inatividade já existia antes das migrações. Acompanhar a próxima entrada natural do Chatwoot e validar o aplicativo após o deploy.
 2. **Login único.** Reunir a autenticação em /login. Manter os acessos atuais até testar recuperação, ativação, sessão expirada, retorno ao app e seleção entre Matriz e unidades. Depois, retirar /admin/login e a autenticação por loja. Preservar /admin/painel, /parceiro/{loja}/ e /operacao como destinos autorizados.
 3. **Gestão e contrato.** Separar acesso, emprego e unidade pagadora. Provar que três vínculos gerenciais podem coexistir com uma folha.
 4. **Consulta de uma loja.** As consultas pessoais e o total mensal autorizado existem. Falta homologar o painel com efetivação, cancelamentos, devoluções e vendas sem vendedor, sem expor salários e margens.
@@ -40,3 +40,5 @@ A regra de cinco pneus é uma entrega separada. Lite, Premium, turnos e transfer
 O banco de produção passou pelos ensaios com reversão e pelos commits das migrações 0309 e 0310. Uma segunda conexão confirmou os hashes, as colunas e as permissões. A verificação pública registrou a versão 310, com 311 entradas no histórico, sem falhas críticas. O aplicativo ainda executava 092d4b6a nesse momento. Conferir o campo commit após a publicação.
 
 As provas locais cobriram 4.093 testes unitários e 127 casos de integração com reexecuções, dados fictícios e o banco restrito do parceiro. A interface foi conferida em 320 × 640, 390 × 844, 768 × 1024 e 820 × 1180.
+
+A primeira verificação do GitHub ainda exigia as três permissões de tabela retiradas pela 0309. O contrato atualizado exige 72 permissões de tabela e sete leituras de coluna para associar avatares a entregas e retiradas. A auditoria em produção, em modo de leitura, confirmou a lista e o hash esperados, sem privilégios sensíveis adicionais.
