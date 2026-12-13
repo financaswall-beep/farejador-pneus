@@ -5,7 +5,7 @@ window.PAINEL_MODULES.partnerLogistica = function () {
   const views = new Set(['active', 'history']);
   const transitions = Object.freeze({
     pending: ['dispatched', 'failed'],
-    dispatched: ['pending', 'delivered', 'failed'],
+    dispatched: ['delivered', 'failed'],
     delivered: [], failed: [],
   });
   return {

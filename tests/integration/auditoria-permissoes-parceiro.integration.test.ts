@@ -59,6 +59,97 @@ describe('auditoria: permissoes do parceiro pela API', () => {
     } as never, db.pool);
   }
 
+  async function delivery() {
+    const shop = await createPartnerFixture(db.pool, { initialStockQty: 5 });
+    const { order_id: id } = await partner.registerPartnerSale(shop.ctx, {
+      customer_name: 'Entrega de teste', customer_phone: null,
+      items: [{ partner_stock_id: shop.stockId, quantity: 2, unit_price: 150 }],
+      fulfillment_mode: 'delivery', delivery_address: 'Endereço de teste',
+      payment_method: 'A receber', payment_status: 'receivable',
+      source_tag: '2w', idempotency_key: randomUUID(),
+    });
+    return {
+      cancel: () => call('DELETE', shop.slug, '/vendas/' + id, shop.tokenPlain, { reason: 'Desistência' }),
+      set: (delivery_status: string) => call('POST', shop.slug, '/entregas/' + id, shop.tokenPlain,
+        { delivery_status, delivery_courier: 'Teste' }),
+      confirm: () => call('POST', shop.slug, '/entregas/' + id + '/confirmar-retorno', shop.tokenPlain),
+      read: async () => (await db.pool.query(
+        `SELECT o.status, o.delivery_status, s.quantity_on_hand, s.quantity_reserved,
+                (SELECT count(*)::int FROM audit.events e WHERE e.entity_id=o.id
+                  AND e.event_type='partner_delivery_return_confirmed') AS returns,
+                (SELECT count(*)::int FROM audit.events e WHERE e.entity_id=o.id
+                  AND e.event_type='partner_order_cancelled') AS cancellations
+           FROM commerce.partner_orders o JOIN commerce.partner_stock_levels s ON s.id=$2
+          WHERE o.id=$1`, [id, shop.stockId])).rows[0],
+    };
+  }
+
+  it('antes da saída, permite atribuir entregador e cancelar a entrega sem retorno físico', async () => {
+    const order = await delivery();
+    expect((await order.set('pending')).statusCode).toBe(200);
+    expect((await order.cancel()).statusCode).toBe(200);
+    expect(await order.read()).toMatchObject({
+      status: 'cancelled', quantity_on_hand: 5, quantity_reserved: 0, returns: 0, cancellations: 1,
+    });
+  });
+
+  it('em rota, não permite desfazer a saída nem liberar os pneus por cancelamento comum', async () => {
+    const order = await delivery();
+    expect((await order.set('dispatched')).statusCode).toBe(200);
+    for (const action of [order.cancel, () => order.set('pending')]) {
+      const response = await action();
+      expect(response.statusCode).toBe(409);
+      expect(response.json().error).toBe('delivery_return_required');
+    }
+    expect((await order.confirm()).statusCode).toBe(409);
+    expect(await order.read()).toMatchObject({
+      status: 'confirmed', delivery_status: 'dispatched', quantity_on_hand: 5,
+      quantity_reserved: 2, returns: 0, cancellations: 0,
+    });
+  });
+
+  it('em uma corrida entre despacho e cancelamento, apenas a primeira transição é aceita', async () => {
+    const order = await delivery();
+    const [dispatch, cancel] = await Promise.all([order.set('dispatched'), order.cancel()]);
+    const state = await order.read();
+    if (dispatch.statusCode === 200) {
+      expect(cancel.statusCode).toBe(409);
+      expect(cancel.json().error).toBe('delivery_return_required');
+      expect(state).toMatchObject({
+        status: 'confirmed', delivery_status: 'dispatched', quantity_reserved: 2, cancellations: 0,
+      });
+    } else {
+      expect(cancel.statusCode).toBe(200);
+      expect(dispatch.statusCode).toBe(409);
+      expect(dispatch.json().error).toBe('delivery_already_finalized');
+      expect(state).toMatchObject({ status: 'cancelled', quantity_reserved: 0, cancellations: 1 });
+    }
+    expect(state).toMatchObject({ quantity_on_hand: 5, returns: 0 });
+  });
+
+  it('após falha só o retorno físico libera a reserva, uma vez mesmo com confirmações simultâneas', async () => {
+    const order = await delivery();
+    expect((await order.set('dispatched')).statusCode).toBe(200);
+    expect((await order.set('failed')).statusCode).toBe(200);
+    const response = await order.cancel();
+    expect(response.statusCode).toBe(409);
+    expect(response.json().error).toBe('delivery_return_required');
+    expect(await order.read()).toMatchObject({
+      status: 'confirmed', delivery_status: 'failed', quantity_on_hand: 5,
+      quantity_reserved: 2, returns: 0, cancellations: 0,
+    });
+    const results = await Promise.all([order.confirm(), order.confirm()]);
+    for (const result of results) {
+      expect(result.statusCode).toBe(200);
+      expect(result.json().return_confirmed).toBe(true);
+    }
+    expect((await order.cancel()).statusCode).toBe(404);
+    expect(await order.read()).toMatchObject({
+      status: 'cancelled', delivery_status: 'failed', quantity_on_hand: 5,
+      quantity_reserved: 0, returns: 1, cancellations: 1,
+    });
+  });
+
   it('dono da loja A nao alcanca a loja B; token de A nao abre B', async () => {
     const saleB = await counterSale(b);
     const r1 = await call('DELETE', a.slug, `/vendas/${saleB.order_id}`, a.tokenPlain, { reason: 'ataque cruzado' });
