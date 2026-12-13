@@ -114,9 +114,10 @@ it('recusa redirects, recursos, escopos e PKCE adulterados antes de redirecionar
     expect(response.statusCode).toBe(400);
     expect(response.headers.location).toBeUndefined();
   }
-  const response = await app.inject({url:authorization()});
+  const target = authorization();
+  const response = await app.inject({url:target});
   expect(response.statusCode).toBe(303);
-  expect(response.headers.location).toMatch(/^\/admin\/login\?dot_return=/);
+  expect(response.headers.location).toBe('/login?dot_return=' + encodeURIComponent(target));
   const duplicate=await app.inject({url:authorization({ui_locales:'pt-BR'})+'&client_id=farejador-dot',headers:headers()});
   expect(duplicate.statusCode).toBe(400);
   expect(duplicate.headers.location).toBeUndefined();
