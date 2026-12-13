@@ -15,7 +15,7 @@ type PerformanceRow = {
 };
 
 const realizedSql = `WITH realized AS (
-  SELECT po.operator_token_id collaborator_id,
+  SELECT COALESCE(po.seller_token_id,po.operator_token_id) collaborator_id,
          (CASE WHEN po.fulfillment_mode='delivery' THEN po.delivered_at
                WHEN po.retrieved_at IS NOT NULL THEN po.retrieved_at
                ELSE COALESCE(po.closed_at,po.created_at) END
@@ -96,8 +96,8 @@ export async function getPartnerTeamPerformance(
   // O escopo do parceiro já está plantado por withPartnerContext; todas as
   // consultas abaixo possuem exatamente quatro placeholders ($1..$4).
   const params = [ctx.environment, ctx.unitId, bounds.start, bounds.end];
-  const [people, days, alerts] = await Promise.all([
-    db.query<PerformanceRow>(
+  // O cliente de withPartnerContext usa uma conexão única por transação.
+  const people = await db.query<PerformanceRow>(
       `${realizedSql}, totals AS (
          SELECT collaborator_id,count(*)::int sales_count,COALESCE(sum(revenue),0)::numeric revenue,
                 COALESCE(sum(margin),0)::numeric margin,
@@ -121,16 +121,16 @@ export async function getPartnerTeamPerformance(
          LEFT JOIN totals t ON t.collaborator_id=pat.id
          LEFT JOIN commissions c ON c.token_id=pat.id
         WHERE pat.active OR t.collaborator_id IS NOT NULL OR c.token_id IS NOT NULL
-        ORDER BY COALESCE(t.revenue,0) DESC,name`, params),
-    db.query<{ date: string; collaborator_id: string; sales_count: number; installations_count: number }>(
+        ORDER BY COALESCE(t.revenue,0) DESC,name`, params);
+  const days = await db.query<{ date: string; collaborator_id: string; sales_count: number; installations_count: number }>(
       `${realizedSql}, daily AS (
-         SELECT occurred_on day,collaborator_id,count(*)::int sales_count,
+         SELECT occurred_on,collaborator_id,count(*)::int sales_count,
                 sum(installations_count)::int installations_count
            FROM realized WHERE collaborator_id IS NOT NULL GROUP BY occurred_on,collaborator_id
        )
-       SELECT to_char(day,'YYYY-MM-DD') date,collaborator_id,sales_count,installations_count
-         FROM daily ORDER BY day,collaborator_id`, params),
-    db.query<{
+       SELECT to_char(occurred_on,'YYYY-MM-DD') AS date,collaborator_id,sales_count,installations_count
+         FROM daily ORDER BY occurred_on,collaborator_id`, params);
+  const alerts = await db.query<{
       unassigned_sales: number; waiting_pickups: number; commission_review_count: number;
     }>(
       `${realizedSql}
@@ -144,8 +144,7 @@ export async function getPartnerTeamPerformance(
                   AND (ce.realized_at AT TIME ZONE 'America/Sao_Paulo') >= $3::date
                   AND (ce.realized_at AT TIME ZONE 'America/Sao_Paulo') < $4::date)
                 commission_review_count
-         FROM realized`, params),
-  ]);
+         FROM realized`, params);
   const collaborators = people.rows.map(collaboratorOf);
   const summary = collaborators.reduce((acc, row) => ({
     sales_count: acc.sales_count + row.sales_count,

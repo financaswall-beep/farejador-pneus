@@ -26,13 +26,13 @@
   <link rel="stylesheet" href="/operacao/stock-origin.css?v=20261124" />
   <script defer src="/operacao/caixa-modules.js?v=20261211-perfil1"></script>
   <script defer src="/operacao/caixa-brand-catalog.js?v=20261124-logos1"></script>
-  <script defer src="/operacao/caixa-checkout-catalog.js?v=20261211-estoque-balcao"></script>
+  <script defer src="/operacao/caixa-checkout-catalog.js?v=20261213-vendedor"></script>
   <script defer src="/operacao/caixa-checkout-pricing.js?v=20261209-balcao2"></script>
   <script defer src="/operacao/caixa-checkout-view.js?v=20261211-estoque-balcao"></script>
   <script defer src="/operacao/caixa-partner-customer-phone.js?v=20261209-balcao-metal"></script>
-  <script defer src="/operacao/caixa-checkout.js?v=20261211-estoque-balcao"></script>
-  <script defer src="/operacao/caixa-checkout-submit.js?v=20261209-parceiro-balcao1"></script>
-  <script defer src="/operacao/caixa-checkout-session.js?v=20261002-recovery1"></script>
+  <script defer src="/operacao/caixa-checkout.js?v=20261213-vendedor"></script>
+  <script defer src="/operacao/caixa-checkout-submit.js?v=20261213-vendedor"></script>
+  <script defer src="/operacao/caixa-checkout-session.js?v=20261213-vendedor"></script>
   <script defer src="/operacao/caixa-sales-weekly.js?v=20261209-operador2"></script>
   <script defer src="/operacao/caixa-sale-commission.js?v=20261026-commission1"></script>
   <script defer src="/operacao/caixa-checkout-receipt.js?v=20261209-parceiro-balcao1"></script>
@@ -101,7 +101,7 @@
   <script defer src="/operacao/caixa-team.js?v=20261027-team1"></script>
   <script defer src="/operacao/caixa-team-remuneration.js?v=20261027-team1"></script>
   <script defer src="/operacao/caixa-team-commission.js?v=20261027-team1"></script>
-  <script defer src="/operacao/caixa-team-permissions.js?v=20261027-team1"></script>
+  <script defer src="/operacao/caixa-team-permissions.js?v=20261213-vendedor"></script>
   <script defer src="/operacao/caixa-profile.js?v=20260813-operacao1"></script>
   <script defer src="/operacao/caixa-profile-photo.js?v=20261027-profile1"></script>
   <script defer src="/operacao/caixa-profile-camera.js?v=20261027-profile1"></script>
@@ -152,7 +152,7 @@
   <script defer src="/operacao/caixa-partner-store.js?v=20261211-perfil1"></script>
   <script defer src="/operacao/caixa-partner-hours.js?v=20261009-partner-hours1"></script>
   <script defer src="/operacao/caixa-partner-store-form.js?v=20261009-partner-hours1"></script>
-  <script defer src="/operacao/caixa-partner-team.js?v=20261006-partner-store1"></script>
+  <script defer src="/operacao/caixa-partner-team.js?v=20261213-vendedor"></script>
   <script defer src="/operacao/caixa-partner-extras.js?v=20261006-partner-store1"></script>
   <script defer src="/operacao/caixa-partner-sales.js?v=20261209-operador2"></script>
   <script defer src="/operacao/caixa-partner-buy-ui.js?v=20261006-partner-replenishment1"></script>
@@ -161,7 +161,7 @@
   <script defer src="/operacao/caixa-partner-replenishment.js?v=20261006-partner-replenishment1"></script>
   <script defer src="/operacao/caixa-partner-profile-view.js?v=20261211-perfil1"></script>
   <script defer src="/operacao/caixa-partner-profile.js?v=20261211-perfil1"></script>
-  <script defer src="/operacao/caixa-partner-home.js?v=20261211-perfil1"></script>
+  <script defer src="/operacao/caixa-partner-home.js?v=20261213-vendedor"></script>
   <link rel="stylesheet" href="/operacao/caixa-chat-metal.css?v=20261026-navigation1" />
   <link rel="stylesheet" href="/operacao/caixa-chat-metal-sheets.css?v=20261026-chat1" />
   <link rel="stylesheet" href="/operacao/caixa-chat-metal-media.css?v=20261026-chat1" />
@@ -225,14 +225,14 @@
   <script defer src="/operacao/caixa.js?v=20260813-operacao1"></script>
   <link rel="stylesheet" href="/operacao/caixa-partner-operator.css?v=20261209-pedidos1" />
   <link rel="stylesheet" href="/operacao/caixa-partner-profile.css?v=20261211-perfil1" />
-  <link rel="stylesheet" href="/operacao/caixa-partner-counter.css?v=20261209-balcao-metal" />
+  <link rel="stylesheet" href="/operacao/caixa-partner-counter.css?v=20261213-vendedor" />
   <link rel="stylesheet" href="/operacao/caixa-partner-sales-screen.css?v=20261209-retrato3" />
   <link rel="stylesheet" href="/operacao/caixa-partner-orders-layout.css?v=20261209-pedidos1" />
   <link rel="stylesheet" href="/operacao/caixa-partner-sale-detail.css?v=20261209-atendimento1" />
   <link rel="stylesheet" href="/operacao/caixa-partner-item-picker.css?v=20261209-atendimento1" />
   <link rel="stylesheet" href="/operacao/caixa-partner-customer-sheet.css?v=20261209-balcao2" />
   <link rel="stylesheet" href="/operacao/caixa-partner-counter-edit.css?v=20261211-estoque-balcao" />
-  <link rel="stylesheet" href="/operacao/caixa-partner-review.css?v=20261209-balcao2" />
+  <link rel="stylesheet" href="/operacao/caixa-partner-review.css?v=20261213-vendedor" />
 </head>
 <body>
   <main class="caixa-shell">
@@ -433,6 +433,10 @@
             <span><strong id="checkout-cart-title">Cliente: Balcão</strong><small id="checkout-customer-caption">Identifique se desejar</small></span><em>Alterar <span aria-hidden="true">›</span></em>
           </button>
           <section class="co-items" aria-labelledby="checkout-lines-title">
+            <label id="checkout-seller-field" class="co-seller" hidden>
+              <span>Vendedor</span>
+              <select id="checkout-seller" disabled></select>
+            </label>
             <header><h3 id="checkout-lines-title">Itens da venda</h3><span id="checkout-items-label">Carrinho vazio</span><span id="checkout-cart-count" class="sr-only">0</span></header>
             <div id="checkout-empty-cart" class="co-empty"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h2l3 12h10l3-9H6M9 20h.01M18 20h.01"/></svg><strong>Comece uma nova venda</strong><p>Adicione pneus ou serviços para montar o pedido.</p></div>
             <div id="checkout-lines" class="co-lines"></div>

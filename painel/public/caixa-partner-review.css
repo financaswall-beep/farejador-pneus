@@ -78,7 +78,9 @@
 .is-partner-checkout #checkout-review-modal .checkout-negotiated-field input.invalid {color:#9c1d2f}
 .is-partner-checkout #checkout-review-modal .checkout-review-meta {grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:0; padding:10px clamp(12px,2.5vw,20px)}
 .is-partner-checkout #checkout-review-modal .checkout-review-meta > div {display:grid;gap:3px;align-content:start;justify-content:stretch}
-.is-partner-checkout #checkout-review-modal .checkout-review-meta > div + div {border-left:1px solid var(--review-rule);padding-left:12px;box-shadow:inset 1px 0 #fff9}
+.is-partner-checkout #checkout-review-modal .checkout-review-meta > div:nth-child(even) {border-left:1px solid var(--review-rule);padding-left:12px;box-shadow:inset 1px 0 #fff9}
+.is-partner-checkout #checkout-review-modal .checkout-review-meta > div:nth-child(n+3) {margin-top:9px;padding-top:9px;border-top:1px solid var(--review-rule)}
+.is-partner-checkout #checkout-review-modal .checkout-review-meta > div:nth-child(odd) {padding-right:8px}
 .is-partner-checkout #checkout-review-modal .checkout-review-meta dt {font:600 clamp(15px,2.7vw,20px)/1.06 var(--review-type);color:#405548}
 .is-partner-checkout #checkout-review-modal .checkout-review-meta dd {margin:0;overflow-wrap:anywhere;font:800 clamp(20px,3.6vw,29px)/1.08 var(--review-type);color:#15271b}
 .is-partner-checkout #checkout-review-modal #checkout-review-total-slot {

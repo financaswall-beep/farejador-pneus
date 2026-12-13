@@ -107,7 +107,7 @@ describe('Etapa 2 - Caixa na Operação da Loja', () => {
     expect(catalog).toContain("source_tag: 'walkin_balcao'");
     expect(partnerRoute).toContain("requireScreen('vendas')");
     expect(partnerQueries).toContain('SET operator_token_id = $4');
-    expect(partnerQueries).toContain('[orderId, ctx.environment, ctx.unitId, ctx.tokenId]');
+    expect(partnerQueries).toContain('[orderId, ctx.environment, ctx.unitId, ctx.tokenId, input.seller_token_id ?? null, hash]');
   });
 
   it('permite ao vendedor negociar cada item sem mudar o preço oficial', () => {

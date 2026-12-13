@@ -6,7 +6,6 @@
  * receivable_installments SEMPRE 1 - parcelamento desligado; idempotency_key estavel
  * na re-tentativa) e cancelSale (DELETE /vendas/:id devolve estoque via SQL).
  * NAO MORA AQUI: getters de leitura (app.pdv.kpis.js); cliente (app.pdv.clientes.js).
- * VEIO DE: app.js commit d04768b (ranges 1518-1526, 1563-1642, 1854-2042), VERBATIM.
  * REGRA: teto 300 (npm run checar-tamanho); `this` e o objeto unico de app.js.
  */
 window.PARCEIRO_MODULES = window.PARCEIRO_MODULES || {};
@@ -71,6 +70,8 @@ window.PARCEIRO_MODULES.pdv = () => ({
 
     posClearCart() {
       this.posCart = [];
+      this.saleForm.source_tag = 'porta';
+      this.saleForm.onSourceChange();
       this.posDiscountAmount = 0;
       this.posFreightAmount = 0;
       this.posReceivedAmount = null;
@@ -99,12 +100,14 @@ window.PARCEIRO_MODULES.pdv = () => ({
     posSelectPayment(method, status = 'received') {
       this.saleForm.payment_method = method;
       this.saleForm.payment_status = status;
+      if (status !== 'received') this.saleForm.seller_token_id = '';
       if (status === 'receivable' && !this.saleForm.receivable_due_date) {
         this.saleForm.receivable_due_date = this.dateKeySaoPaulo(new Date());
       }
     },
 
     onFulfillmentChange() {
+      this.saleForm.seller_token_id = '';
       if (this.saleForm.fulfillment_mode !== 'delivery') {
         this.deliveryAddressMissing = false;
         return;
@@ -119,6 +122,7 @@ window.PARCEIRO_MODULES.pdv = () => ({
     },
 
     async posFinalizeSale() {
+      if (this.saving) return;
       if (!this.posCart.length) {
         this.flash('Adicione pelo menos um produto ao carrinho.');
         return;
@@ -169,7 +173,7 @@ window.PARCEIRO_MODULES.pdv = () => ({
           received_amount: receivedAmount,
           discount_amount: this.num(this.posDiscountAmount) || 0,
           freight_amount: this.num(this.posFreightAmount) || 0,
-          source_tag: this.saleForm.source_tag || 'porta',
+          ...this.saleForm.attribution(this.isOwner),
           idempotency_key: stableIdempotencyKey,
         };
         await this.api('vendas', {
@@ -179,14 +183,13 @@ window.PARCEIRO_MODULES.pdv = () => ({
         const paymentMethod = this.saleForm.payment_method;
         const paymentStatus = this.saleForm.payment_status || 'received';
         const fulfillmentMode = this.saleForm.fulfillment_mode;
-        const sourceTag = this.saleForm.source_tag || 'porta';
         this.posClearCart();
-        this.saleForm = {
+        Object.assign(this.saleForm, {
           customer_id: null,
           customer_name: '',
           customer_phone: '',
           partner_stock_id: '',
-          source_tag: sourceTag,
+          source_tag: 'porta', source_reason: '', seller_token_id: '',
           quantity: 1,
           unit_price: 0,
           payment_method: paymentMethod,
@@ -195,7 +198,7 @@ window.PARCEIRO_MODULES.pdv = () => ({
           receivable_installments: 1,
           fulfillment_mode: fulfillmentMode,
           delivery_address: '',
-        };
+        });
         this.posCustomerQuery = '';
         this.posCustomerResults = [];
         this.posSelectedCustomerAddress = '';
@@ -249,17 +252,17 @@ window.PARCEIRO_MODULES.pdv = () => ({
           delivery_address: this.saleForm.fulfillment_mode === 'delivery'
             ? this.saleForm.delivery_address.trim()
             : null,
-          source_tag: this.saleForm.source_tag || 'porta',
-          idempotency_key: this.uuid(),
+          ...this.saleForm.attribution(this.isOwner),
+          idempotency_key: this.ensurePosSaleIdempotencyKey(),
         };
         await this.api('vendas', {
           method: 'POST',
           body: JSON.stringify(body),
         });
-        // Preserva preferÃªncias do operador (modalidade + pagamento) entre vendas
-        this.saleForm = {
+        this.posSaleIdempotencyKey = null;
+        Object.assign(this.saleForm, {
           customer_id: null, customer_name: '', customer_phone: '', partner_stock_id: '',
-          source_tag: this.saleForm.source_tag || 'porta',
+          source_tag: 'porta', source_reason: '', seller_token_id: '',
           quantity: 1, unit_price: 0,
           payment_method: this.saleForm.payment_method,
           payment_status: this.saleForm.payment_status || 'received',
@@ -267,7 +270,7 @@ window.PARCEIRO_MODULES.pdv = () => ({
           receivable_installments: 1,
           fulfillment_mode: this.saleForm.fulfillment_mode,
           delivery_address: '',
-        };
+        });
         await this.loadData();
         this.flash('Venda registrada - estoque baixado automaticamente.');
       } catch (err) {

@@ -33,7 +33,7 @@ describe('Minhas vendas do parceiro', () => {
     expect(query.mock.calls[0]?.[1]).toEqual(['prod', 'unit-rio', 'token-wallace', -1]);
     expect(query.mock.calls[1]?.[1]).toEqual(['prod', 'unit-rio', 'token-wallace', -1]);
     const sql = query.mock.calls.map((call) => String(call[0])).join('\n');
-    expect(sql).toContain('po.operator_token_id=$3');
+    expect(sql).toContain('COALESCE(po.seller_token_id,po.operator_token_id)=$3');
     expect(sql).toContain('ce.token_id=$3');
     expect(sql).not.toContain('customer_name');
   });
@@ -45,6 +45,6 @@ describe('Minhas vendas do parceiro', () => {
 
     expect(await getPartnerMySaleDetail(ctx, orderId, db)).toBeNull();
     expect(query.mock.calls[0]?.[1]).toEqual(['prod', 'unit-rio', 'token-wallace', orderId]);
-    expect(String(query.mock.calls[0]?.[0])).toContain('po.operator_token_id=$3');
+    expect(String(query.mock.calls[0]?.[0])).toContain('COALESCE(po.seller_token_id,po.operator_token_id)=$3');
   });
 });

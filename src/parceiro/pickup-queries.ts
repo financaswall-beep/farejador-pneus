@@ -1,3 +1,4 @@
+import { recordOrderReceipt } from './partner-order-receipt.js';
 import { partnerActor } from './actor.js';
 import { withPartnerContext } from './db.js';
 import type { PartnerContext } from './auth.js';
@@ -151,12 +152,12 @@ export async function markPartnerPickupRetrieved(
 ): Promise<{ order_id: string; retrieved: boolean }> {
   return withPartnerContext(ctx.partnerUnitId, async (client) => {
     const existing = await client.query<{
-      awaiting_pickup: boolean; status: string; total_amount: string;
+      awaiting_pickup: boolean; status: string; total_amount: string; source_tag: string | null;
       customer_id: string | null; customer_name: string | null;
       payment_method: string | null;
       pickup_services: PickupService[];
     }>(
-      `SELECT awaiting_pickup,status,total_amount,customer_id,customer_name,payment_method,pickup_services
+      `SELECT awaiting_pickup,status,total_amount,customer_id,customer_name,payment_method,pickup_services,source_tag
          FROM commerce.partner_orders
         WHERE id=$1 AND environment=$2 AND unit_id=$3
           AND fulfillment_mode='pickup' AND deleted_at IS NULL
@@ -201,19 +202,8 @@ export async function markPartnerPickupRetrieved(
         WHERE id=$1 AND environment=$2 AND unit_id=$3`,
       [orderId, ctx.environment, ctx.unitId, ctx.tokenId, paymentMethod],
     );
-    await client.query(
-      `INSERT INTO finance.partner_receivables (
-         environment,unit_id,customer_id,customer_name,description,source_tag,amount,
-         due_date,status,received_at,payment_method,notes,created_by,idempotency_key,source_order_id
-       ) VALUES ($1,$2,$3,$4,$5,'2w',$6,NULL,'received',now(),$7,$8,$9,$10,$11)
-       ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING`,
-      [ctx.environment, ctx.unitId, row.customer_id, row.customer_name,
-       `Retirada ${orderId.slice(0, 8)}`,
-       (moneyCents(Number(row.total_amount)) + insertedServiceCents) / 100,
-       paymentMethod,
-       `Retirada paga no balcão — pedido ${orderId.slice(0, 8)}`,
-       partnerActor(ctx), `order:${orderId}:pickup-receivable`, orderId],
-    );
+    await recordOrderReceipt(client, ctx, orderId, row, 'pickup',
+      (moneyCents(Number(row.total_amount)) + insertedServiceCents) / 100, paymentMethod);
     await client.query(
       `INSERT INTO audit.events (
          environment,domain,entity_table,entity_id,event_type,actor_label,payload_after

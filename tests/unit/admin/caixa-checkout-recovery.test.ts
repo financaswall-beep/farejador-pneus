@@ -65,6 +65,8 @@ describe('Caixa: confirmação incerta', () => {
 
   it('resposta sem confirmação e conflito mantêm a recuperação obrigatória', async () => {
     for (const response of [{ ok: true, payload: {} },
+      { ok: false, status: 409, payload: { error: 'partner_sale_conflict' } },
+      { ok: false, status: 409, payload: { error: 'partner_sale_seller_immutable' } },
       { ok: false, status: 409, payload: { error: 'walkin_idempotency_conflict' } }]) {
       const b = browser();
       b.C.authenticatedFetch.mockResolvedValue(response);
@@ -72,5 +74,22 @@ describe('Caixa: confirmação incerta', () => {
       expect(b.state.pendingAttempt).toBeTruthy();
       expect(b.storage.size).toBe(1);
     }
+  });
+  it('só libera para rever o vendedor após consulta sem pedido e recusa explícita da loja', async () => {
+    const { C, state, storage } = browser();
+    C.isPartner = () => true;
+    C.checkoutSellers = { open: vi.fn() };
+    state.seller = { id: 'vendedor', name: 'Ana' };
+    C.saleRequestBody = () => ({ seller_token_id: state.seller.id, idempotency_key: state.idempotencyKey });
+    C.authenticatedFetch.mockRejectedValueOnce(new TypeError('offline'));
+    await C.confirmCheckoutSale();
+    expect(state.pendingAttempt.body.seller_token_id).toBe('vendedor');
+    expect(state.pendingAttempt.sellerName).toBe('Ana');
+    C.authenticatedFetch.mockResolvedValueOnce({ ok: true, payload: { found: false } })
+      .mockResolvedValueOnce({ ok: false, status: 400, payload: { error: 'partner_sale_seller_ineligible' } });
+    await C.confirmCheckoutSale();
+    expect(C.checkoutSellers.open).toHaveBeenCalledTimes(1);
+    expect(state.seller).toBeNull(); expect(state.pendingAttempt).toBeNull();
+    expect(state.cart.size).toBe(1); expect(storage.size).toBe(0);
   });
 });

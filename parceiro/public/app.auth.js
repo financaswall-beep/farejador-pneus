@@ -14,6 +14,7 @@ window.PARCEIRO_MODULES.auth = () => ({
     // Guarda o token de SESSÃO (ps_…) emitido pelo login. É o que o navegador
     // manda como Bearer daqui pra frente (no lugar do código de acesso cru).
     applySession(token) {
+      if (token !== this.apiToken) this.saleForm.resetAttribution(this);
       this.apiToken = token || '';
       if (token) localStorage.setItem(this.tokenKey, token);
     },
@@ -105,6 +106,7 @@ window.PARCEIRO_MODULES.auth = () => ({
       this.stopPhotoGlobal();
       this.photoRequests = [];
       this.apiToken = '';
+      this.saleForm.resetAttribution(this);
       this.tokenInput = '';
       this.loginUsername = '';
       this.loginPassword = '';

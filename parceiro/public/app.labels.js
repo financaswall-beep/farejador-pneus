@@ -135,6 +135,13 @@ window.PARCEIRO_MODULES.labels = () => ({
     errMessage(err) {
       const raw = err instanceof Error ? err.message : String(err);
       const map = {
+        partner_sale_seller_forbidden: 'Seu acesso não permite atribuir esta venda.',
+        partner_sale_seller_ineligible: 'Selecione um vendedor autorizado desta loja ou escolha seu próprio nome.',
+        partner_sale_seller_immutable: 'Esta venda já tem vendedor. Confira o histórico antes de tentar de novo.',
+        partner_sale_conflict: 'Os dados desta venda mudaram. Confira o histórico antes de tentar de novo.',
+        partner_receipt_conflict: 'O recebimento existente diverge do pedido. Confira o financeiro antes de finalizar.',
+        partner_sale_source_forbidden: 'Somente o dono pode registrar uma venda da Rede 2W manualmente.',
+        partner_sale_source_reason_required: 'Informe o motivo da origem 2W com 5 a 240 caracteres.',
         customer_phone_conflict: 'Já existe um cliente com esse telefone.',
         customer_cpf_conflict: 'Já existe um cliente com esse CPF.',
         customer_not_found: 'Cliente não encontrado.',

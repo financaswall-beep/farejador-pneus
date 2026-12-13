@@ -37,7 +37,7 @@
   <script src="./vendor/lucide-1.17.0.min.js"></script>
   <script src="./vendor/chart-4.4.7.umd.min.js"></script>
 
-  <link rel="stylesheet" href="./style.css?v=20260811-recebimento1" />
+  <link rel="stylesheet" href="./style.css?v=20261213-origem-vendedor" />
   <!-- Pre-carrega a textura do chat: senao so baixa ao abrir a 1a conversa (atraso "sai e volta"). -->
   <link rel="preload" as="image" href="./assets/chat-bg.jpg" />
 
@@ -826,9 +826,9 @@
               <div class="pos-sale-options">
                 <label>
                   <span>Origem da compra</span>
-                  <select x-model="saleForm.source_tag">
-                    <option value="porta">Porta</option>
-                    <option value="2w">2W</option>
+                  <select x-model="saleForm.source_tag" @change="saleForm.onSourceChange()" :disabled="saving">
+                    <option value="porta">Loja própria</option>
+                    <template x-if="isOwner"><option value="2w">Rede 2W (manual)</option></template>
                     <option value="walkin_balcao">Balcão</option>
                     <option value="walkin_telefone">Telefone</option>
                     <option value="outro">Outro</option>
@@ -838,6 +838,24 @@
                   <span>Tipo</span>
                   <input class="pos-static-field" value="Retirada (paga agora)" readonly />
                 </label>
+                <label class="pos-field pos-attribution" x-show="isOwner && saleForm.source_tag === '2w'" x-cloak>
+                  <span>Motivo da origem 2W · pode gerar comissão para a Rede</span>
+                  <input x-model="saleForm.source_reason" :disabled="saving" minlength="5" maxlength="240" placeholder="Como a Rede indicou esta venda?" />
+                </label>
+                <label class="pos-attribution" x-show="saleForm.canChooseSeller" x-cloak>
+                  <span>Vendedor da loja · lançado por <b x-text="selfName || 'você'"></b></span>
+                  <select x-model="saleForm.seller_token_id" :disabled="saving">
+                    <option value="">Eu mesmo</option>
+                    <template x-for="seller in saleForm.saleSellers" :key="seller.id">
+                      <option :value="seller.id" x-text="seller.name"></option>
+                    </template>
+                  </select>
+                </label>
+                <div class="pos-attribution" x-cloak x-show="saleForm.seller_token_id && !saleForm.saleSellers.some(s => s.id === saleForm.seller_token_id)">
+                  <span>Vendedor indisponível. Confira a atribuição antes de finalizar.</span>
+                  <button type="button" class="pos-add-line" @click="saleForm.seller_token_id = ''" :disabled="saving">Registrar no meu nome</button>
+                </div>
+                <small class="pos-attribution" x-show="saleForm.saleSellerError && !saleForm.seller_token_id" x-cloak>Lista de vendedores indisponível. A venda ficará no seu nome.</small>
               </div>
             </div>
 
@@ -935,7 +953,7 @@
             <div class="pos-panel-head">
               <div>
                 <h3>Pedidos de entrega</h3>
-                <p>Pedidos da internet — pagos na entrega. Ficha completa de cada um.</p>
+                <p>Pedidos da loja e da Rede — pagos na entrega. Ficha completa de cada um.</p>
               </div>
               <div class="pos-delivery-toolbar">
                 <button :class="orderFilter === 'open' && 'active'" @click="orderFilter = 'open'">Em aberto <em x-text="ordersOpenCount"></em></button>
@@ -990,7 +1008,22 @@
               <i data-lucide="arrow-left"></i> Voltar aos pedidos
             </button>
             <h3>Novo pedido</h3>
-            <p class="pos-form-hint">Pedido da internet. Reserva o estoque agora; o cliente paga na entrega.</p>
+            <p class="pos-form-hint">Reserva o estoque agora. O cliente paga na entrega.</p>
+            <div class="pos-sale-options">
+              <label class="pos-attribution">
+                <span>Origem do pedido</span>
+                <select x-model="orderForm.source_tag" @change="orderForm.source_reason = ''" :disabled="saving">
+                  <option value="porta">Loja própria</option>
+                  <option value="walkin_telefone">Telefone da loja</option>
+                  <option value="outro">Outro canal próprio</option>
+                  <template x-if="isOwner"><option value="2w">Rede 2W (manual)</option></template>
+                </select>
+              </label>
+              <label class="pos-field pos-attribution" x-show="isOwner && orderForm.source_tag === '2w'" x-cloak>
+                <span>Motivo da origem 2W · pode gerar comissão para a Rede</span>
+                <input x-model="orderForm.source_reason" :disabled="saving" minlength="5" maxlength="240" placeholder="Como a Rede indicou este pedido?" />
+              </label>
+            </div>
 
             <label class="pos-field"><span>Cliente</span>
               <div class="pos-order-customer">
@@ -3441,7 +3474,7 @@
 
 <script src="./app.business-time.js?v=20260822-continuity1"></script>
 <script src="./app.format.js?v=20260822-continuity1"></script>
-<script src="./app.labels.js?v=20260731-condicao2"></script>
+<script src="./app.labels.js?v=20261213-origem-vendedor"></script>
 <script src="./app.charts.resumo.js?v=20260611-onda-c"></script>
 <script src="./app.charts.pdv.js?v=20260805-matriz-light1"></script>
 <script src="./app.foto.js?v=20260614-foto-viva"></script>
@@ -3455,20 +3488,21 @@
  <script src="./app.estoque.forms.js?v=20260731-condicao2"></script>
  <script src="./app.estoque.aprovacoes.js?v=20260811-recebimento1"></script>
 <script src="./app.pdv.kpis.js?v=20260806-mobile-checkout1"></script>
-<script src="./app.pdv.js?v=20260806-mobile-checkout1"></script>
+<script src="./app.pdv.origem.js?v=20261213-origem-vendedor"></script>
+<script src="./app.pdv.js?v=20261213-origem-vendedor"></script>
 <script src="./app.pdv.clientes.js?v=20260611-onda-c"></script>
 <script src="./app.financeiro.kpis.js?v=20260822-continuity1"></script>
 <script src="./app.financeiro.score.js?v=20260611-onda-c"></script>
 <script src="./app.financeiro.compras.js?v=20260817-arrival-adjustment1"></script>
 <script src="./app.financeiro.contas.js?v=20260818-business-time1"></script>
 <script src="./app.financeiro.receber.js?v=20260818-business-time1"></script>
- <script src="./app.core.js?v=20260810-aprovacao1"></script>
-<script src="./app.auth.js?v=20260805-entrada-simples1"></script>
+ <script src="./app.core.js?v=20261213-origem-vendedor"></script>
+<script src="./app.auth.js?v=20261213-origem-vendedor"></script>
 <script src="./app.resumo.js?v=20260822-continuity1"></script>
-<script src="./app.pedidos.js?v=20260821-logistics-auditfix1"></script>
+<script src="./app.pedidos.js?v=20261213-origem-vendedor"></script>
 <script src="./app.entregas.js?v=20260731-condicao2"></script>
 <script src="./app.arquivar.js?v=20260616-arquivar"></script>
 <script src="./app.relatorios.js?v=20260616-relatorios"></script>
- <script src="./app.js?v=20260816-paineis-alinhados1"></script>
+ <script src="./app.js?v=20261213-origem-vendedor"></script>
 </body>
 </html>

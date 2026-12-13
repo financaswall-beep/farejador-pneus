@@ -2,7 +2,7 @@
  * app.pedidos.js - fabrica `pedidos` do painel do parceiro (obra <=300, passo 10/11).
  * MORA AQUI: a aba Pedidos (entrega/COD) - getters da lista/filtros/KPIs, form de
  * criacao (item/cliente/endereco), submitOrder (POST vendas idempotente 'order-',
- * payment_status receivable, source_tag 2w) e o status de entrega
+ * payment_status receivable, origem própria por padrão) e o status de entrega
  * (confirmDeliveryFailed + setDeliveryStatus: payment_method SO no delivered).
  * NAO MORA AQUI: tela Entrega/rota e Retiradas (app.entregas.js); checkout do
  * balcao (app.pdv.js).
@@ -59,7 +59,7 @@ window.PARCEIRO_MODULES.pedidos = () => ({
     },
     removeOrderItem(idx) { this.orderCart.splice(idx, 1); },
     resetOrderForm() {
-      this.orderForm = { customer_id: null, customer_name: '', customer_phone: '', delivery_address: '' };
+      this.orderForm = { customer_id: null, customer_name: '', customer_phone: '', delivery_address: '', source_tag: 'porta', source_reason: '' };
       this.orderItemForm = { partner_stock_id: '', quantity: 1, unit_price: 0 };
       this.orderCart = [];
       this.orderAddressMissing = false;
@@ -99,6 +99,7 @@ window.PARCEIRO_MODULES.pedidos = () => ({
       this.orderCustomerResults = [];
     },
     async submitOrder() {
+      if (this.saving) return;
       if (!this.orderCart.length) { this.flash('Adicione pelo menos um item ao pedido.'); return; }
       if (!this.orderForm.delivery_address.trim()) {
         this.orderAddressMissing = true;
@@ -121,8 +122,8 @@ window.PARCEIRO_MODULES.pedidos = () => ({
           receivable_due_date: null,
           fulfillment_mode: 'delivery',
           delivery_address: this.orderForm.delivery_address.trim(),
-          source_tag: '2w',
-          idempotency_key: 'order-' + (crypto.randomUUID ? crypto.randomUUID() : (Date.now() + '-' + Math.random().toString(16).slice(2))),
+          ...this.saleForm.attribution(this.isOwner, this.orderForm),
+          idempotency_key: this.orderForm.idempotency_key ||= 'order-' + this.uuid(),
         };
         await this.api('vendas', { method: 'POST', body: JSON.stringify(body) });
         this.resetOrderForm();

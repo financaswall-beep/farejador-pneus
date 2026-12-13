@@ -11,7 +11,7 @@ import {
 const available = [
   'vendas', 'estoque', 'pedidos', 'clientes', 'entregas',
   'retiradas', 'batepapo', 'resumo', 'financeiro',
-  'compras', 'colaboradores', 'catalogo',
+  'compras', 'colaboradores', 'catalogo', 'atribuir_vendas',
 ] as const;
 
 type JobRole = 'vendedor' | 'estoque' | 'entregador' | 'colaborador';

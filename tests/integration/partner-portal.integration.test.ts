@@ -184,7 +184,7 @@ describe('Portal Parceiro — realização financeira de entrega e retirada rese
       items: [{ partner_stock_id: f.stockId, quantity: 1, unit_price: 120 }],
       payment_method: 'A receber', payment_status: 'receivable',
       fulfillment_mode: 'delivery', delivery_address: 'Rua Financeira, 10',
-      source_tag: '2w', idempotency_key: `delivery-finance-${randomUUID()}`,
+      source_reason: 'Indicação da Rede no teste', source_tag: '2w', idempotency_key: `delivery-finance-${randomUUID()}`,
     });
     const pickupKey = `pickup-finance-${randomUUID()}`;
     const pickup = await db.pool.query<{ order_id: string }>(
@@ -315,7 +315,7 @@ describe('Portal Parceiro — realização financeira de entrega e retirada rese
       items: [{ partner_stock_id: f.stockId, quantity: 1, unit_price: 90 }],
       payment_method: 'A receber', payment_status: 'receivable',
       fulfillment_mode: 'delivery', delivery_address: 'Rua Replay, 10',
-      source_tag: '2w', idempotency_key: `delivery-replay-${randomUUID()}`,
+      source_reason: 'Indicação da Rede no teste', source_tag: '2w', idempotency_key: `delivery-replay-${randomUUID()}`,
     });
     await q.updatePartnerDeliveryStatus(f.ctx, sale.order_id, {
       delivery_status: 'delivered', payment_method: 'Pix', delivery_courier: 'Ana',
@@ -354,7 +354,7 @@ describe('Portal Parceiro — realização financeira de entrega e retirada rese
       items: [{ partner_stock_id: f.stockId, quantity: 2, unit_price: 75 }],
       payment_method: 'A receber', payment_status: 'receivable',
       fulfillment_mode: 'delivery', delivery_address: 'Rua Retorno, 20',
-      source_tag: '2w', idempotency_key: `delivery-return-${randomUUID()}`,
+      source_reason: 'Indicação da Rede no teste', source_tag: '2w', idempotency_key: `delivery-return-${randomUUID()}`,
     });
     await q.updatePartnerDeliveryStatus(f.ctx, sale.order_id, {
       delivery_status: 'dispatched', delivery_courier: 'Carla',

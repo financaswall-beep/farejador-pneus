@@ -216,11 +216,11 @@ function parceiroApp() {
     relCaixa: null,        // caixa realizado: recebimentos, pagamentos, compras e estornos
     relCaixaLoading: false,
 
-    saleForm: { customer_id: null, customer_name: '', customer_phone: '', source_tag: 'porta', partner_stock_id: '', quantity: 1, unit_price: 0, payment_method: 'Pix', payment_status: 'received', receivable_due_date: '', receivable_installments: 1, fulfillment_mode: 'pickup', delivery_address: '' },
+    saleForm: window.PARCEIRO_MODULES.pdvOrigem(),
 
     // Aba Pedidos (entrega/COD) — estado próprio, separado do checkout do balcão.
     orderFilter: 'open',
-    orderForm: { customer_id: null, customer_name: '', customer_phone: '', delivery_address: '' },
+    orderForm: { customer_id: null, customer_name: '', customer_phone: '', delivery_address: '', source_tag: 'porta', source_reason: '' },
     orderItemForm: { partner_stock_id: '', quantity: 1, unit_price: 0 },
     orderCart: [],
     orderAddressMissing: false,

@@ -88,13 +88,18 @@ describe('Minha loja do parceiro', () => {
   it('envia todas as permissões reais, inclusive as desmarcadas', async () => {
     const screen = await loaded();
     screen.C.partnerData.api.mockImplementation(async (resource: string) => resource === 'funcionarios' ? { rows: [{ id: 'x', label: 'Pedro', username: 'pedro', revoked_at: null }] }
-      : resource.endsWith('/config') ? { permissions: { vendas: true, pedidos: true, clientes: true } } : {});
+      : resource.endsWith('/config') ? { permissions: { vendas: true, atribuir_vendas: true, pedidos: true, clientes: true } } : {});
     await screen.C.partnerTeam.open(); await screen.button('Pedro').click(); await settle();
-    const inputs: any[] = screen.root.querySelectorAll('input'); inputs[0].checked = false;
+    const inputs: any[] = screen.root.querySelectorAll('input');
+    const assignment = inputs.find(input => input.attributes['aria-label'] === 'Atribuir vendas');
+    expect(assignment.checked).toBe(true);
+    inputs[0].checked = false; await inputs[0].fire('change');
+    expect(assignment.checked).toBe(false); expect(assignment.disabled).toBe(true);
     await submit(screen); await settle();
     const call = screen.C.partnerData.api.mock.calls.find(([resource]: any[]) => resource === 'funcionarios/x/permissoes');
     const payload = JSON.parse(call[1].body);
-    expect(Object.keys(payload)).toHaveLength(12); expect(payload.vendas).toBe(false); expect(payload.pedidos).toBe(true); expect(payload.clientes).toBe(true);
+    expect(Object.keys(payload)).toHaveLength(13);
+    expect(payload).toMatchObject({ vendas: false, atribuir_vendas: false, pedidos: true, clientes: true });
   });
   it('não entra na tela simples nem consulta suas APIs na matriz', async () => {
     const screen = partnerScreen(false); screen.C.partnerData.api = vi.fn(); screen.C.partnerStore.render(); await screen.C.partnerStore.load();

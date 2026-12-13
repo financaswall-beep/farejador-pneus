@@ -3573,7 +3573,9 @@ html, body {
 .pos-summary-line, .pos-total, .pos-change { display:flex; justify-content:space-between; align-items:center; }
 .pos-summary-line { color:#cbd5e1; font-size:14px; margin-bottom:12px; }
 .pos-sale-options { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px; }
-.pos-sale-options label { display:block; margin:0; }
+.pos-sale-options label { display:block; margin:0; min-width:0; }
+.pos-sale-options .pos-attribution { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.pos-sale-options .pos-attribution select { min-height: 44px; }
 .pos-sale-options span {
   display:block;
   color:#9ca3af;
@@ -6291,7 +6293,8 @@ html, body {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 .checkout-screen .pos-sale-customer {
   position: relative;

@@ -74,7 +74,7 @@ export async function getPartnerMySales(
            LEFT JOIN finance.partner_staff_commission_entries ce
              ON ce.environment=po.environment AND ce.partner_order_id=po.id
             AND ce.token_id=$3 AND ce.status='earned'
-          WHERE po.environment=$1 AND po.unit_id=$2 AND po.operator_token_id=$3
+          WHERE po.environment=$1 AND po.unit_id=$2 AND COALESCE(po.seller_token_id,po.operator_token_id)=$3
             AND ${realizedSql}
             AND po.created_at>=(week_start::timestamp AT TIME ZONE 'America/Sao_Paulo')
             AND po.created_at<((week_start+7)::timestamp AT TIME ZONE 'America/Sao_Paulo')
@@ -101,7 +101,7 @@ export async function getPartnerMySales(
            ON ce.environment=po.environment AND ce.partner_order_id=po.id AND ce.token_id=$3
          LEFT JOIN finance.partner_staff_commission_periods period ON period.id=ce.settlement_period_id
          LEFT JOIN finance.partner_payables payable ON payable.id=period.payable_id
-        WHERE po.environment=$1 AND po.unit_id=$2 AND po.operator_token_id=$3
+        WHERE po.environment=$1 AND po.unit_id=$2 AND COALESCE(po.seller_token_id,po.operator_token_id)=$3
           AND po.deleted_at IS NULL
           AND po.created_at>=(week_start::timestamp AT TIME ZONE 'America/Sao_Paulo')
           AND po.created_at<((week_start+7)::timestamp AT TIME ZONE 'America/Sao_Paulo')
@@ -134,7 +134,7 @@ export async function getPartnerMySaleDetail(
 ): Promise<OperationSaleDetail | null> {
   const result = await db.query<any>(
     `SELECT po.id order_id,po.payment_method,po.total_amount::text,po.status,po.created_at,
-            COALESCE(NULLIF(btrim(pat.label),''),pp.username) seller_name,
+            COALESCE(NULLIF(btrim(pat.label),''),pp.username,'Colaborador') seller_name,
             items.quantity items_quantity,items.item_kind,items.first_name,items.lines item_lines,
             ce.commission_kind,ce.commission_value::text,
             COALESCE(ce.commission_amount,0)::text commission_amount,
@@ -151,14 +151,14 @@ export async function getPartnerMySaleDetail(
              WHERE oi.order_id=po.id AND oi.environment=po.environment),'[]'::jsonb) items_json
        FROM commerce.partner_orders po
        JOIN network.partner_access_tokens pat
-         ON pat.id=po.operator_token_id AND pat.environment=po.environment
-       JOIN network.partner_people pp ON pp.id=pat.person_id AND pp.environment=pat.environment
+         ON pat.id=COALESCE(po.seller_token_id,po.operator_token_id) AND pat.environment=po.environment
+       LEFT JOIN network.partner_people pp ON pp.id=pat.person_id AND pp.environment=pat.environment
        ${itemLateralSql}
        LEFT JOIN finance.partner_staff_commission_entries ce
          ON ce.environment=po.environment AND ce.partner_order_id=po.id AND ce.token_id=$3
        LEFT JOIN finance.partner_staff_commission_periods period ON period.id=ce.settlement_period_id
        LEFT JOIN finance.partner_payables payable ON payable.id=period.payable_id
-      WHERE po.environment=$1 AND po.unit_id=$2 AND po.operator_token_id=$3
+      WHERE po.environment=$1 AND po.unit_id=$2 AND COALESCE(po.seller_token_id,po.operator_token_id)=$3
         AND po.id=$4 AND po.deleted_at IS NULL LIMIT 1`,
     [ctx.environment, ctx.unitId, ctx.tokenId, orderId],
   );
