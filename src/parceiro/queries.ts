@@ -32,14 +32,14 @@ import { withPartnerContext } from './db.js';
 import { hashPassword, verifyPassword, fakeVerify, newSessionToken, hashSessionToken } from './password.js';
 import { pool } from '../persistence/db.js';
 import { createOperationProfile } from './operation-profile.js';
-import { logger } from '../shared/logger.js';
-import { ChatwootApiClient } from '../admin/chatwoot-api.client.js';
 import { normalizeBrazilianPhone } from '../shared/phone.js';
 import {
-  assertNotFutureBusinessDay, normalizeBusinessFactInstant,
+  assertNotFutureBusinessDay, businessDateSaoPaulo, normalizeBusinessFactInstant,
 } from '../shared/business-time.js';
 import { resolvePartnerPermissions, PARTNER_SCREENS, type PartnerContext, type PartnerPermissions } from './auth.js';
 import type { PartnerCommissionConfig } from './commission.js';
+import { savePartnerOperationCommissionRule } from './operation-team.js';
+import { emptyCommissionItemRules } from '../shared/operation-team.js';
 import {
   requireTireCondition,
   type TireCondition,
@@ -400,6 +400,10 @@ export async function unarchivePartnerItem(ctx: PartnerContext, itemType: Dismis
 }
 
 export async function getPartnerVendas(ctx: PartnerContext, opts: PartnerListOpts = {}): Promise<unknown[]> {
+  const access = await resolvePartnerPermissions(ctx);
+  if (!access.faturamento && !access.minhas_vendas) return [];
+  if (!access.faturamento && !ctx.tokenId) return [];
+  const seller = access.faturamento ? null : ctx.tokenId;
   return withPartnerContext(ctx.partnerUnitId, async (client) => {
     const result = await client.query(
       `SELECT order_id, created_at,
@@ -420,14 +424,27 @@ export async function getPartnerVendas(ctx: PartnerContext, opts: PartnerListOpt
               ), '[]'::jsonb) AS items
        FROM commerce.partner_orders_full pof
        WHERE environment = $1 AND unit_id = $2
+         AND ($4::uuid IS NULL OR EXISTS (
+           SELECT 1 FROM commerce.partner_orders own
+            WHERE own.environment = pof.environment AND own.unit_id = pof.unit_id
+              AND own.id = pof.order_id AND COALESCE(own.seller_token_id, own.operator_token_id) = $4))
          AND ($3 OR NOT EXISTS (
            SELECT 1 FROM commerce.partner_dismissed_items d
             WHERE d.environment = $1 AND d.unit_id = $2
               AND d.item_type = 'order' AND d.item_id = pof.order_id::text))
        ORDER BY pof.created_at DESC
        LIMIT 500`,
-      [ctx.environment, ctx.unitId, opts.includeArchived === true],
+      [ctx.environment, ctx.unitId, opts.includeArchived === true, seller],
     );
+
+    // A consulta de valores não concede acesso ao cadastro, à entrega ou à foto do cliente.
+    if (ctx.role !== 'owner' && !access.clientes && !access.entregas && !access.retiradas) {
+      return result.rows.map(({ order_id, created_at, source, source_tag, status, payment_method, fulfillment_mode,
+        delivery_status, awaiting_pickup, total_amount, received_amount, items }) => ({
+        order_id, created_at, source, source_tag, status, payment_method, fulfillment_mode,
+        delivery_status, awaiting_pickup, total_amount, received_amount, items,
+      }));
+    }
 
     // FOTO SOB DEMANDA (0094): pedido que nasceu de uma foto aprovada ganha o
     // id da foto — o card "Em separação" mostra o thumb (o separador pega o
@@ -728,19 +745,31 @@ export async function getPartnerProdutos(ctx: PartnerContext): Promise<unknown[]
   });
 }
 
+// A vinculação ao fechamento identifica a comissão mesmo após uma alteração
+// da descrição. A categoria employee também cobre despesas comuns da loja.
+const staffCommissionPayables = `SELECT cp.payable_id
+  FROM finance.partner_staff_commission_periods cp
+  WHERE cp.environment=$1 AND cp.unit_id=$2 AND cp.payable_id IS NOT NULL`;
+
+async function canReadStaffPayments(ctx: PartnerContext): Promise<boolean> {
+  return ctx.role === 'owner' || (await resolvePartnerPermissions(ctx)).comissoes_equipe;
+}
+
 export async function getPartnerDespesas(ctx: PartnerContext, opts: PartnerListOpts = {}): Promise<unknown[]> {
+  const staffPayments = await canReadStaffPayments(ctx);
   return withPartnerContext(ctx.partnerUnitId, async (client) => {
     const result = await client.query(
       `SELECT id, expense_date, category, description, amount, payment_method, created_at
        FROM finance.partner_expenses
        WHERE environment = $1 AND unit_id = $2 AND deleted_at IS NULL
+         AND ($4::boolean OR source_payable_id IS NULL OR source_payable_id NOT IN (${staffCommissionPayables}))
          AND ($3 OR NOT EXISTS (
            SELECT 1 FROM commerce.partner_dismissed_items d
             WHERE d.environment = $1 AND d.unit_id = $2
               AND d.item_type = 'expense' AND d.item_id = id::text))
        ORDER BY expense_date DESC, created_at DESC
        LIMIT 100`,
-      [ctx.environment, ctx.unitId, opts.includeArchived === true],
+      [ctx.environment, ctx.unitId, opts.includeArchived === true, staffPayments],
     );
     return result.rows;
   });
@@ -789,6 +818,7 @@ export async function getPartnerCompras(ctx: PartnerContext, opts: PartnerListOp
 }
 
 export async function getPartnerPayables(ctx: PartnerContext, opts: PartnerListOpts = {}): Promise<unknown[]> {
+  const staffPayments = await canReadStaffPayments(ctx);
   return withPartnerContext(ctx.partnerUnitId, async (client) => {
     const result = await client.query(
       `SELECT payable.id,payable.counterparty_name,payable.description,payable.category,
@@ -801,6 +831,7 @@ export async function getPartnerPayables(ctx: PartnerContext, opts: PartnerListO
                   AND purchase.source_wholesale_order_id IS NOT NULL) AS managed_by_matrix
        FROM finance.partner_payables_effective payable
        WHERE payable.environment = $1 AND payable.unit_id = $2
+         AND ($4::boolean OR payable.id NOT IN (${staffCommissionPayables}))
          AND NOT EXISTS (
            SELECT 1 FROM commerce.partner_purchases matrix_purchase
             WHERE matrix_purchase.environment=payable.environment
@@ -822,7 +853,7 @@ export async function getPartnerPayables(ctx: PartnerContext, opts: PartnerListO
          due_date ASC NULLS LAST,
          created_at DESC
        LIMIT 100`,
-      [ctx.environment, ctx.unitId, opts.includeArchived === true],
+      [ctx.environment, ctx.unitId, opts.includeArchived === true, staffPayments],
     );
     return result.rows;
   });
@@ -2132,14 +2163,16 @@ export async function deletePartnerExpense(
   ctx: PartnerContext,
   expenseId: string,
 ): Promise<{ expense_id: string; deleted: boolean }> {
+  const staffPayments = await canReadStaffPayments(ctx);
   return withPartnerContext(ctx.partnerUnitId, async (client) => {
     const result = await client.query<{ id: string; description: string; amount: string }>(
       `UPDATE finance.partner_expenses
        SET deleted_at = now(),
            deleted_by = $4
-       WHERE id = $1 AND environment = $2 AND unit_id = $3 AND deleted_at IS NULL
+       WHERE environment = $1 AND unit_id = $2 AND id = $3 AND deleted_at IS NULL
+         AND ($5::boolean OR source_payable_id IS NULL OR source_payable_id NOT IN (${staffCommissionPayables}))
        RETURNING id, description, amount`,
-      [expenseId, ctx.environment, ctx.unitId, partnerActor(ctx)],
+      [ctx.environment, ctx.unitId, expenseId, partnerActor(ctx), staffPayments],
     );
 
     if (result.rowCount === 1) {
@@ -2244,37 +2277,40 @@ export async function registerPartnerPayable(
   });
 }
 
-// Helper interno: executa o settle dentro de um client/transacao ja aberto.
-// Usado tanto pelo endpoint publico settlePartnerPayable quanto pelo
-// registerPartnerPayable quando o payable ja vem com status='paid'
-// (evita abrir nova transacao - a conta recem-criada poderia nao estar
-// visivel ainda em outra connection).
-async function assertPayableNotManagedByMatrix(
+// Aplicar antes de qualquer alteração, inclusive de consultar a resposta de
+// uma baixa anterior pela chave de idempotência.
+async function canManagePartnerPayable(
   client: PoolClient,
   ctx: PartnerContext,
   payableId: string,
-): Promise<void> {
-  const linked = await client.query(
-    `SELECT 1
+  staffPayments: boolean,
+): Promise<boolean> {
+  const linked = await client.query<{ managed_by_matrix: boolean; allowed: boolean }>(
+    `SELECT EXISTS (SELECT 1
        FROM finance.partner_payables payable
        JOIN commerce.partner_purchases purchase
          ON purchase.environment=payable.environment
         AND purchase.id=payable.source_purchase_id
       WHERE payable.environment=$1 AND payable.unit_id=$2 AND payable.id=$3
-        AND purchase.source_wholesale_order_id IS NOT NULL
-      LIMIT 1`,
-    [ctx.environment, ctx.unitId, payableId],
+        AND purchase.source_wholesale_order_id IS NOT NULL) AS managed_by_matrix,
+      ($4::boolean OR $3::uuid NOT IN (${staffCommissionPayables})) AS allowed`,
+    [ctx.environment, ctx.unitId, payableId, staffPayments],
   );
-  if (linked.rows[0]) throw new Error('matrix_linked_payable_managed_by_matrix');
+  if (linked.rows[0]?.managed_by_matrix) throw new Error('matrix_linked_payable_managed_by_matrix');
+  return linked.rows[0]?.allowed === true;
 }
 
+// Usa a transação já aberta pelo pagamento ou pelo cadastro com status='paid'.
 async function _settlePartnerPayableWithClient(
   client: PoolClient,
   ctx: PartnerContext,
   payableId: string,
   input: SettlePartnerPayableInput,
 ): Promise<{ payable_id: string; paid: boolean; closed: boolean; amount: string; remaining_balance: string }> {
-    await assertPayableNotManagedByMatrix(client, ctx, payableId);
+    const staffPayments = await canReadStaffPayments(ctx);
+    if (!await canManagePartnerPayable(client, ctx, payableId, staffPayments)) {
+      return { payable_id: payableId, paid: false, closed: false, amount: '0.00', remaining_balance: '0.00' };
+    }
     const requestKey = input.idempotency_key?.trim() || null;
     if (requestKey) {
       const replay = await client.query<{
@@ -2342,18 +2378,19 @@ async function _settlePartnerPayableWithClient(
     }
     const remainingCents = moneyCents(openAmount) - moneyCents(paidAmount);
     const closed = remainingCents === 0;
-    await client.query(
+    // Eventos são imutáveis. O papel do parceiro só recebe SELECT e INSERT.
+    const event = await client.query(
       `INSERT INTO finance.partner_payable_events (
          environment,unit_id,payable_id,amount,paid_at,payment_method,
          idempotency_key,created_by
        ) VALUES ($1,$2,$3,$4,$5::timestamptz,$6,$7,$8)
-       ON CONFLICT (environment,idempotency_key) DO UPDATE
-         SET idempotency_key=EXCLUDED.idempotency_key`,
+       ON CONFLICT (environment,idempotency_key) DO NOTHING`,
       [ctx.environment, ctx.unitId, payableId, paidAmount, paidAt,
        row.payment_method ?? 'Pix',
        requestKey || `payable:${payableId}:payment:${randomBytes(8).toString('hex')}`,
        partnerActor(ctx)],
     );
+    if (event.rowCount !== 1) throw new Error('partner_finance_idempotency_conflict');
     const idempotencyKey = `payable:${payableId}:expense`;
 
     // Etapa 3: se o payable veio de uma compra (source_purchase_id preenchido),
@@ -2408,9 +2445,10 @@ async function _settlePartnerPayableWithClient(
            AND expense_date >= (($5::timestamptz AT TIME ZONE 'America/Sao_Paulo')::date - INTERVAL '7 days')
            AND expense_date <= (($5::timestamptz AT TIME ZONE 'America/Sao_Paulo')::date + INTERVAL '7 days')
            AND (source_payable_id IS NULL OR source_payable_id <> $6::uuid)
+           AND ($7::boolean OR source_payable_id IS NULL OR source_payable_id NOT IN (${staffCommissionPayables}))
          ORDER BY expense_date DESC, created_at DESC
          LIMIT 5`,
-        [ctx.environment, ctx.unitId, row.description, row.original_amount, paidAt, payableId],
+        [ctx.environment, ctx.unitId, row.description, row.original_amount, paidAt, payableId, staffPayments],
       );
       if (dup.rowCount && dup.rowCount > 0) {
         throw new DuplicateExpenseError(dup.rows);
@@ -2479,9 +2517,12 @@ export async function updatePartnerPayable(
   payableId: string,
   input: UpdatePartnerPayableInput,
 ): Promise<{ payable_id: string; updated: boolean }> {
+  const staffPayments = await canReadStaffPayments(ctx);
   return withPartnerContext(ctx.partnerUnitId, async (client) => {
     const amount = assertPositiveCentMoney(input.amount);
-    await assertPayableNotManagedByMatrix(client, ctx, payableId);
+    if (!await canManagePartnerPayable(client, ctx, payableId, staffPayments)) {
+      return { payable_id: payableId, updated: false };
+    }
     const result = await client.query<{ id: string }>(
       `UPDATE finance.partner_payables
        SET counterparty_name = $4,
@@ -2540,8 +2581,11 @@ export async function cancelPartnerPayable(
   ctx: PartnerContext,
   payableId: string,
 ): Promise<{ payable_id: string; cancelled: boolean }> {
+  const staffPayments = await canReadStaffPayments(ctx);
   return withPartnerContext(ctx.partnerUnitId, async (client) => {
-    await assertPayableNotManagedByMatrix(client, ctx, payableId);
+    if (!await canManagePartnerPayable(client, ctx, payableId, staffPayments)) {
+      return { payable_id: payableId, cancelled: false };
+    }
     const result = await client.query<{ id: string; description: string; amount: string }>(
       `UPDATE finance.partner_payables
        SET status = 'cancelled',
@@ -2790,282 +2834,13 @@ export async function cancelPartnerReceivable(
   });
 }
 
-// ============================================================
-// Chat unificado (Fatia 1.3) — LEITURA das conversas/mensagens
-// espelhadas pelo fan-out (commerce.partner_*). Só lê; o envio é
-// Fatia 2. RLS isola por unidade; o WHERE unit_id é defesa extra.
-// ============================================================
-
-export async function getPartnerChatConversations(ctx: PartnerContext): Promise<unknown[]> {
-  return withPartnerContext(ctx.partnerUnitId, async (client) => {
-    const result = await client.query(
-      `SELECT c.id, c.chatwoot_conversation_id, c.channel,
-              c.customer_name, c.customer_identifier, c.customer_avatar_url,
-              c.customer_location, c.initial_intent,
-              c.status, c.last_message_at, c.unread_count, c.created_at, c.updated_at,
-              (SELECT m.content
-                 FROM commerce.partner_messages m
-                WHERE m.conversation_id = c.id AND m.environment = c.environment
-                ORDER BY m.created_at DESC, m.id DESC
-                LIMIT 1) AS last_message
-       FROM commerce.partner_conversations c
-       WHERE c.environment = $1 AND c.unit_id = $2
-       ORDER BY c.last_message_at DESC NULLS LAST, c.created_at DESC
-       LIMIT 100`,
-      [ctx.environment, ctx.unitId],
-    );
-    return result.rows;
-  });
-}
-
-// Fase 2a do chat: liga a conversa ao cliente cadastrado (por telefone) e
-// devolve metricas reais de compra. Retorna null se a conversa nao existe/
-// nao e da unidade (404). Sem match -> { linked:false, suggestion } pra o
-// front oferecer "cadastrar". Read-only; nao cria nada.
-export async function getPartnerChatCustomer(
-  ctx: PartnerContext,
-  conversationId: string,
-): Promise<unknown | null> {
-  return withPartnerContext(ctx.partnerUnitId, async (client) => {
-    const conv = await client.query<{ customer_name: string | null; customer_identifier: string | null; customer_id: string | null }>(
-      `SELECT customer_name, customer_identifier, customer_id
-         FROM commerce.partner_conversations
-        WHERE id = $1 AND environment = $2 AND unit_id = $3`,
-      [conversationId, ctx.environment, ctx.unitId],
-    );
-    const convRow = conv.rows[0];
-    if (!convRow) return null;
-
-    // Monta o payload "vinculado" (cliente + métricas + últimas compras).
-    // Só conta COMPRA REALIZADA: descarta cancelada e descarta entrega COD
-    // ainda não finalizada (a venda só se realiza na entrega — regra do 0069).
-    // Pickup (delivery_status NULL) e entrega 'delivered' contam; o resto não.
-    const REALIZED_SALE = `status <> 'cancelled'
-        AND NOT (fulfillment_mode = 'delivery' AND delivery_status IS DISTINCT FROM 'delivered')
-        AND NOT awaiting_pickup`;
-    const buildLinked = async (customer: { id: string }): Promise<unknown> => {
-      const agg = await client.query(
-        `SELECT COUNT(*)::int AS purchase_count,
-                COALESCE(SUM(total_amount), 0)::float AS total_spent,
-                COALESCE(AVG(total_amount), 0)::float AS avg_ticket
-           FROM commerce.partner_orders_full
-          WHERE environment = $1 AND unit_id = $2 AND customer_id = $3
-            AND ${REALIZED_SALE}`,
-        [ctx.environment, ctx.unitId, customer.id],
-      );
-      const last = await client.query(
-        `SELECT order_id, created_at, total_amount, status, delivery_status, items
-           FROM commerce.partner_orders_full
-          WHERE environment = $1 AND unit_id = $2 AND customer_id = $3
-            AND ${REALIZED_SALE}
-          ORDER BY created_at DESC
-          LIMIT 5`,
-        [ctx.environment, ctx.unitId, customer.id],
-      );
-      return { linked: true, customer, metrics: agg.rows[0], last_orders: last.rows };
-    };
-
-    const CUSTOMER_COLS = `id, name, phone, cpf, address,
-            address_street, address_number, address_neighborhood, address_city,
-            is_vip, created_at`;
-
-    // 1) Vínculo DURÁVEL por customer_id (gravado ao cadastrar/vincular pelo
-    //    chat). Funciona em qualquer canal — não depende de telefone.
-    if (convRow.customer_id) {
-      const byId = await client.query(
-        `SELECT ${CUSTOMER_COLS}
-           FROM commerce.partner_customers
-          WHERE id = $1 AND environment = $2 AND unit_id = $3 AND deleted_at IS NULL`,
-        [convRow.customer_id, ctx.environment, ctx.unitId],
-      );
-      if (byId.rowCount === 1) return buildLinked(byId.rows[0] as { id: string });
-      // cliente excluído/inconsistente → cai pro match por telefone abaixo.
-    }
-
-    // 2) Fallback legado: casa por telefone (WhatsApp sem vínculo gravado).
-    const phone = normalizeBrazilianPhone(convRow.customer_identifier ?? '');
-    const suggestion = { name: convRow.customer_name ?? null, phone: phone ?? null };
-    if (!phone) return { linked: false, suggestion };
-
-    const cust = await client.query(
-      `SELECT ${CUSTOMER_COLS}
-         FROM commerce.partner_customers
-        WHERE environment = $1 AND unit_id = $2 AND phone = $3 AND deleted_at IS NULL
-        ORDER BY updated_at DESC
-        LIMIT 1`,
-      [ctx.environment, ctx.unitId, phone],
-    );
-    if (cust.rowCount !== 1) return { linked: false, suggestion };
-    return buildLinked(cust.rows[0] as { id: string });
-  });
-}
-
-// ============================================================
-// Chat unificado — VINCULAR CLIENTE à conversa (vínculo durável).
-// Grava partner_conversations.customer_id pelo pool do bot (o portal
-// só tem SELECT na conversa), com unit_id/environment explícitos —
-// mesmo padrão de markPartnerChatRead. Valida que o cliente é da
-// unidade antes de gravar.
-// ============================================================
-
-export type LinkPartnerChatCustomerStatus = 'ok' | 'conversation_not_found' | 'customer_not_found';
-
-export async function linkPartnerChatCustomer(
-  ctx: PartnerContext,
-  conversationId: string,
-  customerId: string,
-): Promise<LinkPartnerChatCustomerStatus> {
-  const cust = await pool.query(
-    `SELECT 1 FROM commerce.partner_customers
-      WHERE id = $1 AND environment = $2 AND unit_id = $3 AND deleted_at IS NULL`,
-    [customerId, ctx.environment, ctx.unitId],
-  );
-  if ((cust.rowCount ?? 0) === 0) return 'customer_not_found';
-
-  const upd = await pool.query(
-    `UPDATE commerce.partner_conversations
-        SET customer_id = $4
-      WHERE id = $1 AND environment = $2 AND unit_id = $3`,
-    [conversationId, ctx.environment, ctx.unitId, customerId],
-  );
-  if ((upd.rowCount ?? 0) === 0) return 'conversation_not_found';
-  return 'ok';
-}
-
-export async function getPartnerChatMessages(
-  ctx: PartnerContext,
-  conversationId: string,
-): Promise<unknown[] | null> {
-  return withPartnerContext(ctx.partnerUnitId, async (client) => {
-    // Confirma que a conversa existe e pertence à unidade (RLS + WHERE).
-    // null distingue "conversa inexistente/de outro parceiro" (404) de
-    // "conversa sem mensagens" ([]), pra a rota responder certo.
-    const conv = await client.query(
-      `SELECT 1 FROM commerce.partner_conversations
-       WHERE id = $1 AND environment = $2 AND unit_id = $3`,
-      [conversationId, ctx.environment, ctx.unitId],
-    );
-    if (conv.rowCount !== 1) return null;
-
-    const result = await client.query(
-      `SELECT id, chatwoot_message_id, direction, sender, content, attachments, created_at
-       FROM commerce.partner_messages
-       WHERE environment = $1 AND unit_id = $2 AND conversation_id = $3
-       ORDER BY created_at ASC, id ASC
-       LIMIT 500`,
-      [ctx.environment, ctx.unitId, conversationId],
-    );
-    return result.rows;
-  });
-}
-
-// ============================================================
-// Chat unificado (Fatia 2) — ENVIO. O parceiro responde o cliente
-// pelo portal: grava a msg otimista no banco (pool do parceiro, RLS
-// via WITH CHECK garante a unidade), manda pro Chatwoot com
-// echo_id = client_token, e o eco do webhook casa essa msg e preenche
-// o chatwoot_message_id (fan-out). Sem duplicar na tela.
-// ============================================================
-
-export type SendPartnerChatStatus = 'ok' | 'not_found' | 'send_failed';
-
-export interface SendPartnerChatResult {
-  status: SendPartnerChatStatus;
-  message?: Record<string, unknown>;
-}
-
-export async function sendPartnerChatMessage(
-  ctx: PartnerContext,
-  conversationId: string,
-  content: string,
-  clientToken: string,
-): Promise<SendPartnerChatResult> {
-  // 1) Acha a conversa (RLS) e insere a mensagem otimista. O portal só tem
-  //    SELECT/INSERT em partner_messages; o chatwoot_message_id fica NULL até
-  //    o eco. last_message_at/unread não mexem aqui (sem grant de UPDATE na
-  //    conversa) — o eco do fan-out cuida disso quando a msg volta.
-  const inserted = await withPartnerContext(ctx.partnerUnitId, async (client) => {
-    const conv = await client.query(
-      `SELECT chatwoot_conversation_id FROM commerce.partner_conversations
-        WHERE id = $1 AND environment = $2 AND unit_id = $3`,
-      [conversationId, ctx.environment, ctx.unitId],
-    );
-    if (conv.rowCount !== 1) return null;
-
-    const msg = await client.query(
-      `INSERT INTO commerce.partner_messages
-         (environment, unit_id, conversation_id, chatwoot_message_id, direction, sender, content, client_token)
-       VALUES ($1, $2, $3, NULL, 'outbound', 'partner', $4, $5)
-       RETURNING id, chatwoot_message_id, direction, sender, content, attachments, created_at`,
-      [ctx.environment, ctx.unitId, conversationId, content, clientToken],
-    );
-    return {
-      chatwootConversationId: Number(conv.rows[0]!.chatwoot_conversation_id),
-      message: msg.rows[0] as Record<string, unknown>,
-    };
-  });
-
-  if (!inserted) return { status: 'not_found' };
-
-  // 2) Manda pro Chatwoot com echo_id = client_token (o eco preenche o id).
-  try {
-    const api = new ChatwootApiClient();
-    await api.sendMessage(inserted.chatwootConversationId, content, clientToken);
-  } catch (err) {
-    // 3) Falhou o envio: remove a msg otimista pra não ficar fantasma na tela.
-    //    Partner não tem DELETE; usa o pool do bot (bypassa RLS) com unit_id
-    //    explícito pra segurança.
-    await pool
-      .query(
-        `DELETE FROM commerce.partner_messages
-          WHERE id = $1 AND environment = $2 AND unit_id = $3`,
-        [(inserted.message as { id: string }).id, ctx.environment, ctx.unitId],
-      )
-      .catch((cleanupErr) =>
-        logger.error({ err: cleanupErr, conversationId }, 'falha ao limpar msg otimista'),
-      );
-    logger.error({ err, conversationId }, 'partner chat send failed');
-    return { status: 'send_failed' };
-  }
-
-  return { status: 'ok', message: inserted.message };
-}
-
-// ============================================================
-// Chat unificado (Fatia 2) — MARCAR COMO LIDO. Zera unread_count
-// quando o parceiro abre a conversa. O portal só tem SELECT na
-// conversa (sem UPDATE), então o reset vai pelo pool do bot com
-// unit_id/environment explícitos (mesmo padrão da limpeza de envio).
-// ============================================================
-
-export async function markPartnerChatRead(
-  ctx: PartnerContext,
-  conversationId: string,
-): Promise<boolean> {
-  const result = await pool.query(
-    `UPDATE commerce.partner_conversations
-        SET unread_count = 0
-      WHERE id = $1 AND environment = $2 AND unit_id = $3 AND unread_count <> 0`,
-    [conversationId, ctx.environment, ctx.unitId],
-  );
-  // rowCount 0 = conversa inexistente/de outra unidade OU já estava zerada.
-  // Confirmamos existência separado pra distinguir 404 de "já lido".
-  if ((result.rowCount ?? 0) > 0) return true;
-  const exists = await pool.query(
-    `SELECT 1 FROM commerce.partner_conversations
-      WHERE id = $1 AND environment = $2 AND unit_id = $3`,
-    [conversationId, ctx.environment, ctx.unitId],
-  );
-  return (exists.rowCount ?? 0) > 0;
-}
-
 // ─────────────────────────────────────────────────────────────────────────
 // Etapa 4c — funcionários (logins de funcionário do parceiro)
 //
 // O DONO cria/lista/revoga logins de funcionário. Tudo escopado ao
 // ctx.partnerUnitId (a própria unidade do dono autenticado) e gateado por
-// requireOwner na rota. Usa o pool admin (mesmo padrão do chat acima e do
-// cadastro de parceiro no admin) — o pool restrito do portal não tem GRANT
+// requireOwner na rota. Usa o pool admin como no cadastro do parceiro.
+// O pool restrito do portal não tem GRANT
 // em network.partner_access_tokens de propósito.
 //
 // Segurança embutida:
@@ -3118,6 +2893,7 @@ export async function createPartnerFuncionario(
       [ctx.environment, ctx.partnerUnitId, fillerToken, cleanLabel, `owner:${ctx.slug}`, cleanUsername, passwordHash, person.rows[0]!.id, jobRole],
     );
     const permissions = initialPermissions ?? {
+      minhas_vendas: false, faturamento: false, comissoes_equipe: false,
       vendas: false, estoque: false, pedidos: false, clientes: false,
       entregas: false, retiradas: false, batepapo: false, resumo: false, financeiro: false,
       compras: false, colaboradores: false, catalogo: false,
@@ -3127,15 +2903,17 @@ export async function createPartnerFuncionario(
            (token_id, environment, partner_unit_id,
             allow_vendas, allow_estoque, allow_pedidos, allow_clientes,
             allow_entregas, allow_retiradas, allow_batepapo, allow_resumo,
-            allow_financeiro, allow_compras, allow_colaboradores, allow_catalogo, updated_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+            allow_financeiro, allow_compras, allow_colaboradores, allow_catalogo, updated_by,
+            allow_minhas_vendas, allow_faturamento, allow_comissoes_equipe)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
         [res.rows[0]!.id, ctx.environment, ctx.partnerUnitId,
          permissions.vendas, permissions.estoque,
          permissions.pedidos, permissions.clientes,
          permissions.entregas, permissions.retiradas,
          permissions.batepapo, permissions.resumo,
          permissions.financeiro, permissions.compras, permissions.colaboradores,
-         permissions.catalogo, `owner:${ctx.slug}`],
+         permissions.catalogo, `owner:${ctx.slug}`, permissions.minhas_vendas ?? permissions.vendas,
+         permissions.faturamento === true, permissions.comissoes_equipe === true],
       );
     await client.query('COMMIT');
     const row = res.rows[0]!;
@@ -3375,6 +3153,7 @@ export async function upsertPartnerTokenPermissions(
   if (ctx.role !== 'owner') throw new Error('partner_forbidden_owner_only');
   await assertUnitFuncionario(ctx, tokenId, db);
   const resolved: PartnerPermissions = {
+    minhas_vendas: false, faturamento: false, comissoes_equipe: false,
     vendas: false, estoque: false, pedidos: false, clientes: false,
     entregas: false, retiradas: false, batepapo: false, resumo: false, financeiro: false,
     compras: false, colaboradores: false, catalogo: false,
@@ -3386,14 +3165,23 @@ export async function upsertPartnerTokenPermissions(
   // Clientes antigos omitem esta ação. Preservar o que o dono concedeu,
   // mas desligar também a delegação quando o acesso a vendas for retirado.
   const assignment = typeof input.atribuir_vendas === 'boolean' ? input.atribuir_vendas : null;
-  const saved = await db.query<{ allow_atribuir_vendas: boolean }>(
+  // Clientes antigos não enviam os novos controles. Nunca promover o funcionário
+  // pela simples presença de vendas, resumo ou financeiro.
+  const grant = (key: string) => typeof input[key] === 'boolean' ? input[key] : null;
+  const saved = await db.query<{ allow_atribuir_vendas: boolean; allow_minhas_vendas: boolean;
+    allow_faturamento: boolean; allow_comissoes_equipe: boolean }>(
     `INSERT INTO network.partner_token_permissions AS current_profile
        (token_id, environment, partner_unit_id,
         allow_vendas, allow_estoque, allow_pedidos, allow_clientes,
         allow_entregas, allow_retiradas, allow_batepapo, allow_resumo, allow_financeiro,
-        allow_compras, allow_colaboradores, allow_catalogo, updated_by, allow_atribuir_vendas)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$4 AND COALESCE($17::boolean,false))
+        allow_compras, allow_colaboradores, allow_catalogo, updated_by, allow_atribuir_vendas,
+        allow_minhas_vendas, allow_faturamento, allow_comissoes_equipe)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$4 AND COALESCE($17::boolean,false),
+             $18::boolean, COALESCE($19::boolean,false), COALESCE($20::boolean,false))
      ON CONFLICT (token_id) DO UPDATE SET
+        allow_minhas_vendas = COALESCE($18::boolean,current_profile.allow_minhas_vendas),
+        allow_faturamento = COALESCE($19::boolean,current_profile.allow_faturamento),
+        allow_comissoes_equipe = COALESCE($20::boolean,current_profile.allow_comissoes_equipe),
         allow_atribuir_vendas = EXCLUDED.allow_vendas AND COALESCE($17::boolean,current_profile.allow_atribuir_vendas),
         allow_vendas     = EXCLUDED.allow_vendas,
         allow_estoque    = EXCLUDED.allow_estoque,
@@ -3409,16 +3197,20 @@ export async function upsertPartnerTokenPermissions(
         allow_catalogo   = EXCLUDED.allow_catalogo,
         updated_at       = now(),
         updated_by       = EXCLUDED.updated_by
-      RETURNING allow_atribuir_vendas`,
+      RETURNING allow_atribuir_vendas, COALESCE(allow_minhas_vendas,allow_vendas) allow_minhas_vendas,
+                allow_faturamento, allow_comissoes_equipe`,
     [
       tokenId, ctx.environment, ctx.partnerUnitId,
       resolved.vendas, resolved.estoque, resolved.pedidos, resolved.clientes,
       resolved.entregas, resolved.retiradas, resolved.batepapo, resolved.resumo, resolved.financeiro,
       resolved.compras, resolved.colaboradores, resolved.catalogo,
-      `owner:${ctx.slug}`, assignment,
+      `owner:${ctx.slug}`, assignment, grant('minhas_vendas'), grant('faturamento'), grant('comissoes_equipe'),
     ],
   );
-  return { ...resolved, atribuir_vendas: saved.rows[0]?.allow_atribuir_vendas === true };
+  const row = saved.rows[0];
+  return { ...resolved, atribuir_vendas: row?.allow_atribuir_vendas === true,
+    minhas_vendas: row?.allow_minhas_vendas ?? resolved.vendas,
+    faturamento: row?.allow_faturamento === true, comissoes_equipe: row?.allow_comissoes_equipe === true };
 }
 
 /**
@@ -3429,17 +3221,21 @@ export async function getPartnerTokenPermissions(
   ctx: PartnerContext, tokenId: string, db: AdminQueryable = pool,
 ): Promise<PartnerPermissions & { atribuir_vendas: boolean }> {
   await assertUnitFuncionario(ctx, tokenId, db);
-  const cols = `allow_vendas, allow_atribuir_vendas, allow_estoque, allow_pedidos, allow_clientes,
+  const cols = `allow_minhas_vendas, allow_faturamento, allow_comissoes_equipe,
+                allow_vendas, allow_atribuir_vendas, allow_estoque, allow_pedidos, allow_clientes,
                 allow_entregas, allow_retiradas, allow_batepapo, allow_resumo, allow_financeiro,
                 allow_compras, allow_colaboradores, allow_catalogo`;
   type Row = {
-    allow_atribuir_vendas: boolean;
+    allow_atribuir_vendas: boolean; allow_minhas_vendas: boolean | null;
+    allow_faturamento: boolean; allow_comissoes_equipe: boolean;
     allow_vendas: boolean; allow_estoque: boolean; allow_pedidos: boolean;
     allow_clientes: boolean; allow_entregas: boolean; allow_retiradas: boolean;
     allow_batepapo: boolean; allow_resumo: boolean; allow_financeiro: boolean;
     allow_compras: boolean; allow_colaboradores: boolean; allow_catalogo: boolean;
   };
   const mapRow = (r: Row) => ({
+    minhas_vendas: r.allow_minhas_vendas ?? r.allow_vendas,
+    faturamento: r.allow_faturamento, comissoes_equipe: r.allow_comissoes_equipe,
     atribuir_vendas: r.allow_vendas && r.allow_atribuir_vendas === true,
     vendas: r.allow_vendas, estoque: r.allow_estoque, pedidos: r.allow_pedidos,
     clientes: r.allow_clientes, entregas: r.allow_entregas, retiradas: r.allow_retiradas,
@@ -3452,7 +3248,7 @@ export async function getPartnerTokenPermissions(
   );
   if (perToken.rows[0]) return mapRow(perToken.rows[0]);
   return {
-    atribuir_vendas: false,
+    atribuir_vendas: false, minhas_vendas: false, faturamento: false, comissoes_equipe: false,
     vendas: false, estoque: false, pedidos: false, clientes: false,
     entregas: false, retiradas: false, batepapo: false, resumo: false, financeiro: false,
     compras: false, colaboradores: false, catalogo: false,
@@ -3463,9 +3259,9 @@ export async function getPartnerTokenPermissions(
 export async function getPartnerTokenCommission(ctx: PartnerContext, tokenId: string): Promise<PartnerCommissionConfig> {
   await assertUnitFuncionario(ctx, tokenId);
   const res = await pool.query<{ kind: 'percent' | 'fixed'; value: string; active: boolean }>(
-    `SELECT kind, value, active FROM network.partner_token_commission
-      WHERE token_id = $1 AND environment = $2`,
-    [tokenId, ctx.environment],
+    `SELECT kind,value,active FROM finance.partner_staff_commission_at($1,$2,now())
+      WHERE partner_unit_id=$3`,
+    [ctx.environment, tokenId, ctx.partnerUnitId],
   );
   const row = res.rows[0];
   if (!row) return { kind: 'percent', value: 0, active: false };
@@ -3487,16 +3283,15 @@ export async function upsertPartnerTokenCommission(
     ? Math.min(Math.round(input.value * 100) / 100, cap)
     : 0;
   const active = !!input.active;
-  await pool.query(
-    `INSERT INTO network.partner_token_commission
-       (token_id, environment, partner_unit_id, kind, value, active, updated_by,itemized,item_rules)
-     VALUES ($1, $2, $3, $4, $5, $6, $7,false,'{}'::jsonb)
-     ON CONFLICT (token_id) DO UPDATE SET
-        kind = EXCLUDED.kind, value = EXCLUDED.value, active = EXCLUDED.active,
-        itemized=false,item_rules='{}'::jsonb,
-        updated_at = now(), updated_by = EXCLUDED.updated_by`,
-    [tokenId, ctx.environment, ctx.partnerUnitId, kind, value, active, `owner:${ctx.slug}`],
+  const current = await pool.query<{ settlement_frequency: 'weekly' | 'monthly' }>(
+    `SELECT settlement_frequency FROM finance.partner_staff_commission_at($1,$2,now())
+      WHERE partner_unit_id=$3`, [ctx.environment, tokenId, ctx.partnerUnitId],
   );
+  await savePartnerOperationCommissionRule(ctx, tokenId, {
+    kind, basis: kind === 'fixed' ? 'sale' : 'revenue', value, active,
+    starts_on: businessDateSaoPaulo(new Date()), itemized: false, item_rules: emptyCommissionItemRules(),
+    settlement_frequency: current.rows[0]?.settlement_frequency ?? 'monthly',
+  });
   return { kind, value, active };
 }
 
@@ -4045,6 +3840,7 @@ export async function upsertPartnerPermissions(
 ): Promise<PartnerPermissions> {
   // Defaults da Etapa 4 — qualquer chave não enviada/ inválida cai aqui.
   const defaults: PartnerPermissions = {
+    minhas_vendas: false, faturamento: false, comissoes_equipe: false,
     vendas: true, estoque: true, pedidos: true, clientes: true,
     entregas: true, retiradas: true, batepapo: true, resumo: false, financeiro: false,
     compras: true, colaboradores: false, catalogo: true,
@@ -4052,6 +3848,7 @@ export async function upsertPartnerPermissions(
 
   const resolved = { ...defaults };
   for (const screen of PARTNER_SCREENS) {
+    if (screen === 'minhas_vendas' || screen === 'faturamento' || screen === 'comissoes_equipe') continue;
     const v = input[screen];
     if (typeof v === 'boolean') {
       resolved[screen] = v;

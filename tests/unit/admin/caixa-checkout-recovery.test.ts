@@ -23,6 +23,19 @@ function browser(storage = new Map<string, string>()) {
 }
 
 describe('Caixa: confirmação incerta', () => {
+  it('conclui o balcão sem buscar o histórico quando o dono liberou só o registro', async () => {
+    const { C, state } = browser();
+    Object.assign(C, { state: {}, isPartner: () => true, canModule: (key: string) => key === 'vendas',
+      partnerHome: { currentTab: () => 'partner-cash', open: vi.fn() },
+      bindCheckoutSession: vi.fn(), checkoutSellers: { open: vi.fn() } });
+    C.authenticatedFetch.mockResolvedValue({ ok: true, payload: { order_id: 'saved-order' } });
+    await C.confirmCheckoutSale();
+    expect(state.cart.size).toBe(0);
+    expect(C.loadCatalog).toHaveBeenCalledOnce();
+    expect(C.partnerHome.open).not.toHaveBeenCalled();
+    expect(C.loadSales).not.toHaveBeenCalled();
+    expect(C.showToast).toHaveBeenCalledWith(expect.stringContaining('Venda registrada'));
+  });
   it('preserva tentativa antes do envio e recupera após reload sem novo POST', async () => {
     const first = browser();
     first.C.authenticatedFetch.mockImplementation(async () => {

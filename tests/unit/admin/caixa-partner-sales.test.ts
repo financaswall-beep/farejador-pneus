@@ -110,6 +110,40 @@ describe('Vendas metálicas do parceiro reutilizando os motores existentes', () 
     view.permission(true); view.scope(false); await C.partnerSales.load();
     expect(C.authenticatedFetch).not.toHaveBeenCalled();
   });
+  it('consulta apenas os números autorizados da loja sem carregar o histórico pessoal', async () => {
+    for (const key of ['faturamento', 'comissoes_equipe']) {
+      const { C, elements, root, sessionView } = screen();
+      C.stored = () => 'funcionario';
+      C.canModule = (name: string) => name === 'partnerSales' || name === key;
+      C.partnerData = { api: vi.fn(async () => ({
+        sales_month: 500, total_commission: 25, rows: [{ label: 'João Silva', commission_amount: 25 }],
+      })) };
+      C.partnerSales.render(); await C.partnerSales.load();
+      expect(C.authenticatedFetch).not.toHaveBeenCalled();
+      expect(C.partnerData.api).toHaveBeenCalledTimes(1);
+      expect(C.partnerData.api.mock.calls[0][0]).toBe(key === 'faturamento' ? 'faturamento' : 'comissao/equipe');
+      expect(root.textContent).not.toContain('Minhas vendas');
+      expect(root.textContent.includes('500,00')).toBe(key === 'faturamento');
+      expect(root.textContent.includes('João Silva')).toBe(key === 'comissoes_equipe');
+      expect(elements.salesPanel.parentNode).toBe(sessionView);
+      C.partnerSales.leave();
+    }
+  });
+  it('mantém as vendas pessoais se uma consulta gerencial falhar e descarta resposta de outra conta', async () => {
+    const { C, session, root } = screen();
+    C.stored = () => 'funcionario';
+    C.authenticatedFetch.mockResolvedValue(response(payload));
+    let finish!: (data: unknown) => void;
+    C.partnerData = { api: vi.fn().mockRejectedValueOnce(new Error('offline'))
+      .mockReturnValueOnce(new Promise(resolve => { finish = resolve; })) };
+    C.partnerSales.render();
+    const load = C.partnerSales.load();
+    await vi.waitFor(() => expect(root.textContent).toContain('Venda #0248'));
+    expect(root.textContent).toContain('Indisponível');
+    expect(root.textContent).toContain('Tentar novamente');
+    session('new'); finish({ total_commission: 77 }); await load;
+    expect(root.textContent).not.toContain('77,00');
+  });
   it('troca semanas pelas setas, bloqueia o futuro e mantém o limite de 52 semanas', async () => {
     const { C, elements } = screen(); C.partnerSales.render();
     C.authenticatedFetch.mockImplementation(async (url: string) => response({ ...payload,

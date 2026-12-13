@@ -75,7 +75,8 @@ export async function getPartnerCommissionTeam(
        FROM network.partner_access_tokens pat
        LEFT JOIN earned e ON e.token_id=pat.id
        LEFT JOIN adjustments a ON a.token_id=pat.id
-       LEFT JOIN network.partner_token_commission cfg ON cfg.token_id=pat.id
+       LEFT JOIN LATERAL finance.partner_staff_commission_at(pat.environment,pat.id,now()) cfg
+         ON cfg.partner_unit_id=pat.partner_unit_id
       WHERE pat.environment=$1 AND pat.partner_unit_id=$3
         AND pat.role='funcionario'
         AND (pat.revoked_at IS NULL OR e.token_id IS NOT NULL OR a.token_id IS NOT NULL)
@@ -106,9 +107,9 @@ export async function getPartnerMyPerformance(
   const cfgRes = await pool.query<{
     kind: 'percent' | 'fixed'; value: string; active: boolean;
   }>(
-    `SELECT kind,value,active FROM network.partner_token_commission
-      WHERE token_id=$1 AND environment=$2`,
-    [ctx.tokenId, ctx.environment],
+    `SELECT kind,value,active FROM finance.partner_staff_commission_at($1,$2,now())
+      WHERE partner_unit_id=$3`,
+    [ctx.environment, ctx.tokenId, ctx.partnerUnitId],
   );
   const cfgRow = cfgRes.rows[0];
   const cfg: PartnerCommissionConfig = cfgRow

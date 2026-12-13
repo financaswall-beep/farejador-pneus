@@ -27,7 +27,7 @@ describe('partner checkout layout', () => {
 
   it('does not reintroduce delivery as a checkout fulfillment option', async () => {
     const html = await partnerFile('index.html');
-    const checkout = html.split('<section x-show="currentSection === \'vendas\'"')[1]
+    const checkout = html.split('<section x-show="currentSection === \'vendas\' && canSee(\'vendas\')"')[1]
       ?.split('<!-- KPIs da aba Pedidos')[0] ?? '';
 
     expect(checkout).not.toContain('value="delivery"');

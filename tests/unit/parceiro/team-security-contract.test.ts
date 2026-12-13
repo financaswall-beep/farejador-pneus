@@ -8,7 +8,8 @@ const portal = readFileSync('parceiro/public/index.html', 'utf8');
 
 describe('contrato de segurança e consistência da equipe parceira', () => {
   it('protege busca de clientes e arquivamento pela área consumidora', () => {
-    expect(route).toContain("requireAnyScreen('vendas', 'clientes', 'batepapo')");
+    expect(route).toContain("api/clientes/buscar', { preHandler: [requirePartnerAuth, requireAnyScreen('vendas', 'clientes')]");
+    expect(route).not.toContain("requireAnyScreen('vendas', 'clientes', 'batepapo')");
     expect(route).toContain('requireDismissibleScreen');
     expect(route).toContain("tipo === 'order' ? 'vendas' : 'financeiro'");
   });

@@ -21,7 +21,7 @@ window.PAINEL_MODULES.partnerResumo = function () {
     partnerResumoRequest: 0,
 
     async loadPartnerResumo() {
-      if (!this.isPartnerPanel() || !this.hasPanelModule('resumo')) return;
+      if (!this.isPartnerPanel() || !this.hasPanelModule('resumo') || !this.hasPanelModule('faturamento')) return;
       const request = ++this.partnerResumoRequest;
       const startedAt = performance.now();
       this.partnerResumoLoading = true;

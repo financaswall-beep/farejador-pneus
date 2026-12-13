@@ -46,7 +46,24 @@ describe('resolução segura do local da Operação da Loja', () => {
     expect(sql).toContain("mc.job = 'vendedor'");
     expect(sql).toContain("mc.job = 'entregador'");
     expect(sql).toContain('network.partner_token_permissions');
-    expect(sql).toContain('network.partner_unit_permissions');
+    expect(sql).not.toContain('network.partner_unit_permissions');
+    expect(sql).toMatch(/ptp\.partner_unit_id\s*=\s*pu\.id/);
+    for (const key of ['minhas_vendas', 'faturamento', 'comissoes_equipe']) {
+      expect(sql).toContain('ptp.allow_' + key);
+    }
+  });
+
+  it('aceita cada acesso de consulta sem liberar o balcão', async () => {
+    const keys = ['minhas_vendas', 'faturamento', 'comissoes_equipe'];
+    const query = vi.fn()
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: keys.map(key => ({
+        token_id: key, role: 'funcionario', slug: key, allow_vendas: false, ['allow_' + key]: true,
+      })) });
+    const workplaces = await listOperationWorkplaces('test', 'person-1', { query } as unknown as Pool);
+    expect(workplaces).toMatchObject(keys.map(key => ({
+      id: 'partner:' + key, modules: { vendas: false, [key]: true },
+    })));
   });
 
   it('leva o entregador da Matriz direto ao módulo Entregas sem liberar Vendas', async () => {

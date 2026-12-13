@@ -1,0 +1,187 @@
+import { randomUUID } from 'node:crypto';
+import Fastify from 'fastify';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createPartnerFixture, type PartnerFixture } from './helpers/partner-fixtures.js';
+import { startPostgres, stopPostgres, buildRestrictedConnectionString, type IntegrationDb } from './helpers/postgres.js';
+
+const app = Fastify();
+let db: IntegrationDb, store: PartnerFixture, other: PartnerFixture;
+let sales: typeof import('../../src/parceiro/queries.js');
+let employee: string, colleague: string, myOrder: string, theirOrder: string, person: string;
+const path = (route: string, unit = store) => '/parceiro/' + unit.slug + '/api/' + route;
+const read = (route: string, token: string, unit = store) =>
+  app.inject({ url: path(route, unit), headers: { authorization: 'Bearer ' + token } });
+const session = async () => (await sales.mintPartnerSession('test', employee)).session_token;
+const save = (permissions: Record<string, boolean>, token = store.tokenPlain) =>
+  app.inject({ method: 'PUT', url: path('funcionarios/' + employee + '/permissoes'),
+    headers: { 'x-partner-token': token }, payload: permissions });
+
+async function profile(permissions: Record<string, boolean>) {
+  const result = await save({ vendas: false, minhas_vendas: false, atribuir_vendas: false,
+    faturamento: false, comissoes_equipe: false, ...permissions });
+  expect(result.statusCode, result.body).toBe(200);
+  return session();
+}
+
+beforeAll(async () => {
+  db = await startPostgres();
+  Object.assign(process.env, { NODE_ENV: 'test', FAREJADOR_ENV: 'test', DATABASE_URL: db.connectionString,
+    PARTNER_DATABASE_URL: buildRestrictedConnectionString(db.connectionString), DATABASE_SSL: 'false',
+    CHATWOOT_HMAC_SECRET: 'test-secret', ADMIN_AUTH_TOKEN: 'fixture-test' });
+  sales = await import('../../src/parceiro/queries.js');
+  await (await import('../../src/parceiro/route.js')).registerParceiroRoute(app);
+  (await import('../../src/parceiro/route-operation-team.js')).registerPartnerOperationTeamRoutes(app);
+  await app.ready();
+  store = await createPartnerFixture(db.pool, { initialStockQty: 10 });
+  other = await createPartnerFixture(db.pool);
+  async function create(name: string) {
+    const staff = await sales.createPartnerFuncionario(store.ctx, name, name, randomUUID(), undefined, db.pool, 'vendedor');
+    await sales.upsertPartnerTokenPermissions(store.ctx, staff.id, { vendas: true, minhas_vendas: true }, db.pool);
+    return staff.id;
+  }
+  employee = await create('vendedor.teste');
+  colleague = await create('colega.teste');
+  person = (await db.pool.query('SELECT person_id FROM network.partner_access_tokens WHERE id=$1', [employee])).rows[0].person_id;
+  const { savePartnerOperationCommissionRule } = await import('../../src/parceiro/operation-team.js');
+  const { emptyCommissionItemRules } = await import('../../src/shared/operation-team.js');
+  await savePartnerOperationCommissionRule(store.ctx, colleague, {
+    active: true, kind: 'percent', basis: 'revenue', value: 10, starts_on: '2025-01-01',
+    itemized: false, item_rules: emptyCommissionItemRules(), settlement_frequency: 'monthly',
+  }, db.pool);
+  const sale = (shop: PartnerFixture, price: number, seller?: string) => sales.registerPartnerSale(shop.ctx, {
+    items: [{ partner_stock_id: shop.stockId, quantity: 1, unit_price: price }],
+    source_tag: 'walkin_balcao', payment_method: 'Pix', payment_status: 'received', fulfillment_mode: 'pickup',
+    ...(seller ? { seller_token_id: seller } : {}), idempotency_key: randomUUID(),
+  });
+  myOrder = (await sale(store, 75, employee)).order_id;
+  theirOrder = (await sale(store, 150, colleague)).order_id;
+  await sale(store, 90);
+  await sale(other, 900);
+}, 180000);
+
+afterAll(async () => {
+  await app.close();
+  if (!db) return;
+  await (await import('../../src/parceiro/db.js')).partnerPool.end();
+  await (await import('../../src/persistence/db.js')).pool.end();
+  await stopPostgres(db);
+});
+
+describe('Consultas do parceiro por funcionário e unidade', () => {
+  it('restringe lista, detalhe, resumo e comissões mesmo com o antigo Resumo habilitado', async () => {
+    const token = await profile({ vendas: true, minhas_vendas: true, resumo: true });
+    const list = await read('vendas?arquivados=1', token);
+    expect(list.statusCode, list.body).toBe(200);
+    expect(list.json().rows.map((r: { order_id: string }) => r.order_id)).toEqual([myOrder]);
+    expect((await read('minhas-vendas', token)).json().summary.sales_count).toBe(1);
+    expect((await read('minhas-vendas/' + theirOrder, token)).statusCode).toBe(404);
+    expect((await read('minhas-vendas/' + myOrder, token)).statusCode).toBe(200);
+    for (const route of ['resumo', 'faturamento', 'comissao/equipe', 'financeiro-comissoes', 'equipe/desempenho']) {
+      expect((await read(route, token)).statusCode, route).toBe(403);
+    }
+    expect((await read('me', token)).json().permissions.resumo).toBe(false);
+  });
+
+  it('permite registrar sem histórico e revoga sessões na troca de acesso', async () => {
+    const old = await session();
+    const token = await profile({ vendas: true, minhas_vendas: false });
+    expect((await read('me', old)).statusCode).toBe(401);
+    for (const route of ['meu-desempenho', 'minhas-vendas', 'vendas']) {
+      expect((await read(route, token)).statusCode).toBe(403);
+    }
+    expect((await read('vendas/vendedores', token)).statusCode).toBe(200);
+    expect((await read('me', token)).json().permissions).toMatchObject({ vendas: true, minhas_vendas: false });
+  });
+
+  it('habilita consulta pessoal sem abrir o Balcão ou a atribuição', async () => {
+    const token = await profile({ vendas: false, minhas_vendas: true, atribuir_vendas: true });
+    const { listOperationWorkplaces } = await import('../../src/admin/caixa/operation-auth.js');
+    const places = await listOperationWorkplaces('test', person, db.pool);
+    expect(places).toHaveLength(1);
+    expect(places[0].modules).toMatchObject({ vendas: false, minhas_vendas: true });
+    expect((await read('minhas-vendas', token)).json().summary.sales_count).toBe(1);
+    expect((await read('vendas/vendedores', token)).statusCode).toBe(403);
+    const post = await app.inject({ method: 'POST', url: path('vendas'), headers: { authorization: 'Bearer ' + token }, payload: {} });
+    expect(post.statusCode).toBe(403);
+    const config = await read('funcionarios/' + employee + '/config', store.tokenPlain);
+    expect(config.json().permissions.atribuir_vendas).toBe(false);
+  });
+
+  it('faturamento não libera comissão, caixa ou outra loja', async () => {
+    const token = await profile({ faturamento: true, comissoes_equipe: false });
+    expect((await read('faturamento', token)).json()).toEqual({ sales_month: 315 });
+    const rows = (await read('vendas', token)).json().rows;
+    expect(rows).toHaveLength(3);
+    for (const row of rows) {
+      expect(row).toHaveProperty('total_amount');
+      for (const field of ['customer_cpf', 'customer_name', 'contact_phone', 'delivery_address', 'notes', 'photo_request_id']) {
+        expect(row).not.toHaveProperty(field);
+      }
+    }
+    expect((await read('comissao/equipe', token)).statusCode).toBe(403);
+    expect((await read('resumo', token)).statusCode).toBe(403);
+    expect((await read('faturamento', token, other)).statusCode).toBe(401);
+  });
+
+  it('comissão da equipe independe de resumo, não inclui faturamento e não libera pagamento', async () => {
+    const token = await profile({ comissoes_equipe: true, faturamento: false });
+    const report = await read('comissao/equipe', token);
+    expect(report.statusCode).toBe(200);
+    const row = report.json().rows.find((r: { token_id: string }) => r.token_id === colleague);
+    expect(row.commission_amount).toBe(15);
+    expect(row).not.toHaveProperty('gross_sales');
+    expect(row).not.toHaveProperty('commission_value');
+    expect((await read('financeiro-comissoes', token)).statusCode).toBe(403);
+    expect((await read('faturamento', token)).statusCode).toBe(403);
+    expect((await read('vendas', token)).statusCode).toBe(403);
+  });
+
+  it('não aceita promoção pelo próprio funcionário. O dono mantém a visão geral', async () => {
+    const token = await profile({ vendas: true, minhas_vendas: true, comissoes_equipe: false });
+    const promote = await app.inject({ method: 'PUT', url: path('funcionarios/' + employee + '/permissoes'),
+      headers: { authorization: 'Bearer ' + token }, payload: { faturamento: true } });
+    expect(promote.statusCode).toBe(403);
+    expect((await read('vendas', store.tokenPlain)).json().rows).toHaveLength(3);
+    expect((await read('comissao/equipe', store.tokenPlain)).json().total_commission).toBe(15);
+    expect((await read('faturamento', token)).statusCode).toBe(403);
+  });
+
+  it('compartilha o perfil entre app e painel, preservando os novos acessos ao salvar pelo formulário antigo', async () => {
+    const oldSession = await profile({ vendas: true });
+    const config = 'funcionarios/' + employee + '/config';
+    const route = 'equipe/' + employee + '/permissoes';
+    const initial = (await read(config, store.tokenPlain)).json().permissions;
+    const granted = { atribuir_vendas: true, minhas_vendas: true, comissoes_equipe: true, faturamento: true };
+    const written = await app.inject({ method: 'PUT', url: path(route),
+      headers: { authorization: 'Bearer ' + store.tokenPlain },
+      payload: { ...initial, vendas: true, resumo: true, ...granted } });
+    expect(written.statusCode, written.body).toBe(200);
+    expect(written.json().permissions).toMatchObject(granted);
+    expect((await read('me', oldSession)).statusCode).toBe(401);
+    const renewed = await session();
+    expect((await read('resumo', renewed)).statusCode).toBe(200);
+    expect((await read('comissao/equipe', renewed)).statusCode).toBe(200);
+    expect((await read(config, store.tokenPlain)).json().permissions).toMatchObject(granted);
+    expect((await save({ vendas: true })).statusCode).toBe(200);
+    expect((await read(route, store.tokenPlain)).json().permissions).toMatchObject(granted);
+    expect((await read('me', renewed)).statusCode).toBe(401);
+  });
+
+  it('foto do vínculo ativo só é lida pelo dono da própria unidade', async () => {
+    const { ProfilePhotoStorage, profilePhotoPath } = await import('../../src/photos/profile-storage.js');
+    const fake = vi.spyOn(ProfilePhotoStorage.prototype, 'read').mockResolvedValue(null);
+    try {
+      const route = 'funcionarios/' + employee + '/foto';
+      expect((await read(route, await session())).statusCode).toBe(403);
+      expect((await read(route, other.tokenPlain, other)).statusCode).toBe(404);
+      expect(fake).not.toHaveBeenCalled();
+      expect((await read(route, store.tokenPlain)).statusCode).toBe(204);
+      expect(fake).toHaveBeenCalledWith(profilePhotoPath('test', person));
+      fake.mockResolvedValue(Buffer.from('teste'));
+      const photo = await read(route, store.tokenPlain);
+      expect(photo.statusCode).toBe(200);
+      expect(photo.headers['cache-control']).toContain('no-store');
+      expect(photo.headers['content-type']).toContain('image/webp');
+    } finally { fake.mockRestore(); }
+  });
+});

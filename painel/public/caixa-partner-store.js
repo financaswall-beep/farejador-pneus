@@ -90,6 +90,7 @@
   function render() {
     if (!C.isPartner() || !C.token()) return;
     if (!page) page = home();
+    C.elements.app.classList.toggle('is-partner-operator', view === 'team-detail');
     if (U.root.children[0] !== page) U.mount(page, 'store');
   }
   function refresh() { if (view === 'home') page = null; render(); }

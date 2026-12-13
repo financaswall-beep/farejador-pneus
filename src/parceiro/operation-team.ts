@@ -1,5 +1,6 @@
 import type { Pool } from 'pg';
 import { pool as defaultPool } from '../persistence/db.js';
+import { businessDateSaoPaulo } from '../shared/business-time.js';
 import {
   benefitTotal, benefitsOf, commissionItemRulesOf, emptyCommissionItemRules, money,
   type OperationBenefit, type OperationCommissionRulePayload,
@@ -34,15 +35,9 @@ type PartnerMemberRow = {
   permissions: Partial<Record<
     'vendas' | 'estoque' | 'pedidos' | 'clientes' | 'entregas'
     | 'retiradas' | 'batepapo' | 'resumo' | 'financeiro'
-    | 'compras' | 'colaboradores' | 'catalogo' | 'atribuir_vendas', boolean
+    | 'compras' | 'colaboradores' | 'catalogo' | 'atribuir_vendas' | 'minhas_vendas' | 'faturamento' | 'comissoes_equipe', boolean
   >>;
 };
-
-function localDate(): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit',
-  }).format(new Date());
-}
 
 function memberOf(row: PartnerMemberRow): OperationTeamMember {
   const benefits = benefitsOf(row.benefits);
@@ -74,12 +69,14 @@ async function rows(ctx: PartnerContext, db: Queryable): Promise<PartnerMemberRo
             COALESCE(comp.base_salary,0)::text base_salary,
             COALESCE(comp.salary_frequency,'monthly') salary_frequency,comp.payment_day,
             comp.starts_on,COALESCE(comp.benefits,'[]'::jsonb) benefits,
-            COALESCE(hist.kind,legacy.kind) commission_kind,
-            COALESCE(hist.value,legacy.value,0)::text commission_value,
-            COALESCE(hist.active,legacy.active,false) commission_active,hist.starts_on commission_starts_on,
+            hist.kind commission_kind,COALESCE(hist.value,0)::text commission_value,
+            COALESCE(hist.active,false) commission_active,hist.starts_on commission_starts_on,
               COALESCE(facts.commission_amount,0)::text commission_amount,
               jsonb_build_object(
               'vendas',COALESCE(perms.allow_vendas,false),
+              'minhas_vendas',COALESCE(perms.allow_minhas_vendas,perms.allow_vendas,false),
+              'faturamento',COALESCE(perms.allow_faturamento,false),
+              'comissoes_equipe',COALESCE(perms.allow_comissoes_equipe,false),
               'atribuir_vendas',COALESCE(perms.allow_vendas AND perms.allow_atribuir_vendas,false),
               'estoque',COALESCE(perms.allow_estoque,false),
               'pedidos',COALESCE(perms.allow_pedidos,false),
@@ -103,14 +100,8 @@ async function rows(ctx: PartnerContext, db: Queryable): Promise<PartnerMemberRo
             AND c.starts_on<=(now() AT TIME ZONE 'America/Sao_Paulo')::date
           ORDER BY c.starts_on DESC LIMIT 1
        ) comp ON true
-       LEFT JOIN network.partner_token_commission legacy
-         ON legacy.environment=pat.environment AND legacy.token_id=pat.id
-       LEFT JOIN LATERAL (
-         SELECT h.kind,h.value,h.active,h.starts_on FROM network.partner_token_commission_history h
-          WHERE h.environment=pat.environment AND h.token_id=pat.id
-            AND h.starts_on<=(now() AT TIME ZONE 'America/Sao_Paulo')::date
-          ORDER BY h.starts_on DESC,h.updated_at DESC LIMIT 1
-       ) hist ON true
+       LEFT JOIN LATERAL finance.partner_staff_commission_at(pat.environment,pat.id,now()) hist
+         ON hist.partner_unit_id=pat.partner_unit_id
        LEFT JOIN LATERAL (
          SELECT COALESCE(sum(x.amount),0) commission_amount FROM (
            SELECT ce.commission_amount amount
@@ -166,7 +157,7 @@ export async function getPartnerOperationCompensation(
     unit_name: ctx.unitName, member: memberOf(row), employment_type: configured?.employment_type ?? 'outro',
     base_salary: baseSalary, salary_frequency: configured?.salary_frequency ?? 'monthly',
     payment_day: configured?.payment_day ?? 5,
-    payment_method: configured?.payment_method ?? 'pix', starts_on: configured?.starts_on || localDate(), benefits,
+    payment_method: configured?.payment_method ?? 'pix', starts_on: configured?.starts_on || businessDateSaoPaulo(new Date()), benefits,
     benefits_total: total, fixed_total: money(baseSalary + total),
   };
 }
@@ -228,7 +219,7 @@ export async function getPartnerOperationCommissionRule(
     unit_name: ctx.unitName, member: memberOf(row), kind: latest?.kind ?? row.commission_kind ?? 'percent',
     basis: (latest?.kind ?? row.commission_kind) === 'fixed' ? 'sale' : 'revenue',
     value: money(latest?.value ?? row.commission_value),
-    active: latest?.active ?? row.commission_active, starts_on: latest?.starts_on || localDate(),
+    active: latest?.active ?? row.commission_active, starts_on: latest?.starts_on || businessDateSaoPaulo(new Date()),
     itemized: Boolean(latest?.itemized ?? config.rows[0]?.itemized),
     item_rules: commissionItemRulesOf(latest?.item_rules ?? config.rows[0]?.item_rules),
     settlement_frequency: latest?.settlement_frequency ?? config.rows[0]?.settlement_frequency ?? 'monthly',
@@ -274,6 +265,16 @@ export async function writePartnerOperationCommissionRule(
       WHERE environment=$1 AND partner_unit_id=$2 AND id=$3 AND role='funcionario' AND revoked_at IS NULL FOR UPDATE`,
     [ctx.environment, ctx.partnerUnitId, tokenId]);
   if (!member.rows[0]) throw new Error('collaborator_not_found');
+  // No primeiro agendamento preserve a regra de uma conta antiga que só tinha o cadastro simples.
+  await db.query(`INSERT INTO network.partner_token_commission_history
+      (environment,partner_unit_id,token_id,kind,value,active,starts_on,updated_by,updated_at,
+       itemized,item_rules,settlement_frequency)
+    SELECT environment,partner_unit_id,token_id,kind,value,active,
+           (updated_at AT TIME ZONE 'America/Sao_Paulo')::date,updated_by,updated_at,
+           itemized,item_rules,settlement_frequency FROM network.partner_token_commission
+     WHERE environment=$1 AND partner_unit_id=$2 AND token_id=$3
+       AND NOT EXISTS (SELECT 1 FROM network.partner_token_commission_history WHERE environment=$1 AND token_id=$3)
+    ON CONFLICT (token_id,starts_on) DO NOTHING`, [ctx.environment, ctx.partnerUnitId, tokenId]);
   await db.query(`INSERT INTO network.partner_token_commission_history
       (environment,partner_unit_id,token_id,kind,value,active,starts_on,updated_by,
        itemized,item_rules,settlement_frequency)

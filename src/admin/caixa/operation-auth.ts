@@ -3,6 +3,9 @@ import { pool as defaultPool } from '../../persistence/db.js';
 import { authenticatePersonCredentials } from '../../parceiro/people.js';
 
 export interface OperationModules {
+  minhas_vendas?: boolean;
+  faturamento?: boolean;
+  comissoes_equipe?: boolean;
   vendas: boolean;
   estoque: boolean;
   entregas: boolean;
@@ -60,6 +63,7 @@ type PartnerRow = {
   role: string;
   display_name: string;
   modern_panel_enabled: boolean;
+  allow_minhas_vendas: boolean; allow_faturamento: boolean; allow_comissoes_equipe: boolean;
   allow_vendas: boolean;
   allow_estoque: boolean;
   allow_entregas: boolean;
@@ -70,10 +74,7 @@ type PartnerRow = {
 /**
  * Lista exclusivamente os locais de trabalho ativos da pessoa autenticada.
  *
- * O identificador técnico do vínculo nunca sai no JSON. Para parceiros, a
- * permissão por pessoa prevalece sobre a permissão da loja e os defaults atuais
- * são mantidos. Um funcionário sem nenhum módulo da Operação não recebe esta
- * porta, mesmo que ainda possua acesso a outras telas administrativas.
+ * Para funcionários do parceiro só o vínculo individual libera os módulos.
  */
 export async function listOperationWorkplaces(
   environment: string,
@@ -109,16 +110,19 @@ export async function listOperationWorkplaces(
               pat.role,
               COALESCE(NULLIF(btrim(pat.label), ''), pp.username) AS display_name,
               pu.modern_panel_enabled,
+              (pat.role='owner' OR COALESCE(ptp.allow_minhas_vendas,ptp.allow_vendas,false)) allow_minhas_vendas,
+              (pat.role='owner' OR COALESCE(ptp.allow_faturamento,false)) allow_faturamento,
+              (pat.role='owner' OR COALESCE(ptp.allow_comissoes_equipe,false)) allow_comissoes_equipe,
               CASE WHEN pat.role = 'owner' THEN true
-                   ELSE COALESCE(ptp.allow_vendas, pup.allow_vendas, true) END AS allow_vendas,
+                   ELSE COALESCE(ptp.allow_vendas, false) END AS allow_vendas,
               CASE WHEN pat.role = 'owner' THEN true
-                   ELSE COALESCE(ptp.allow_estoque, pup.allow_estoque, true) END AS allow_estoque,
+                   ELSE COALESCE(ptp.allow_estoque, false) END AS allow_estoque,
               CASE WHEN pat.role = 'owner' THEN true
-                   ELSE COALESCE(ptp.allow_entregas, pup.allow_entregas, true) END AS allow_entregas
+                   ELSE COALESCE(ptp.allow_entregas, false) END AS allow_entregas
               ,CASE WHEN pat.role = 'owner' THEN true
-                    ELSE COALESCE(ptp.allow_retiradas, pup.allow_retiradas, true) END AS allow_retiradas
+                    ELSE COALESCE(ptp.allow_retiradas, false) END AS allow_retiradas
               ,CASE WHEN pat.role = 'owner' THEN true
-                    ELSE COALESCE(ptp.allow_financeiro, pup.allow_financeiro, false) END AS allow_financeiro
+                    ELSE COALESCE(ptp.allow_financeiro, false) END AS allow_financeiro
          FROM network.partner_access_tokens pat
          JOIN network.partner_units pu
            ON pu.id = pat.partner_unit_id AND pu.environment = pat.environment
@@ -128,9 +132,7 @@ export async function listOperationWorkplaces(
            ON pp.id = pat.person_id AND pp.environment = pat.environment
          JOIN core.units u ON u.id = pu.unit_id
          LEFT JOIN network.partner_token_permissions ptp
-           ON ptp.token_id = pat.id AND ptp.environment = pat.environment
-         LEFT JOIN network.partner_unit_permissions pup
-           ON pup.partner_unit_id = pu.id AND pup.environment = pu.environment
+           ON ptp.token_id = pat.id AND ptp.environment = pat.environment AND ptp.partner_unit_id = pu.id
         WHERE pat.environment = $1
           AND pat.person_id = $2
           AND pat.revoked_at IS NULL
@@ -169,7 +171,8 @@ export async function listOperationWorkplaces(
   for (const row of partners.rows) {
     const canSeeFinance = row.role === 'owner' || row.allow_financeiro === true;
     const canSeePickups = row.allow_retiradas === true;
-    if (!row.allow_vendas && !row.allow_estoque && !row.allow_entregas
+    if (!row.allow_vendas && !row.allow_minhas_vendas && !row.allow_faturamento && !row.allow_comissoes_equipe
+      && !row.allow_estoque && !row.allow_entregas
       && !canSeePickups && !canSeeFinance) continue;
     workplaces.push({
       id: `partner:${row.slug}`,
@@ -182,6 +185,9 @@ export async function listOperationWorkplaces(
       modernPanelEnabled: row.modern_panel_enabled === true,
       modules: {
         vendas: row.allow_vendas,
+        minhas_vendas: row.allow_minhas_vendas,
+        faturamento: row.allow_faturamento,
+        comissoes_equipe: row.allow_comissoes_equipe,
         estoque: row.allow_estoque,
         entregas: row.allow_entregas,
         retiradas: canSeePickups,

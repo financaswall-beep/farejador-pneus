@@ -1,15 +1,16 @@
 /**
  * app.comissao.js — Bloco 2, telas #2 e #3 (2026-06-12):
- *   #2 "Comissão da equipe" (Resumo liberado pelo dono) — GET comissao/equipe.
+ *   #2 "Comissão da equipe" (permissão específica do dono) — GET comissao/equipe.
  *   #3 "Meu desempenho" (modal pelo chip do topo) — GET meu-desempenho (self, ctx.tokenId).
  * Backend já no ar (commit 0474e03). O ESTADO (selfName/commissionTeam/perfOpen/perf)
  * mora na raiz (app.js). REGRA: teto 300 (npm run checar-tamanho); `this` é o app.js.
  */
 window.PARCEIRO_MODULES = window.PARCEIRO_MODULES || {};
 window.PARCEIRO_MODULES.comissao = () => ({
-  // ─── #2: Comissão da equipe (permissão Resumo) ───
+  faturamentoMes: null,
   async loadCommissionTeam() {
-    if (!this.canSee('resumo')) return;
+    this.commissionTeam = { rows: [], total_commission: 0 };
+    if (!this.canSee('comissoes_equipe')) return;
     try {
       const res = await this.api('comissao/equipe');
       this.commissionTeam = { rows: res.rows || [], total_commission: res.total_commission || 0 };
@@ -26,12 +27,20 @@ window.PARCEIRO_MODULES.comissao = () => ({
       : (String(Number(r.commission_value)).replace('.', ',') + '% por venda');
   },
 
-  // ─── #3: Meu desempenho (qualquer logado vê o PRÓPRIO) ───
+  get podeConsultar() {
+    return this.canSee('minhas_vendas') || this.canSee('faturamento') || this.canSee('comissoes_equipe');
+  },
   async openMeuDesempenho() {
+    if (!this.podeConsultar) return;
+    this.faturamentoMes = null;
     this.perfOpen = true;
     this.perf = null; // estado de carregando
     try {
-      this.perf = await this.api('meu-desempenho');
+      if (this.canSee('minhas_vendas')) this.perf = await this.api('meu-desempenho');
+      if (!this.isOwner && this.canSee('faturamento')) {
+        this.faturamentoMes = (await this.api('faturamento')).sales_month;
+      }
+      if (!this.isOwner && this.canSee('comissoes_equipe')) await this.loadCommissionTeam();
     } catch (err) {
       this.flash(this.errMessage(err));
       this.perfOpen = false;

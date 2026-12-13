@@ -6,13 +6,6 @@
   const F = () => C.partnerStoreForm;
   let rows = [];
   let request = 0;
-  const modules = [
-    ['vendas', 'Vendas e pedidos de foto'], ['atribuir_vendas', 'Atribuir vendas'],
-    ['estoque', 'Meus pneus'], ['retiradas', 'Retiradas'],
-    ['entregas', 'Entregas'], ['financeiro', 'Financeiro'], ['pedidos', 'Consulta de pedidos'],
-    ['clientes', 'Clientes'], ['batepapo', 'Bate-papo'], ['resumo', 'Resumo'],
-    ['compras', 'Compras'], ['colaboradores', 'Consulta da equipe'], ['catalogo', 'Catálogo'],
-  ];
   const name = row => row.label || row.username || 'Funcionário';
   const path = row => 'funcionarios/' + encodeURIComponent(row.id);
   function notice(page) { const el = U.node('p', null, 'ps-error'); el.setAttribute('role', 'alert'); page.appendChild(el); return el; }
@@ -80,36 +73,31 @@
     if (!S().owner() || S().busy()) return;
     const current = ++request; const version = S().generation(); const session = C.sessionFingerprint();
     if (row.revoked_at) { inactive(row); return; }
-    const page = S().screen('Acesso do funcionário', () => { request += 1; list(); });
-    page.appendChild(U.node('h4', name(row))); const error = notice(page);
+    const page = S().screen('Permissões', () => { request += 1; list(); });
+    page.classList.add('ps-access-page');
+    const back = page.querySelector('button');
+    back.setAttribute('aria-label', 'Voltar aos funcionários');
+    back.querySelector('span').textContent = 'Funcionários';
+    const error = notice(page);
     const loading = U.node('p', 'Carregando acessos…', 'ps-store-help'); page.appendChild(loading); S().show('team-detail', page);
     try {
       const data = await C.partnerData.api(path(row) + '/config');
       if (current !== request || version !== S().generation() || session !== C.sessionFingerprint()) return;
+      if (!data?.permissions || typeof data.permissions.vendas !== 'boolean') throw Error('invalid_permissions');
       loading.remove();
-      const form = U.node('form'); const content = S().plate(); content.classList.add('ps-store-fields');
-      content.appendChild(U.node('p', 'O que ele pode acessar?', 'ps-store-help'));
-      const fields = modules.map(([key, title]) => [key, F().toggle(content, title, data.permissions?.[key] === true)]);
-      const access = Object.fromEntries(fields);
-      function syncAssignment() {
-        access.atribuir_vendas.disabled = !access.vendas.checked;
-        if (access.atribuir_vendas.disabled) access.atribuir_vendas.checked = false;
-      }
-      access.vendas.addEventListener('change', syncAssignment);
-      syncAssignment();
-      const save = S().action('SALVAR ACESSOS', () => {}, 'primary', 'check'); save.type = 'submit';
-      form.append(content, save); page.appendChild(form);
-      form.addEventListener('submit', event => {
-        event.preventDefault();
-        syncAssignment();
+      const form = C.partnerPermissionEditor(row, data, permissions => {
+        if (current !== request || version !== S().generation() || session !== C.sessionFingerprint()) return;
         void S().run(page, () => C.partnerData.api(path(row) + '/permissoes', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(Object.fromEntries(fields.map(([key, input]) => [key, input.checked]))),
+          body: JSON.stringify(permissions),
         }), () => { C.showToast('Acessos salvos.'); list(); }, error);
       });
-      page.appendChild(S().action('REDEFINIR SENHA', () => resetPassword(row), 'secondary'));
-      page.appendChild(S().action('DESATIVAR ACESSO', () => confirmDeactivate(row), 'secondary'));
+      const more = form.querySelector('details');
+      more.appendChild(S().action('Redefinir senha', () => resetPassword(row), 'secondary'));
+      more.appendChild(S().action('Desativar acesso', () => confirmDeactivate(row), 'secondary'));
+      page.appendChild(form);
     } catch (_) {
       if (current === request && version === S().generation() && session === C.sessionFingerprint()) {
+        loading.remove();
         error.textContent = 'Não consegui carregar os acessos.'; page.appendChild(S().action('TENTAR DE NOVO', () => detail(row)));
       }
     }

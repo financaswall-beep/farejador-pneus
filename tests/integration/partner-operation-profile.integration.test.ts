@@ -128,11 +128,20 @@ describe('Meu perfil na operação do parceiro', () => {
   it('exige a senha atual, atualiza todos os vínculos pessoais e revoga apenas as sessões dessa pessoa', async () => {
     const token = await employee('senha');
     const otherUser = await employee('vizinha');
-    await db.pool.query(`INSERT INTO network.partner_access_tokens
+    const second = await db.pool.query<{ id: string; person_id: string }>(`INSERT INTO network.partner_access_tokens
         (environment, partner_unit_id, token_hash, label, created_by, role, person_id, login_username, login_password_hash, login_password_set_at)
       SELECT environment,$1,$2,label,created_by,role,person_id,login_username,login_password_hash,login_password_set_at
-        FROM network.partner_access_tokens WHERE environment='test' AND login_username='senha'`,
+        FROM network.partner_access_tokens WHERE environment='test' AND login_username='senha' RETURNING id, person_id`,
       [other.partnerUnitId, '9'.repeat(64)]);
+    const link = second.rows[0]!;
+    const { listOperationWorkplaces } = await import('../../src/admin/caixa/operation-auth.js');
+    const workplaces = () => listOperationWorkplaces('test', link.person_id, db.pool);
+    // Só o vínculo, sem permissões individuais, não libera a segunda loja na Operação.
+    expect((await workplaces()).map(place => place.id)).toEqual(['partner:' + unit.slug]);
+    const { upsertPartnerTokenPermissions } = await import('../../src/parceiro/queries.js');
+    await upsertPartnerTokenPermissions(other.ctx, link.id, { minhas_vendas: true }, db.pool);
+    const secondPlace = (await workplaces()).find(place => place.id === 'partner:' + other.slug);
+    expect(secondPlace?.modules).toMatchObject({ minhas_vendas: true, vendas: false, faturamento: false });
     const sessionB = await login('senha', initial, other.slug);
     const choose = await app.inject({
       url: '/api/caixa/login', method: 'POST', payload: { username: 'senha', password: initial },

@@ -20,6 +20,7 @@ describe('permissões do parceiro falham fechadas', () => {
   it('não herda perfil da unidade nem defaults quando falta a linha individual', async () => {
     query.mockResolvedValue({ rows: [] });
     expect(await resolvePartnerPermissions(employee)).toEqual({
+      minhas_vendas: false, faturamento: false, comissoes_equipe: false,
       vendas: false, estoque: false, pedidos: false, clientes: false,
       entregas: false, retiradas: false, batepapo: false, resumo: false, financeiro: false,
       compras: false, colaboradores: false, catalogo: false,

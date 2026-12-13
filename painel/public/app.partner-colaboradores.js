@@ -3,7 +3,8 @@
 window.PAINEL_MODULES = window.PAINEL_MODULES || {};
 window.PAINEL_MODULES.partnerColaboradores = function () {
   const permissions = () => ({
-    vendas: false, estoque: false, pedidos: false, clientes: false,
+    vendas: false, atribuir_vendas: false, minhas_vendas: false, faturamento: false, comissoes_equipe: false,
+    estoque: false, pedidos: false, clientes: false,
     entregas: false, retiradas: false, batepapo: false, resumo: false, financeiro: false,
     compras: false, colaboradores: false, catalogo: false,
   });
@@ -32,7 +33,7 @@ window.PAINEL_MODULES.partnerColaboradores = function () {
       tab: 'equipe', q: '', filter: 'active', remunerationFilter: 'all',
       permissionModel: 'custom',
       selected: null, detail: emptyDetail(),
-      detailLoading: false, detailError: null, saving: false,
+      detailRequest: 0, detailLoading: false, detailError: null, saving: false,
       create: { open: false, name: '', username: '', password: '', role: 'colaborador', error: '' },
       password: { open: false, value: '', error: '' },
     },
@@ -116,11 +117,8 @@ window.PAINEL_MODULES.partnerColaboradores = function () {
         && row.job_role === 'vendedor' && !row.commission_active).length;
     },
     partnerColaboradoresPermissionLabels(row) {
-      const labels = { vendas: 'Vendas', estoque: 'Estoque', pedidos: 'Pedidos', clientes: 'Clientes',
-        entregas: 'Logística', retiradas: 'Retiradas', batepapo: 'Bate-papo', resumo: 'Resumo',
-        financeiro: 'Financeiro', compras: 'Compras', colaboradores: 'Colaboradores', catalogo: 'Catálogo' };
       return Object.entries(row.permissions || {}).filter(([, enabled]) => enabled)
-        .map(([key]) => labels[key] || key).slice(0, 3);
+        .map(([key]) => this.partnerColaboradoresPermissionMeta(key)[0]).slice(0, 3);
     },
     partnerColaboradoresResult(row) {
       const value = Number(row.commission_amount || 0);
@@ -134,6 +132,8 @@ window.PAINEL_MODULES.partnerColaboradores = function () {
     },
     async partnerColaboradoresOpen(row) {
       const state = this.partnerColaboradores;
+      const request = ++state.detailRequest;
+      const current = () => state.detailRequest === request && state.selected?.id === row.id;
       state.selected = row;
       state.detail = emptyDetail();
       state.detailLoading = true;
@@ -144,7 +144,9 @@ window.PAINEL_MODULES.partnerColaboradores = function () {
           this.partnerApiGet(`equipe/${encodeURIComponent(row.id)}/remuneracao`),
           this.partnerApiGet(`equipe/${encodeURIComponent(row.id)}/comissao`),
         ]);
+        if (!current()) return;
         state.detail = {
+          loadedFor: row.id,
           permissions: { ...permissions(), ...(access.permissions || {}) },
           job_role: row.job_role || 'colaborador',
           compensation: {
@@ -167,9 +169,9 @@ window.PAINEL_MODULES.partnerColaboradores = function () {
           },
         };
       } catch (_) {
-        state.detailError = 'Não foi possível carregar a configuração deste colaborador.';
+        if (current()) state.detailError = 'Falha ao carregar a configuração. Selecione o colaborador novamente.';
       } finally {
-        state.detailLoading = false;
+        if (current()) state.detailLoading = false;
         this.$nextTick(() => lucide.createIcons());
       }
     },
@@ -187,7 +189,7 @@ window.PAINEL_MODULES.partnerColaboradores = function () {
     async partnerColaboradoresSave() {
       const state = this.partnerColaboradores;
       const selected = state.selected;
-      if (!selected?.id || state.saving) return;
+      if (!selected?.id || state.saving || state.detail.loadedFor !== selected.id) return;
       const detail = state.detail;
       const commission = detail.commission;
       if (commission.active && !commission.itemized && !(Number(commission.value) > 0)) {

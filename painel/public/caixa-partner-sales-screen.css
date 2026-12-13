@@ -7,6 +7,16 @@
   color:#101813; font-family:'Partner Condensed','Arial Narrow',Arial,sans-serif;
 }
 .is-partner-home #partner-home-screen[data-view='sales'] {padding:8px clamp(12px,2.6vw,24px) 18px}
+.is-partner-home .ps-sales-month {
+  margin:0 0 14px;padding:10px clamp(12px,2.5vw,22px);font-size:clamp(18px,3vw,23px);line-height:1.1;
+  border:1px solid var(--sale-line);border-radius:12px;background:var(--sale-metal) center/cover;box-shadow:var(--sale-shadow);
+}
+.is-partner-home .ps-sales-month h4 {font-size:1.2em;margin:0 0 6px}
+.is-partner-home .ps-sales-report {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 12px;padding:7px 0;border-top:1px solid #8e9b9690}
+.is-partner-home .ps-sales-report span {overflow-wrap:anywhere}
+.is-partner-home .ps-sales-report strong {margin-left:auto;color:var(--sale-green);font-size:1.13em}
+.is-partner-home .ps-sales-month summary {min-height:44px;padding:12px 0;cursor:pointer;color:var(--sale-green)}
+.is-partner-home .ps-sales-month details .ps-sales-report {font-size:.9em}
 .is-partner-home .ps-sales > .ps-screen-heading {display:grid;grid-template-columns:minmax(0,1fr);gap:3px;align-content:start;margin-bottom:12px}
 .is-partner-home .ps-sales > .ps-screen-heading h3 {margin:0;font-size:clamp(34px,6vw,48px);line-height:1.03;letter-spacing:-.035em}
 .is-partner-home .ps-sales > .ps-screen-heading p {margin:0;font-size:clamp(17px,3vw,23px);line-height:1.15}

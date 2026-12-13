@@ -39,7 +39,7 @@ describe('aba de permissões dos colaboradores', () => {
       partnerColaboradores: {
         permissionModel: 'estoque', selected: { id: 'u1', name: 'Ana' },
         saving: false, detailLoading: false, detailError: null,
-        detail: { permissions: {} }, rows: [],
+        detail: { loadedFor: 'u1', permissions: {} }, rows: [],
       },
     });
     app.partnerColaboradoresApplyPermissionModel();
@@ -52,13 +52,44 @@ describe('aba de permissões dos colaboradores', () => {
     }));
   });
 
-  it('mostra ao proprietário todas as 12 permissões efetivas do parceiro', () => {
+  it('separa balcão e consultas sem conceder conversas, salários ou permissões gerais', () => {
+    const app = appWith(moduleOf(
+      'painel/public/app.partner-colaboradores.permissions.js', 'partnerColaboradoresPermissions',
+    ), { partnerColaboradores: { selected: { active: true }, permissionModel: 'vendedor', detail: {} } });
+    const state = app.partnerColaboradores;
+    app.partnerColaboradoresApplyPermissionModel();
+    expect(state.detail.permissions).toMatchObject({
+      vendas: true, minhas_vendas: true, atribuir_vendas: false, faturamento: false,
+      comissoes_equipe: false, resumo: false, financeiro: false, batepapo: false,
+    });
+    expect(app.partnerPermissionDisabled('resumo')).toBe(true);
+    state.permissionModel = 'gerente';
+    app.partnerColaboradoresApplyPermissionModel();
+    expect(state.detail.permissions).toMatchObject({
+      vendas: true, minhas_vendas: true, atribuir_vendas: true, faturamento: true,
+      comissoes_equipe: true, resumo: true, financeiro: false, batepapo: false,
+    });
+    state.detail.permissions.vendas = false;
+    app.partnerPermissionChange('vendas', false);
+    state.detail.permissions.faturamento = false;
+    app.partnerPermissionChange('faturamento', false);
+    expect(state.detail.permissions).toMatchObject({
+      atribuir_vendas: false, resumo: false, minhas_vendas: true, comissoes_equipe: true,
+    });
+    expect(app.partnerPermissionDisabled('atribuir_vendas')).toBe(true);
+    expect(state.permissionModel).toBe('custom');
+    expect(Array.from(app.partnerColaboradoresPermissionMeta('batepapo')).slice(0, 2))
+      .toEqual(['Avisos', 'Pedidos de foto da unidade']);
+  });
+
+  it('mostra ao proprietário todas as permissões efetivas do parceiro', () => {
     const app = appWith(moduleOf(
       'painel/public/app.partner-colaboradores.permissions.js', 'partnerColaboradoresPermissions',
     ), {});
     expect(Array.from(app.partnerColaboradoresVisiblePermissionKeys())).toEqual([
-      'vendas', 'estoque', 'pedidos', 'clientes', 'entregas', 'retiradas',
-      'batepapo', 'resumo', 'financeiro', 'compras', 'colaboradores', 'catalogo',
+      'vendas', 'atribuir_vendas', 'minhas_vendas', 'faturamento', 'comissoes_equipe',
+      'resumo', 'estoque', 'pedidos', 'clientes', 'entregas', 'retiradas',
+      'batepapo', 'financeiro', 'compras', 'colaboradores', 'catalogo',
     ]);
   });
 

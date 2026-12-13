@@ -13,7 +13,7 @@ afterAll(async () => {
 });
 
 describe('contrato de privilégios do parceiro', () => {
-  it('mantém exatamente os 75 grants aprovados e nenhuma permissão sensível', async () => {
+  it('mantém os 72 grants de tabela e somente as 7 colunas aprovadas para o avatar', async () => {
     const audit = await auditPartnerGrants(db.pool);
 
     expect(audit).toMatchObject({
@@ -21,13 +21,33 @@ describe('contrato de privilégios do parceiro', () => {
       roleExists: true,
       roleSafe: true,
       baselineValid: true,
-      expectedCount: 75,
-      actualCount: 75,
+      expectedCount: 79,
+      actualCount: 79,
       missingGrants: [],
       unexpectedGrants: [],
       sensitivePrivileges: [],
     });
     expect(audit.actualSha256).toBe(audit.expectedSha256);
+  });
+
+  it('detecta leitura de mensagem, prévia indevida ou coluna ausente mesmo sem grant de tabela', async () => {
+    const client = await db.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('GRANT SELECT (content) ON commerce.partner_messages TO farejador_partner_app');
+      await client.query('GRANT SELECT (initial_intent) ON commerce.partner_conversations TO farejador_partner_app');
+      await client.query('REVOKE SELECT (customer_avatar_url) ON commerce.partner_conversations FROM farejador_partner_app');
+      const audit = await auditPartnerGrants(client);
+      expect(audit.ok).toBe(false);
+      expect(audit.unexpectedGrants).toEqual(['commerce.partner_conversations.initial_intent:SELECT:NO']);
+      expect(audit.missingGrants).toEqual(['commerce.partner_conversations.customer_avatar_url:SELECT:NO']);
+      expect(audit.sensitivePrivileges).toContainEqual({
+        relation: 'commerce.partner_messages', scope: 'column', privilege: 'SELECT',
+      });
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
   });
 
   it('reprova um grant direto numa tabela exclusiva da Matriz', async () => {

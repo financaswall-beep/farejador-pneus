@@ -13,7 +13,7 @@
     return '/api/caixa/vendas/' + encodeURIComponent(orderId) + '/recibo';
   }
   async function loadProfileSummary() {
-    if (!Caixa.canModule('vendas')) return;
+    if (!Caixa.canModule(Caixa.isPartner() ? 'minhas_vendas' : 'vendas')) return;
     const session = Caixa.sessionFingerprint();
     try {
       const response = await Caixa.authenticatedFetch(salesPath() + '?week=0&scope=own');
@@ -29,7 +29,7 @@
     }
   }
   async function loadSales() {
-    if (!Caixa.token()) return;
+    if (!Caixa.token() || (Caixa.isPartner() && !Caixa.canModule('minhas_vendas'))) return;
     const session = Caixa.sessionFingerprint();
     if (state.salesRequest) state.salesRequest.abort();
     const controller = new AbortController();
@@ -55,6 +55,7 @@
   }
 
   async function openReceipt(orderId) {
+    if (Caixa.isPartner() && !Caixa.canModule('minhas_vendas')) return;
     const session = Caixa.sessionFingerprint();
     if (Caixa.isPartner()) Caixa.partnerReceipt?.open();
     elements.receiptModal.classList.remove('hidden');
@@ -127,6 +128,10 @@
     Caixa.showTab('conversations');
   });
   document.getElementById('nav-sales').addEventListener('click', function () {
+    if (Caixa.isPartner()) {
+      if (Caixa.canModule('partnerSales')) Caixa.partnerHome.open('partner-sales');
+      return;
+    }
     if (!Caixa.canModule('vendas')) return;
     Caixa.showTab('sales');
     void loadSales();

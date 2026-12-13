@@ -28,36 +28,47 @@ window.PAINEL_MODULES.partnerVendas = function () {
     partnerVendas: {
       rows: [], products: [], loading: false, error: '', notice: '', request: 0, actionError: '',
       busca: '', filtro: 'todos', period: 'month', page: 1, pageSize: 10,
-      form: freshForm(),
+      form: freshForm(), commissions: [], commissionError: '',
       returnRequired(row) {
         return row.status !== 'cancelled' && row.fulfillment_mode === 'delivery'
           && ['dispatched', 'failed'].includes(row.delivery_status);
       },
     },
 
+    partnerVendasCanRead() {
+      return this.hasPanelModule('minhas_vendas') || this.hasPanelModule('faturamento');
+    },
+
     async loadPartnerVendas() {
-      if (!this.isPartnerPanel() || !this.hasPanelModule('vendas')) return;
+      if (!this.isPartnerPanel()) return;
       const request = ++this.partnerVendas.request;
       this.partnerVendas.loading = true;
       this.partnerVendas.error = '';
       this.partnerVendas.actionError = '';
       try {
-        const [sales, products] = await Promise.all([
-          this.partnerApiGet('vendas'), this.partnerApiGet('produtos'),
+        const [sales, products, team] = await Promise.allSettled([
+          this.partnerVendasCanRead() ? this.partnerApiGet('vendas') : null,
+          this.hasPanelModule('vendas') ? this.partnerApiGet('produtos') : null,
+          this.hasPanelModule('comissoes_equipe') ? this.partnerApiGet('comissao/equipe') : null,
         ]);
         if (request !== this.partnerVendas.request) return;
-        this.partnerVendas.rows = Array.isArray(sales.rows) ? sales.rows : [];
-        this.partnerVendas.products = Array.isArray(products.rows) ? products.rows : [];
+        const rows = result => Array.isArray(result.value?.rows) ? result.value.rows : [];
+        this.partnerVendas.rows = rows(sales);
+        this.partnerVendas.products = rows(products);
+        this.partnerVendas.commissions = rows(team);
+        this.partnerVendas.commissionError = team.status === 'rejected' ? 'Não foi possível carregar as comissões.' : '';
+        if (sales.status === 'rejected') this.partnerVendas.error = 'Não foi possível carregar o histórico de vendas.';
+        if (products.status === 'rejected') this.partnerVendas.actionError = 'Não foi possível carregar os produtos.';
         this.partnerVendas.page = 1;
       } catch (_) {
         if (request === this.partnerVendas.request) {
-          this.partnerVendas.error = 'Não foi possível carregar as vendas desta unidade.';
+          this.partnerVendas.error = 'Não foi possível carregar as vendas.';
         }
       } finally {
         if (request === this.partnerVendas.request) this.partnerVendas.loading = false;
         this.$nextTick(() => {
           lucide.createIcons();
-          this.renderPartnerVendasChart();
+          if (this.partnerVendasCanRead()) this.renderPartnerVendasChart();
         });
       }
     },
@@ -116,6 +127,7 @@ window.PAINEL_MODULES.partnerVendas = function () {
     },
 
     async partnerVendasNew() {
+      if (this.hasPanelModule?.('vendas') === false) return;
       this.partnerVendas.form = freshForm();
       const form = this.partnerVendas.form;
       form.open = true;
@@ -207,6 +219,7 @@ window.PAINEL_MODULES.partnerVendas = function () {
     },
 
     async partnerVendasSubmit() {
+      if (this.hasPanelModule?.('vendas') === false) return;
       const form = this.partnerVendas.form;
       form.error = this.partnerVendasValidation();
       if (form.error || form.saving) return;
@@ -259,6 +272,7 @@ window.PAINEL_MODULES.partnerVendas = function () {
     },
 
     async partnerVendasCancel(row, reason) {
+      if (!this.hasPanelModule('vendas')) return;
       if (reason === null || row.status === 'cancelled' || this.partnerVendas.returnRequired(row)) return;
       const state = this.partnerVendas;
       state.notice = ''; state.actionError = '';

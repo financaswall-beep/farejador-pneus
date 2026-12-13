@@ -268,7 +268,7 @@
           <button class="pos-theme-toggle-mobile" @click="logout()" title="Sair da conta">
             <i data-lucide="log-out"></i>
           </button>
-          <div class="pos-user" @click="openMeuDesempenho()" style="cursor:pointer;" title="Ver meu desempenho">
+          <div class="pos-user" @click="openMeuDesempenho()" :style="podeConsultar ? 'cursor:pointer;' : ''" :title="podeConsultar ? 'Ver consultas' : ''">
             <div><i data-lucide="user"></i></div>
             <span><strong x-text="selfName || (isOwner ? 'Dono' : 'Operador')"></strong><small x-text="isOwner ? 'Dono' : 'Funcionário'"></small></span>
             <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400"></i>
@@ -282,12 +282,25 @@
       <div class="pos-modal-overlay" x-show="perfOpen" x-cloak @click.self="closeMeuDesempenho()">
         <div class="pos-modal">
           <div class="pos-modal-head">
-            <h3>Meu desempenho — este mês</h3>
+            <h3 x-text="isOwner ? 'Meu desempenho — este mês' : 'Consultas deste mês'"></h3>
             <button class="pos-modal-close" @click="closeMeuDesempenho()"><i data-lucide="x"></i></button>
           </div>
           <div style="padding:4px 2px;">
-            <div x-show="!perf" class="pos-empty">Carregando…</div>
-            <template x-if="perf">
+            <div x-show="!isOwner && canSee('faturamento') && faturamentoMes !== null" class="pos-finance-cards">
+              <article><small>Faturamento da loja</small><strong x-text="money(faturamentoMes)"></strong></article>
+            </div>
+            <section x-show="!isOwner && canSee('comissoes_equipe')" class="team-commission">
+              <h4>Comissões da equipe</h4>
+              <template x-for="r in commissionTeam.rows" :key="r.token_id">
+                <div class="team-commission-person">
+                  <span x-text="r.label || r.username || 'Funcionário'"></span>
+                  <strong x-text="money(r.commission_amount)"></strong>
+                </div>
+              </template>
+              <small x-show="!commissionTeam.rows.length">Nenhuma comissão gerada.</small>
+            </section>
+            <div x-show="canSee('minhas_vendas') && !perf" class="pos-empty">Carregando…</div>
+            <template x-if="perf && canSee('minhas_vendas')">
               <div>
                 <div class="pos-finance-cards" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:12px;">
                   <article><small>Minhas vendas</small><strong x-text="perf.finalized_sales"></strong><span>finalizadas no mês</span></article>
@@ -352,7 +365,7 @@
           </article>
           <article>
             <span class="mobile-summary-kpi-icon"><i data-lucide="hand-coins"></i></span>
-            <div><small>Comissões</small><strong x-text="money(commissionTeam?.total_commission)"></strong><span>geradas no mês</span></div>
+            <div x-show="canSee('comissoes_equipe')"><small>Comissões</small><strong x-text="money(commissionTeam?.total_commission)"></strong><span>geradas no mês</span></div>
           </article>
           <article>
             <span class="mobile-summary-kpi-icon"><i data-lucide="package"></i></span>
@@ -402,7 +415,7 @@
           </button>
         </article>
 
-        <article class="mobile-summary-card mobile-summary-team">
+        <article class="mobile-summary-card mobile-summary-team" x-show="canSee('comissoes_equipe')">
           <header>
             <div><h2>Desempenho da equipe</h2><p>Ranking por vendas finalizadas no mês</p></div>
             <button type="button" x-show="isOwner" @click="openMobileSummaryTeam()">Ver equipe <i data-lucide="chevron-right"></i></button>
@@ -491,7 +504,7 @@
         </article>
       </section>
 
-      <section x-show="currentSection === 'financeiro'" class="pos-kpis">
+      <section x-show="currentSection === 'financeiro' && canSee('resumo')" class="pos-kpis">
         <article>
           <div class="pos-kpi-icon"><i data-lucide="trending-up"></i></div>
           <div><small>Vendas do mês</small><strong x-text="money(resumo?.sales_month)"></strong><span>vendas registradas</span></div>
@@ -532,7 +545,7 @@
           </article>
           <article>
             <span><i data-lucide="hand-coins"></i></span>
-            <div><small>Comissões</small><strong x-text="money(commissionTeam?.total_commission)"></strong><em>geradas no mês</em></div>
+            <div x-show="canSee('comissoes_equipe')"><small>Comissões</small><strong x-text="money(commissionTeam?.total_commission)"></strong><em>geradas no mês</em></div>
           </article>
           <article>
             <span><i data-lucide="package"></i></span>
@@ -613,7 +626,7 @@
           </article>
         </div>
 
-        <article class="desktop-summary-card desktop-summary-team">
+        <article class="desktop-summary-card desktop-summary-team" x-show="canSee('comissoes_equipe')">
           <header><div><h2>Desempenho da equipe</h2><p>Ranking por vendas finalizadas no mês</p></div><button type="button" x-show="isOwner" @click="openMobileSummaryTeam()">Ver equipe <i data-lucide="chevron-right"></i></button></header>
           <div class="desktop-summary-team-grid" x-show="mobileSummaryTeam.length">
             <template x-for="(member, index) in mobileSummaryTeam" :key="member.token_id || member.username">
@@ -629,7 +642,11 @@
         </article>
       </section>
 
-      <section x-show="currentSection === 'vendas'" class="pos-grid pos-checkout">
+      <div class="pos-empty" x-show="currentSection === 'vendas' && !canSee('vendas')">
+        <button type="button" class="pos-btn" x-show="podeConsultar" @click="openMeuDesempenho()">Consultas deste mês</button>
+        <span x-show="!podeConsultar">Peça ao responsável pela loja para liberar seu acesso.</span>
+      </div>
+      <section x-show="currentSection === 'vendas' && canSee('vendas')" class="pos-grid pos-checkout">
         <section class="pos-panel pos-products" x-show="!isMobile || posMobileStep === 'select'">
           <div class="pos-mobile-checkout-intro">
             <h2>Frente de caixa</h2>
@@ -2088,6 +2105,7 @@
               <div>
                 <h3>Financeiro do parceiro</h3>
                 <p>Caixa, contas abertas e resultado do mês</p>
+                <p x-show="!canSee('comissoes_equipe')">O saldo inclui as comissões da equipe. Os detalhes ficam ocultos nas contas e despesas.</p>
               </div>
               <span class="pos-live-badge">dados do banco</span>
             </div>
@@ -2395,9 +2413,7 @@
       <section x-show="currentSection === 'batepapo'" class="pos-workspace avisos-mode">
         <div class="pos-chat" :class="chatActive && 'has-active'">
 
-          <!-- CENTRAL DE AVISOS (repaginou a antiga aba Bate-papo). O chat continua
-               no DOM mas escondido por CSS (.avisos-mode) — reversível. Aqui mora a
-               fila de pedido de foto; amanhã o aviso de PEDIDO NOVO entra do lado. -->
+          <!-- Avisos da unidade. A fila recebe apenas tarefas de foto. -->
           <header class="avisos-head">
             <span class="avisos-head-ic"><i data-lucide="bell-ring"></i></span>
             <div>
@@ -2573,6 +2589,8 @@
             <p>Tá tudo em dia. Quando o atendimento pedir uma foto de pneu pra um cliente, o card aparece aqui com a medida e o relógio.</p>
           </div>
 
+          <!-- O modelo antigo fica inerte, sem montar controles de conversa no painel. -->
+          <template>
           <!-- KPIs do chat: faixa de cima sobre lista+conversa; coluna direita sobe ao lado -->
           <section class="pos-kpis chat-kpis">
             <article>
@@ -2899,6 +2917,7 @@
             </div>
 
           </aside>
+          </template>
 
         </div>
       </section>
@@ -3295,11 +3314,23 @@
                     <p style="margin:0 0 8px;font-size:12px;color:var(--pos-muted,#94a3b8);">
                       <i data-lucide="info" style="width:13px;height:13px;"></i>
                       Vale só pra <b>esta pessoa</b> — cada funcionário tem o próprio acesso.
-                       <span x-text="'Vê ' + funcPermCount + ' de 9 áreas.'"></span>
+                       <span x-text="'Vê ' + funcPermCount + ' de 13 permissões.'"></span>
                     </p>
                     <div class="perm-grid">
-                      <button type="button" class="perm-tile" :class="{ on: funcPermForm.vendas }" @click="funcPermForm.vendas = !funcPermForm.vendas">
-                        <span class="perm-ic"><i data-lucide="shopping-cart"></i></span><span class="perm-lb">Vendas</span><span class="perm-ck"><i data-lucide="check"></i></span>
+                      <button type="button" class="perm-tile" :class="{ on: funcPermForm.vendas }" :aria-pressed="!!funcPermForm.vendas" @click="funcPermForm.vendas = !funcPermForm.vendas; if (!funcPermForm.vendas) funcPermForm.atribuir_vendas = false">
+                        <span class="perm-ic"><i data-lucide="shopping-cart"></i></span><span class="perm-lb">Registrar vendas</span><span class="perm-ck"><i data-lucide="check"></i></span>
+                      </button>
+                      <button type="button" class="perm-tile" :class="{ on: funcPermForm.atribuir_vendas }" :aria-pressed="!!funcPermForm.atribuir_vendas" :disabled="!funcPermForm.vendas" @click="funcPermForm.atribuir_vendas = !funcPermForm.atribuir_vendas">
+                        <span class="perm-ic"><i data-lucide="user-check"></i></span><span class="perm-lb">Atribuir vendas</span><span class="perm-ck"><i data-lucide="check"></i></span>
+                      </button>
+                      <button type="button" class="perm-tile" :class="{ on: funcPermForm.minhas_vendas }" :aria-pressed="!!funcPermForm.minhas_vendas" @click="funcPermForm.minhas_vendas = !funcPermForm.minhas_vendas">
+                        <span class="perm-ic"><i data-lucide="receipt"></i></span><span class="perm-lb">Próprias vendas</span><span class="perm-ck"><i data-lucide="check"></i></span>
+                      </button>
+                      <button type="button" class="perm-tile" :class="{ on: funcPermForm.faturamento }" :aria-pressed="!!funcPermForm.faturamento" @click="funcPermForm.faturamento = !funcPermForm.faturamento; if (!funcPermForm.faturamento) funcPermForm.resumo = false">
+                        <span class="perm-ic"><i data-lucide="chart-column"></i></span><span class="perm-lb">Faturamento da loja</span><span class="perm-ck"><i data-lucide="check"></i></span>
+                      </button>
+                      <button type="button" class="perm-tile" :class="{ on: funcPermForm.comissoes_equipe }" :aria-pressed="!!funcPermForm.comissoes_equipe" @click="funcPermForm.comissoes_equipe = !funcPermForm.comissoes_equipe">
+                        <span class="perm-ic"><i data-lucide="users-round"></i></span><span class="perm-lb">Comissões da equipe</span><span class="perm-ck"><i data-lucide="check"></i></span>
                       </button>
                       <button type="button" class="perm-tile" :class="{ on: funcPermForm.estoque }" @click="funcPermForm.estoque = !funcPermForm.estoque">
                         <span class="perm-ic"><i data-lucide="package"></i></span><span class="perm-lb">Estoque</span><span class="perm-ck"><i data-lucide="check"></i></span>
@@ -3319,7 +3350,7 @@
                       <button type="button" class="perm-tile" :class="{ on: funcPermForm.batepapo }" @click="funcPermForm.batepapo = !funcPermForm.batepapo">
                         <span class="perm-ic"><i data-lucide="bell"></i></span><span class="perm-lb">Avisos</span><span class="perm-ck"><i data-lucide="check"></i></span>
                       </button>
-                      <button type="button" class="perm-tile" :class="{ on: funcPermForm.resumo }" @click="funcPermForm.resumo = !funcPermForm.resumo">
+                      <button type="button" class="perm-tile" :class="{ on: funcPermForm.resumo }" :disabled="!funcPermForm.faturamento" title="Requer Faturamento da loja" @click="funcPermForm.resumo = !funcPermForm.resumo">
                         <span class="perm-ic"><i data-lucide="bar-chart-3"></i></span><span class="perm-lb">Resumo</span><span class="perm-ck"><i data-lucide="check"></i></span>
                       </button>
                       <button type="button" class="perm-tile" :class="{ on: funcPermForm.financeiro }" @click="funcPermForm.financeiro = !funcPermForm.financeiro">
@@ -3477,13 +3508,13 @@
 <script src="./app.labels.js?v=20261213-origem-vendedor"></script>
 <script src="./app.charts.resumo.js?v=20260611-onda-c"></script>
 <script src="./app.charts.pdv.js?v=20260805-matriz-light1"></script>
-<script src="./app.foto.js?v=20260614-foto-viva"></script>
+<script src="./app.foto.js?v=20261213-avisos"></script>
 <script src="./app.chat.js?v=20260611-onda-c"></script>
 <script src="./app.chat.cliente.js?v=20260822-continuity1"></script>
 <script src="./app.config.js?v=20260812-equipe-ativos1"></script>
 <script src="./app.config.municipios.js?v=20260821-cidades1"></script>
-<script src="./app.config.equipe.js?v=20260816-paineis-alinhados1"></script>
-<script src="./app.comissao.js?v=20260810-resumo-permissao1"></script>
+<script src="./app.config.equipe.js?v=20261213-permissoes-20260816-paineis-alinhados1"></script>
+<script src="./app.comissao.js?v=20261213-permissoes-20260810-resumo-permissao1"></script>
 <script src="./app.estoque.kpis.js?v=20260822-continuity1"></script>
  <script src="./app.estoque.forms.js?v=20260731-condicao2"></script>
  <script src="./app.estoque.aprovacoes.js?v=20260811-recebimento1"></script>
@@ -3496,7 +3527,7 @@
 <script src="./app.financeiro.compras.js?v=20260817-arrival-adjustment1"></script>
 <script src="./app.financeiro.contas.js?v=20260818-business-time1"></script>
 <script src="./app.financeiro.receber.js?v=20260818-business-time1"></script>
- <script src="./app.core.js?v=20261213-origem-vendedor"></script>
+ <script src="./app.core.js?v=20261213-permissoes-20261213-origem-vendedor"></script>
 <script src="./app.auth.js?v=20261213-origem-vendedor"></script>
 <script src="./app.resumo.js?v=20260822-continuity1"></script>
 <script src="./app.pedidos.js?v=20261213-origem-vendedor"></script>
