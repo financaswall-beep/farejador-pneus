@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { permissionsForRole } from '../../../src/parceiro/permissions.js';
 import type { PartnerContext } from '../../../src/parceiro/auth.js';
 
 const { partnerQuery, adminQuery } = vi.hoisted(() => ({
@@ -21,7 +22,6 @@ import { operationCommissionBounds } from '../../../src/shared/operation-commiss
 
 const route = readFileSync(resolve('src/parceiro/route-simple-finance.ts'), 'utf8');
 const routeRoot = readFileSync(resolve('src/parceiro/route.ts'), 'utf8');
-const operationAuth = readFileSync(resolve('src/admin/caixa/operation-auth.ts'), 'utf8');
 
 describe('Financeiro simples do proprietario parceiro', () => {
   it('calcula o saldo sem aceitar unidade ou papel enviados pelo navegador', async () => {
@@ -63,8 +63,11 @@ describe('Financeiro simples do proprietario parceiro', () => {
     expect(route).toContain("fastify.post('/parceiro/:slug/api/financeiro-comissoes/:collaboratorId/pagar'");
     expect(route).toContain('preHandler: [requirePartnerAuth, requireOwner]');
     expect(routeRoot).toContain('registerPartnerSimpleFinanceRoute(fastify)');
-    expect(operationAuth).toContain("const canSeeFinance = row.role === 'owner'");
-    expect(operationAuth).toContain('financeiro: canSeeFinance');
+    expect(permissionsForRole('owner').financeiro).toBe(true);
+    expect(permissionsForRole('funcionario', { allow_vendas: true, allow_faturamento: true }).financeiro).toBe(false);
+    expect(permissionsForRole('funcionario', { allow_financeiro: true })).toMatchObject({
+      financeiro: true, faturamento: false, resumo: false, comissoes_equipe: false,
+    });
     expect(route).toContain("z.enum(['today', '7d', '15d', '30d'])");
   });
 

@@ -14,13 +14,9 @@
 import type { Pool } from 'pg';
 import { pool } from '../persistence/db.js';
 import { fakeVerify, verifyPassword } from './password.js';
+import { listAuthorizedStores, type PersonStore } from './login-stores.js';
 
-export interface PersonStore {
-  token_id: string;
-  slug: string;
-  store_name: string;
-  role: string;
-}
+export type { PersonStore } from './login-stores.js';
 
 export interface PersonAuthResult {
   personId: string;
@@ -83,22 +79,6 @@ export async function authenticatePersonGlobal(
 
 /** Lojas ATIVAS da pessoa (vínculos não-revogados em unidade/parceiro ativos). */
 export async function listPersonStores(environment: string, personId: string): Promise<PersonStore[]> {
-  const res = await pool.query<PersonStore>(
-    `SELECT pat.id AS token_id,
-            pu.slug,
-            COALESCE(pu.display_name, u.name) AS store_name,
-            pat.role
-       FROM network.partner_access_tokens pat
-       JOIN network.partner_units pu ON pu.id = pat.partner_unit_id AND pu.environment = pat.environment
-       JOIN network.partners p ON p.id = pu.partner_id AND p.environment = pu.environment
-       JOIN core.units u ON u.id = pu.unit_id
-      WHERE pat.environment = $1
-        AND pat.person_id = $2
-        AND pat.revoked_at IS NULL
-        AND pu.status = 'active' AND p.status = 'active'
-        AND pu.deleted_at IS NULL AND p.deleted_at IS NULL
-      ORDER BY store_name ASC`,
-    [environment, personId],
-  );
-  return res.rows;
+  const stores = await listAuthorizedStores(environment, personId, pool);
+  return stores.map(({ token_id, slug, store_name, role }) => ({ token_id, slug, store_name, role }));
 }

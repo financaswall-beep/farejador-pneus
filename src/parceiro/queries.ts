@@ -30,6 +30,7 @@ import { randomBytes } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { withPartnerContext } from './db.js';
 import { hashPassword, verifyPassword, fakeVerify, newSessionToken, hashSessionToken } from './password.js';
+import { PERMISSION_COLUMNS, permissionsForRole, type PermissionRow } from './permissions.js';
 import { pool } from '../persistence/db.js';
 import { createOperationProfile } from './operation-profile.js';
 import { normalizeBrazilianPhone } from '../shared/phone.js';
@@ -3355,29 +3356,36 @@ export async function authenticatePartnerLogin(
   username: string,
   password: string,
 ): Promise<PartnerSessionResult | null> {
-  const res = await pool.query<{ token_id: string; login_password_hash: string | null }>(
-    `SELECT pat.id AS token_id, pat.login_password_hash
+  // Só vínculos anteriores à conta pessoal (0095) usam a credencial da loja.
+  // Se a pessoa foi revogada ou perdeu a senha, o espelho antigo não é válido.
+  const res = await pool.query<PermissionRow & { token_id: string; role: string; login_password_hash: string | null }>(
+    `SELECT pat.id AS token_id, pat.role, ${PERMISSION_COLUMNS},
+            CASE WHEN pat.person_id IS NULL THEN pat.login_password_hash ELSE pp.password_hash END AS login_password_hash
        FROM network.partner_access_tokens pat
        JOIN network.partner_units pu ON pu.id = pat.partner_unit_id AND pu.environment = pat.environment
        JOIN network.partners p ON p.id = pu.partner_id AND p.environment = pu.environment
+       LEFT JOIN network.partner_people pp
+         ON pp.id = pat.person_id AND pp.environment = pat.environment AND pp.revoked_at IS NULL
+       LEFT JOIN network.partner_token_permissions ptp
+         ON ptp.token_id = pat.id AND ptp.environment = pat.environment AND ptp.partner_unit_id = pat.partner_unit_id
       WHERE pat.environment = $1
         AND pu.slug = $2
-        AND lower(pat.login_username) = lower($3)
+        AND lower(CASE WHEN pat.person_id IS NULL THEN pat.login_username ELSE pp.username END) = lower($3)
         AND pat.revoked_at IS NULL
-        AND pat.login_password_hash IS NOT NULL
         AND pu.status = 'active' AND p.status = 'active'
         AND pu.deleted_at IS NULL AND p.deleted_at IS NULL
+      ORDER BY (pat.person_id IS NULL)
       LIMIT 1`,
     [environment, slug, username.trim()],
   );
 
   const row = res.rows[0];
-  if (!row) {
+  if (!row?.login_password_hash) {
     await fakeVerify(password); // anti-enumeração por timing
     return null;
   }
   const ok = await verifyPassword(password, row.login_password_hash);
-  if (!ok) return null;
+  if (!ok || !Object.values(permissionsForRole(row.role, row)).some(Boolean)) return null;
   return mintPartnerSession(environment, row.token_id);
 }
 

@@ -160,7 +160,7 @@ describe('resolução segura do local da Operação da Loja', () => {
     });
   });
 
-  it('mantem o proprietario parceiro no app mesmo quando so o Financeiro esta disponivel', async () => {
+  it('preserva os módulos do dono do parceiro mesmo sem concessões individuais', async () => {
     const query = vi.fn()
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [{
@@ -174,7 +174,7 @@ describe('resolução segura do local da Operação da Loja', () => {
 
     expect(workplaces[0]).toMatchObject({
       role: 'owner',
-      modules: { vendas: false, estoque: false, entregas: false, retiradas: true, financeiro: true },
+      modules: { vendas: true, estoque: true, entregas: true, retiradas: true, financeiro: true },
     });
   });
 

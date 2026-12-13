@@ -1,3 +1,4 @@
+import { permissionsForRole } from '../../../src/parceiro/permissions.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { authenticatePersonGlobal } from '../../../src/parceiro/people.js';
 import { pool } from '../../../src/persistence/db.js';
@@ -16,7 +17,7 @@ describe('identidade global compartilhada', () => {
     vi.mocked(pool.query)
       .mockResolvedValueOnce({ rows: [{ id: 'person-1', username: 'wallace', password_hash: 'hash' }] } as never)
       .mockResolvedValueOnce({ rows: [{
-        token_id: 'token-1', slug: 'rio-do-ouro', store_name: 'Borracharia Rio do Ouro', role: 'funcionario',
+        token_id: 'token-1', slug: 'rio-do-ouro', store_name: 'Borracharia Rio do Ouro', role: 'funcionario', allow_pedidos: true,
       }] } as never);
     vi.mocked(verifyPassword).mockResolvedValue(true);
 
@@ -35,5 +36,18 @@ describe('identidade global compartilhada', () => {
     vi.mocked(pool.query).mockResolvedValueOnce({ rows: [] } as never);
     expect(await authenticatePersonGlobal('test', 'inexistente', 'senha')).toBeNull();
     expect(fakeVerify).toHaveBeenCalledWith('senha');
+  });
+});
+
+describe('permissões efetivas ao identificar a pessoa', () => {
+  it('não concede tela com perfil ausente nem Resumo sem Faturamento', () => {
+    expect(Object.values(permissionsForRole('funcionario')).some(Boolean)).toBe(false);
+    expect(permissionsForRole('funcionario', { allow_resumo: true }).resumo).toBe(false);
+    expect(permissionsForRole('funcionario', { allow_resumo: true, allow_faturamento: true }).resumo).toBe(true);
+  });
+
+  it('preserva Minhas vendas no perfil antigo e respeita uma retirada explícita', () => {
+    expect(permissionsForRole('funcionario', { allow_vendas: true, allow_minhas_vendas: null }).minhas_vendas).toBe(true);
+    expect(permissionsForRole('funcionario', { allow_vendas: true, allow_minhas_vendas: false }).minhas_vendas).toBe(false);
   });
 });
