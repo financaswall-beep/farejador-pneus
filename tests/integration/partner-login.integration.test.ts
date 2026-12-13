@@ -22,6 +22,12 @@ import { createPartnerFixture } from './helpers/partner-fixtures';
 
 let db: IntegrationDb;
 
+const acessoVendas = {
+  vendas: true, minhas_vendas: false, faturamento: false, comissoes_equipe: false,
+  estoque: false, pedidos: false, clientes: false, entregas: false, retiradas: false,
+  batepapo: false, resumo: false, financeiro: false, compras: false, colaboradores: false, catalogo: false,
+};
+
 beforeAll(async () => {
   db = await startPostgres();
   process.env.DATABASE_URL = db.connectionString;
@@ -52,7 +58,7 @@ describe('Login — funcionário criado pelo dono', () => {
     const auth = await importAuth();
     const f = await createPartnerFixture(db.pool);
 
-    const created = await q.createPartnerFuncionario(f.ctx, 'João Balcão', 'joao', 'senha-segura-123');
+    const created = await q.createPartnerFuncionario(f.ctx, 'João Balcão', 'joao', 'senha-segura-123', acessoVendas);
     expect(created.username).toBe('joao');
 
     const login = await q.authenticatePartnerLogin('test', f.slug, 'joao', 'senha-segura-123');
@@ -69,9 +75,77 @@ describe('Login — funcionário criado pelo dono', () => {
   it('é case-insensitive no usuário', async () => {
     const q = await importQueries();
     const f = await createPartnerFixture(db.pool);
-    await q.createPartnerFuncionario(f.ctx, null, 'Maria', 'senha-segura-123');
+    await q.createPartnerFuncionario(f.ctx, null, 'Maria', 'senha-segura-123', acessoVendas);
     const login = await q.authenticatePartnerLogin('test', f.slug, 'maria', 'senha-segura-123');
     expect(login).not.toBeNull();
+  });
+});
+
+describe('Login por loja — conta pessoal e permissões efetivas', () => {
+  it('usa o usuário e a senha atuais da pessoa mesmo se o vínculo guardar credenciais antigas', async () => {
+    const q = await importQueries();
+    const pw = await importPassword();
+    const f = await createPartnerFixture(db.pool);
+    const staff = await q.createPartnerFuncionario(f.ctx, null, 'antigo', 'senha-antiga-123', acessoVendas);
+    await db.pool.query(
+      `UPDATE network.partner_people SET username='atual', password_hash=$2
+        WHERE id=(SELECT person_id FROM network.partner_access_tokens WHERE id=$1)`,
+      [staff.id, await pw.hashPassword('senha-atual-456')],
+    );
+    expect(await q.authenticatePartnerLogin('test', f.slug, 'antigo', 'senha-antiga-123')).toBeNull();
+    expect(await q.authenticatePartnerLogin('test', f.slug, 'atual', 'senha-antiga-123')).toBeNull();
+    expect(await q.authenticatePartnerLogin('test', f.slug, 'atual', 'senha-atual-456')).not.toBeNull();
+  });
+
+  it('recusa conta pessoal sem senha ou revogada mesmo com senha válida no vínculo', async () => {
+    const q = await importQueries();
+    const f = await createPartnerFixture(db.pool);
+    const staff = await q.createPartnerFuncionario(f.ctx, null, 'bloqueado', 'senha-segura-123', acessoVendas);
+    await db.pool.query(
+      `UPDATE network.partner_people SET password_hash=NULL
+        WHERE id=(SELECT person_id FROM network.partner_access_tokens WHERE id=$1)`, [staff.id],
+    );
+    expect(await q.authenticatePartnerLogin('test', f.slug, 'bloqueado', 'senha-segura-123')).toBeNull();
+    await db.pool.query(
+      `UPDATE network.partner_people pp SET password_hash=pat.login_password_hash, revoked_at=now()
+         FROM network.partner_access_tokens pat WHERE pat.id=$1 AND pp.id=pat.person_id`, [staff.id],
+    );
+    expect(await q.authenticatePartnerLogin('test', f.slug, 'bloqueado', 'senha-segura-123')).toBeNull();
+  });
+
+  it('preserva o login legado sem pessoa vinculada', async () => {
+    const q = await importQueries();
+    const pw = await importPassword();
+    const f = await createPartnerFixture(db.pool);
+    await db.pool.query(
+      `UPDATE network.partner_access_tokens
+          SET login_username='legado', login_password_hash=$2, login_password_set_at=now()
+        WHERE id=$1 AND person_id IS NULL`, [f.tokenId, await pw.hashPassword('senha-legado-123')],
+    );
+    expect(await q.authenticatePartnerLogin('test', f.slug, 'legado', 'senha-legado-123')).not.toBeNull();
+  });
+
+  it('não emite sessão com perfil zerado, resumo sem faturamento ou perfil ausente', async () => {
+    const q = await importQueries();
+    const f = await createPartnerFixture(db.pool);
+    const staff = await q.createPartnerFuncionario(f.ctx, null, 'semacesso', 'senha-segura-123');
+    const login = () => q.authenticatePartnerLogin('test', f.slug, 'semacesso', 'senha-segura-123');
+    expect(await login()).toBeNull();
+    await db.pool.query('UPDATE network.partner_token_permissions SET allow_resumo=true WHERE token_id=$1', [staff.id]);
+    expect(await login()).toBeNull();
+    await db.pool.query('DELETE FROM network.partner_token_permissions WHERE token_id=$1', [staff.id]);
+    expect(await login()).toBeNull();
+    const sessions = await db.pool.query('SELECT 1 FROM network.partner_sessions WHERE token_id=$1', [staff.id]);
+    expect(sessions.rows).toHaveLength(0);
+  });
+
+  it('aceita funcionário com apenas a tela Clientes do painel web', async () => {
+    const q = await importQueries();
+    const f = await createPartnerFixture(db.pool);
+    await q.createPartnerFuncionario(f.ctx, null, 'so.clientes', 'senha-segura-123', {
+      ...acessoVendas, vendas: false, clientes: true,
+    });
+    expect(await q.authenticatePartnerLogin('test', f.slug, 'so.clientes', 'senha-segura-123')).not.toBeNull();
   });
 });
 
@@ -80,7 +154,7 @@ describe('Login — credenciais inválidas', () => {
   it('senha errada → null', async () => {
     const q = await importQueries();
     const f = await createPartnerFixture(db.pool);
-    await q.createPartnerFuncionario(f.ctx, null, 'pedro', 'senha-certa-123');
+    await q.createPartnerFuncionario(f.ctx, null, 'pedro', 'senha-certa-123', acessoVendas);
     expect(await q.authenticatePartnerLogin('test', f.slug, 'pedro', 'errada')).toBeNull();
   });
 
@@ -119,7 +193,7 @@ describe('Login — revogar funcionário', () => {
     const q = await importQueries();
     const auth = await importAuth();
     const f = await createPartnerFixture(db.pool);
-    const created = await q.createPartnerFuncionario(f.ctx, null, 'temp', 'senha-segura-123');
+    const created = await q.createPartnerFuncionario(f.ctx, null, 'temp', 'senha-segura-123', acessoVendas);
     const login = await q.authenticatePartnerLogin('test', f.slug, 'temp', 'senha-segura-123');
     expect(await auth.authenticatePartnerSession(f.slug, login!.session_token)).not.toBeNull();
 
@@ -169,7 +243,7 @@ describe('Login — sessão expirada', () => {
     const auth = await importAuth();
     const pw = await importPassword();
     const f = await createPartnerFixture(db.pool);
-    await q.createPartnerFuncionario(f.ctx, null, 'expira', 'senha-segura-123');
+    await q.createPartnerFuncionario(f.ctx, null, 'expira', 'senha-segura-123', acessoVendas);
     const login = await q.authenticatePartnerLogin('test', f.slug, 'expira', 'senha-segura-123');
 
     await db.pool.query(
@@ -208,7 +282,7 @@ describe('Login — isolamento entre unidades', () => {
     const q = await importQueries();
     const a = await createPartnerFixture(db.pool);
     const b = await createPartnerFixture(db.pool);
-    await q.createPartnerFuncionario(a.ctx, null, 'soa', 'senha-segura-123');
+    await q.createPartnerFuncionario(a.ctx, null, 'soa', 'senha-segura-123', acessoVendas);
     // mesmo usuário+senha, mas no slug da unidade B → não loga
     expect(await q.authenticatePartnerLogin('test', b.slug, 'soa', 'senha-segura-123')).toBeNull();
   });
@@ -231,7 +305,7 @@ describe('Login — logout', () => {
     const q = await importQueries();
     const auth = await importAuth();
     const f = await createPartnerFixture(db.pool);
-    await q.createPartnerFuncionario(f.ctx, null, 'sai', 'senha-segura-123');
+    await q.createPartnerFuncionario(f.ctx, null, 'sai', 'senha-segura-123', acessoVendas);
     const login = await q.authenticatePartnerLogin('test', f.slug, 'sai', 'senha-segura-123');
     expect(await auth.authenticatePartnerSession(f.slug, login!.session_token)).not.toBeNull();
 

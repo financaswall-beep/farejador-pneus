@@ -1,58 +1,19 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { partnerPool } from './db.js';
-// Pool admin (role 'postgres'): network.partner_unit_permissions NÃO tem GRANT pro
+// Pool admin (role 'postgres'): network.partner_token_permissions NÃO tem GRANT pro
 // pool restrito do portal (é tabela de AUTORIZAÇÃO, fora do alcance da role do app).
 // A leitura do perfil do funcionário é sempre escopada por partner_unit_id na query.
 import { pool } from '../persistence/db.js';
 import { env } from '../shared/config/env.js';
 import { isSessionToken } from './password.js';
 import { logger } from '../shared/logger.js';
+import {
+  permissionsForRole, PERMISSION_COLUMNS, type PermissionRow, type PartnerPermissions, type PartnerScreen,
+} from './permissions.js';
+
+export { PARTNER_SCREENS, type PartnerScreen, type PartnerPermissions } from './permissions.js';
 
 export type PartnerRole = 'owner' | 'funcionario';
-
-// As telas que o dono pode ligar/desligar pro funcionário (PLANO §2.3). NÃO
-// existe 'config': Configurações é cadeado duro (nunca via permissão; trava no
-// backend com requireOwner cru). Esta é a ALLOWLIST canônica — qualquer chave
-// fora daqui é ignorada na escrita (defesa em profundidade, gate §5.2).
-export const PARTNER_SCREENS = [
-  'vendas', 'estoque', 'pedidos', 'clientes', 'entregas', 'retiradas', 'batepapo', 'resumo', 'financeiro',
-  'compras', 'colaboradores', 'catalogo', 'minhas_vendas', 'faturamento', 'comissoes_equipe',
-] as const;
-export type PartnerScreen = (typeof PARTNER_SCREENS)[number];
-
-export type PartnerPermissions = Record<PartnerScreen, boolean>;
-
-// Menor privilegio: perfil ausente ou ilegivel nao concede nenhuma tela.
-const EMPLOYEE_DEFAULT_PERMISSIONS: PartnerPermissions = {
-  vendas: false, minhas_vendas: false, faturamento: false, comissoes_equipe: false,
-  estoque: false,
-  pedidos: false,
-  clientes: false,
-  entregas: false,
-  retiradas: false,
-  batepapo: false,
-  resumo: false,
-  financeiro: false,
-  compras: false,
-  colaboradores: false,
-  catalogo: false,
-};
-
-// Dono vê tudo, sempre — resolvido no código, NUNCA lendo tabela (gate §5.3/§5.5).
-const OWNER_PERMISSIONS: PartnerPermissions = {
-  vendas: true, minhas_vendas: true, faturamento: true, comissoes_equipe: true,
-  estoque: true,
-  pedidos: true,
-  clientes: true,
-  entregas: true,
-  retiradas: true,
-  batepapo: true,
-  resumo: true,
-  financeiro: true,
-  compras: true,
-  colaboradores: true,
-  catalogo: true,
-};
 
 export interface PartnerContext {
   environment: 'prod' | 'test';
@@ -219,78 +180,20 @@ export async function requireOwner(request: PartnerAuthedRequest, reply: Fastify
   }
 }
 
-/**
- * Resolve as permissões EFETIVAS de tela do contexto (PLANO §2.3, gate §5.5).
- *
- *   - owner        → todas as 9 telas true (resolvido no código, sem ler tabela).
- *   - funcionário  → lê apenas network.partner_token_permissions do vínculo.
- *                    Linha ausente ou erro = tudo negado (fail closed).
- *
- * 🔒 FAIL-SAFE (gate §5.3): qualquer erro ao LER o perfil → menor privilégio.
- * Aqui isso significa cair nos defaults da Etapa 4 (NÃO concede dinheiro;
- * Resumo/Financeiro ficam OFF). NUNCA "deixa passar" liberando telas.
- *
- * Sempre derivado no servidor; nunca aceito do cliente.
- */
-type PermissionRow = {
-  allow_vendas: boolean; allow_minhas_vendas: boolean | null;
-  allow_faturamento: boolean; allow_comissoes_equipe: boolean;
-  allow_estoque: boolean;
-  allow_pedidos: boolean;
-  allow_clientes: boolean;
-  allow_entregas: boolean;
-  allow_retiradas: boolean;
-  allow_batepapo: boolean;
-  allow_resumo: boolean;
-  allow_financeiro: boolean;
-  allow_compras: boolean;
-  allow_colaboradores: boolean;
-  allow_catalogo: boolean;
-};
-
-function permissionRowToPermissions(row: PermissionRow): PartnerPermissions {
-  return {
-    vendas: row.allow_vendas,
-    minhas_vendas: row.allow_minhas_vendas ?? row.allow_vendas,
-    faturamento: row.allow_faturamento === true,
-    comissoes_equipe: row.allow_comissoes_equipe === true,
-    estoque: row.allow_estoque,
-    pedidos: row.allow_pedidos,
-    clientes: row.allow_clientes,
-    entregas: row.allow_entregas,
-    retiradas: row.allow_retiradas,
-    batepapo: row.allow_batepapo,
-    resumo: row.allow_resumo && row.allow_faturamento === true,
-    financeiro: row.allow_financeiro,
-    compras: row.allow_compras,
-    colaboradores: row.allow_colaboradores,
-    catalogo: row.allow_catalogo,
-  };
-}
-
+/** O perfil do funcionário vale apenas para o seu vínculo naquela unidade. */
 export async function resolvePartnerPermissions(context: PartnerContext): Promise<PartnerPermissions> {
-  if (context.role === 'owner') {
-    return { ...OWNER_PERMISSIONS };
-  }
+  if (context.role === 'owner') return permissionsForRole(context.role);
   try {
-    // (1) Perfil POR PESSOA (vínculo = token_id), 0100. Tem prioridade.
     const perToken = await pool.query<PermissionRow>(
-      `SELECT allow_minhas_vendas, allow_faturamento, allow_comissoes_equipe,
-              allow_vendas, allow_estoque, allow_pedidos, allow_clientes,
-              allow_entregas, allow_retiradas, allow_batepapo, allow_resumo, allow_financeiro,
-              allow_compras, allow_colaboradores, allow_catalogo
-         FROM network.partner_token_permissions
+      `SELECT ${PERMISSION_COLUMNS}
+         FROM network.partner_token_permissions ptp
         WHERE token_id = $1 AND environment = $2 AND partner_unit_id = $3`,
       [context.tokenId, context.environment, context.partnerUnitId],
     );
-    if (perToken.rows[0]) return permissionRowToPermissions(perToken.rows[0]);
-
-    // Ausencia de perfil nunca vira autorizacao implicita.
-    return { ...EMPLOYEE_DEFAULT_PERMISSIONS };
+    return permissionsForRole(context.role, perToken.rows[0]);
   } catch (err) {
-    // Fail-safe: erro de leitura → nenhuma tela.
     logger.error({ err, tokenId: context.tokenId, partnerUnitId: context.partnerUnitId }, 'resolvePartnerPermissions_failed_denying_money');
-    return { ...EMPLOYEE_DEFAULT_PERMISSIONS };
+    return permissionsForRole('funcionario');
   }
 }
 

@@ -31,6 +31,7 @@ import {
   authenticatePanelAccess,
   listOperationWorkplaces,
   publicOperationWorkplace,
+  resolveTicketWorkplace,
   type OperationWorkplace,
 } from './caixa/operation-auth.js';
 import { consumePanelLoginTicket, newPanelLoginTicket } from './panel-login-ticket.js';
@@ -204,7 +205,9 @@ export async function registerAdminLoginRoute(fastify: FastifyInstance): Promise
     if (!ticket || ticket.environment !== env.FAREJADOR_ENV) {
       return reply.status(401).send({ error: 'ticket_invalid' });
     }
-    const workplace = ticket.workplaces.find((item) => item.id === parsed.data.workplace_id);
+    const workplace = await resolveTicketWorkplace(
+      env.FAREJADOR_ENV, ticket, parsed.data.workplace_id, 'panel',
+    );
     if (!workplace) return reply.status(401).send({ error: 'ticket_invalid' });
     const session = await issuePanelSession(reply, ticket.personId, ticket.username, workplace);
     if (!session) return reply.status(401).send({ error: 'ticket_invalid' });
@@ -216,7 +219,7 @@ export async function registerAdminLoginRoute(fastify: FastifyInstance): Promise
     reply.header('Cache-Control', 'no-store');
     const context = getAdminContext(request);
     const workplaces = context.personId
-      ? await listOperationWorkplaces(env.FAREJADOR_ENV, context.personId)
+      ? await listOperationWorkplaces(env.FAREJADOR_ENV, context.personId, undefined, 'panel')
       : [];
     const workplace = workplaces.find((item) => item.kind === 'matrix'
       && item.collaboratorId === context.collaboratorId);

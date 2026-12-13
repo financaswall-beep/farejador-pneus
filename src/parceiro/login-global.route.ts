@@ -29,7 +29,7 @@ import {
   rateLimitHit,
   rateLimitRetryAfterSeconds,
 } from '../shared/rate-limit.js';
-import { authenticatePersonGlobal } from './people.js';
+import { authenticatePersonGlobal, listPersonStores } from './people.js';
 import { consumeLoginTicket, newLoginTicket } from './login-ticket.js';
 import { mintPartnerSession } from './queries.js';
 
@@ -134,7 +134,10 @@ export async function registerLoginGlobalRoute(fastify: FastifyInstance): Promis
     if (!data || data.environment !== env.FAREJADOR_ENV) {
       return reply.status(401).send({ error: 'ticket_invalid' });
     }
-    const store = data.stores.find((s) => s.slug === parsed.data.slug);
+    const original = data.stores.find((s) => s.slug === parsed.data.slug);
+    if (!original) return reply.status(401).send({ error: 'ticket_invalid' });
+    const stores = await listPersonStores(env.FAREJADOR_ENV, data.personId);
+    const store = stores.find(s => s.token_id === original.token_id && s.slug === original.slug && s.role === original.role);
     if (!store) return reply.status(401).send({ error: 'ticket_invalid' });
 
     const session = await mintPartnerSession(env.FAREJADOR_ENV, store.token_id);

@@ -12,6 +12,7 @@ import { authenticateCaixa, mintCaixaSessionForPerson } from './queries.js';
 import {
   authenticateOperation,
   publicOperationWorkplace,
+  resolveTicketWorkplace,
   type OperationWorkplace,
 } from './operation-auth.js';
 import {
@@ -164,7 +165,9 @@ export function registerCaixaOperationLoginRoutes(
     if (!ticket || ticket.environment !== env.FAREJADOR_ENV) {
       return reply.status(401).send({ error: 'ticket_invalid' });
     }
-    const workplace = ticket.workplaces.find((item) => item.id === parsed.data.workplace_id);
+    const workplace = await resolveTicketWorkplace(
+      env.FAREJADOR_ENV, ticket, parsed.data.workplace_id, 'operation',
+    );
     if (!workplace) return reply.status(401).send({ error: 'ticket_invalid' });
     const result = await issueOperationSession(
       env.FAREJADOR_ENV,
