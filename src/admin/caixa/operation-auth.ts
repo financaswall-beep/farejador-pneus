@@ -15,7 +15,10 @@ export interface OperationModules {
   financeiro: boolean;
 }
 
-export type OperationWorkplace =
+type Surface = 'operation' | 'panel';
+type Entry = Surface | 'unified';
+
+export type OperationWorkplace = { channel?: Surface } & (
   | {
       id: 'matrix';
       kind: 'matrix';
@@ -34,7 +37,7 @@ export type OperationWorkplace =
       displayName: string;
       modernPanelEnabled: boolean;
       modules: OperationModules;
-    };
+    });
 
 export interface OperationAuthResult {
   personId: string;
@@ -54,8 +57,6 @@ type MatrixRow = MatrixPanelPermissionRow & {
   allow_entregas: boolean | null;
 };
 
-type Surface = 'operation' | 'panel';
-
 /**
  * Lista exclusivamente os locais de trabalho ativos da pessoa autenticada.
  *
@@ -64,8 +65,8 @@ type Surface = 'operation' | 'panel';
 export async function listOperationWorkplaces(
   environment: string,
   personId: string,
-  dbPool: Pool = defaultPool,
-  surface: Surface = 'operation',
+  dbPool: Pick<Pool, 'query'> = defaultPool,
+  surface: Entry = 'operation',
 ): Promise<OperationWorkplace[]> {
   const [matrix, partners] = await Promise.all([
     dbPool.query<MatrixRow>(
@@ -94,6 +95,11 @@ export async function listOperationWorkplaces(
   ]);
 
   const workplaces: OperationWorkplace[] = [];
+  // Um mesmo local pode ter dois destinos. A entrada antiga conserva o contrato sem canal.
+  function offer(channel: Surface, workplace: OperationWorkplace) {
+    if (surface === 'unified') workplaces.push({ ...workplace, channel });
+    else if (surface === channel) workplaces.push(workplace);
+  }
   const matrixRow = matrix.rows[0];
   if (matrixRow) {
     const isCourier = matrixRow.job === 'entregador';
@@ -108,34 +114,29 @@ export async function listOperationWorkplaces(
       retiradas: matrixRow.allow_retiradas ?? false,
       financeiro: matrixRow.allow_financeiro ?? (panelRole !== null),
     };
-    const allowed = surface === 'panel'
-      ? panelRole !== null && matrixPanelModules(panelRole, matrixRow).length > 0
-      : Object.values(modules).some(Boolean);
-    if (allowed) workplaces.push({
-      id: 'matrix',
-      kind: 'matrix',
-      name: 'Matriz',
-      role: panelRole ?? matrixRow.job,
-      collaboratorId: matrixRow.collaborator_id,
-      modules,
-    });
+    const matrixPlace: OperationWorkplace = {
+      id: 'matrix', kind: 'matrix', name: 'Matriz', role: panelRole ?? matrixRow.job,
+      collaboratorId: matrixRow.collaborator_id, modules,
+    };
+    if (panelRole && matrixPanelModules(panelRole, matrixRow).length) offer('panel', matrixPlace);
+    if (Object.values(modules).some(Boolean)) offer('operation', matrixPlace);
   }
 
   for (const row of partners) {
     const { vendas, minhas_vendas, faturamento, comissoes_equipe, estoque, entregas, retiradas, financeiro } = row.permissions;
     const modules = { vendas, minhas_vendas, faturamento, comissoes_equipe, estoque, entregas, retiradas, financeiro };
-    if (surface === 'operation' && !Object.values(modules).some(Boolean)) continue;
-    workplaces.push({
+    const partner = {
       id: `partner:${row.slug}`,
-      kind: 'partner',
+      kind: 'partner' as const,
       name: row.store_name,
       role: row.role,
       slug: row.slug,
       tokenId: row.token_id,
       displayName: row.display_name,
       modernPanelEnabled: row.modern_panel_enabled === true,
-      modules: surface === 'panel' ? row.permissions : modules,
-    });
+    };
+    offer('panel', { ...partner, modules: row.permissions });
+    if (Object.values(modules).some(Boolean)) offer('operation', { ...partner, modules });
   }
   return workplaces;
 }
@@ -163,7 +164,7 @@ async function authenticateAccess(
   username: string,
   password: string,
   dbPool: Pool,
-  surface: Surface,
+  surface: Entry,
 ): Promise<OperationAuthResult | null> {
   const person = await authenticatePersonCredentials(environment, username, password, dbPool);
   if (!person) return null;
@@ -178,6 +179,29 @@ export function authenticateOperation(
   dbPool: Pool = defaultPool,
 ): Promise<OperationAuthResult | null> {
   return authenticateAccess(environment, username, password, dbPool, 'operation');
+}
+
+export async function authenticateUnifiedAccess(
+  environment: string,
+  username: string,
+  password: string,
+  operationEnabled: boolean,
+  preferredChannel: Surface = 'panel',
+  dbPool: Pool = defaultPool,
+): Promise<OperationAuthResult | null> {
+  const result = await authenticateAccess(environment, username, password, dbPool, 'unified');
+  if (!result) return null;
+  return selectUnitChannels(result, operationEnabled, preferredChannel);
+}
+
+export function selectUnitChannels(result: OperationAuthResult, operationEnabled: boolean, preferredChannel: Surface) {
+  // O dispositivo só desempata entre os canais já liberados para a mesma unidade.
+  const units = new Map<string, OperationWorkplace>();
+  for (const place of result.workplaces) {
+    if (!operationEnabled && place.channel === 'operation') continue;
+    if (!units.has(place.id) || place.channel === preferredChannel) units.set(place.id, place);
+  }
+  return units.size ? { ...result, workplaces: [...units.values()] } : null;
 }
 
 export function authenticatePanelAccess(
@@ -195,5 +219,6 @@ export function publicOperationWorkplace(workplace: OperationWorkplace) {
     kind: workplace.kind,
     name: workplace.name,
     role: workplace.role,
+    ...(workplace.channel && { channel: workplace.channel }),
   };
 }

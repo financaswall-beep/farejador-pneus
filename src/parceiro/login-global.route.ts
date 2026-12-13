@@ -1,14 +1,10 @@
 /**
- * PORTA ÚNICA DE LOGIN — /login (0095, decisão do dono 2026-06-11).
+ * Página /login e compatibilidade com clientes anteriores.
  *
- * Uma URL só pra rede inteira: a pessoa digita usuário+senha → o sistema acha a
- * CONTA dela (network.partner_people, username único na rede) → 1 loja entra
- * direto; N lojas devolve um ticket de 2 min e o front mostra "escolhe a loja"
- * (só as lojas DELA — papel de cada vínculo decide o que vê lá dentro).
- *
- * A tela de acesso da rede vive somente em /login. Os endpoints antigos por slug
- * continuam compatíveis para clientes instalados e primeiro acesso, mas a URL da
- * loja é apenas destino autenticado. A sessão emitida aqui é a MESMA do painel.
+ * O formulário atual usa /admin/api/auth/login com entry=unified e abre a
+ * sessão diretamente. A troca posterior fica em admin/workplace-switch.ts.
+ * Os endpoints /api/login e /api/login/escolher abaixo atendem somente lojas
+ * e preservam o fluxo anterior em duas etapas para clientes já instalados.
  *
  * Segurança (espelha o login por slug + endurece o global):
  *   - resposta ÚNICA 401 invalid_credentials (usuário inexistente, senha errada
@@ -64,6 +60,8 @@ async function sendStatic(reply: FastifyReply, file: string, type: string) {
 export async function registerLoginGlobalRoute(fastify: FastifyInstance): Promise<void> {
   // A página (pública, standalone — CSS embutido, sem tocar no painel).
   fastify.get('/login', async (_request, reply) => sendStatic(reply, 'login.html', 'text/html; charset=utf-8'));
+  fastify.get('/login-unidades.js', async (_request, reply) => sendStatic(reply, 'login-unidades.js', 'text/javascript; charset=utf-8'));
+  fastify.get('/login-unidades.css', async (_request, reply) => sendStatic(reply, 'login-unidades.css', 'text/css; charset=utf-8'));
   fastify.get('/login.js', async (_request, reply) => sendStatic(reply, 'login.js', 'text/javascript; charset=utf-8'));
   fastify.get('/login.css', async (_request, reply) => sendStatic(reply, 'login.css', 'text/css; charset=utf-8'));
   fastify.get('/assets/login-partner-hero-v1.webp', async (_request, reply) =>

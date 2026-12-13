@@ -11,6 +11,8 @@
 <link rel="stylesheet" href="/admin/painel/marketing-organic-results.css?v=20260930-results1" />
 <link rel="stylesheet" href="/admin/painel/marketing-publisher.css?v=20261113-carrossel1" />
 <link rel="stylesheet" href="/admin/painel/tailwind.css?v=20261125-catalog-stats" />
+<link rel="stylesheet" href="/login-unidades.css?v=20261213-troca1" />
+<script src="/login-unidades.js?v=20261213-troca1"></script>
 <style>
   #sino-dropdown{display:flex;flex-direction:column;max-height:calc(100dvh - 6rem)}
   #sino-dropdown>div{flex-shrink:0}
@@ -22,6 +24,22 @@
   #farejador-sidebar-nav::-webkit-scrollbar-track{background:transparent}
   #farejador-sidebar-nav::-webkit-scrollbar-thumb{background:rgba(110,231,183,.35);border-radius:999px}
   @media (min-width:768px) and (max-width:1350px){[data-topbar-command]{display:none!important}}
+  #farejador-topbar-inner [data-topbar-command]:has(.fj-unit-trigger){display:flex!important;flex:0 1 auto;min-width:0;max-width:20rem}
+  #farejador-topbar-inner .fj-unit-trigger{display:flex;align-items:center;gap:.5rem;max-width:100%;min-height:2.5rem;color:white}
+  #farejador-topbar-inner .fj-unit-trigger>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #farejador-topbar-inner .fj-unit-trigger::after{color:#6ee7b7}
+  @media(max-width:1350px){
+    #farejador-topbar-inner [data-topbar-command]:has(.fj-unit-trigger)>span,
+    #farejador-topbar-inner .fj-unit-trigger+p,
+    #farejador-topbar-inner:has(.fj-unit-trigger) label[data-mobile-hide]{display:none!important}
+    #farejador-topbar-inner [data-topbar-command]:has(.fj-unit-trigger){margin-right:auto;padding-right:0}
+  }
+  @media(min-width:768px) and (max-width:1080px){
+    #farejador-topbar-inner:has(.fj-unit-trigger)>button[data-mobile-hide]{font-size:0;gap:0}
+  }
+  @media(max-width:420px){
+    #farejador-topbar-inner:has(.fj-unit-trigger)>button:first-of-type{font-size:0;gap:0}
+  }
   @media (max-width: 767px){
     body>div[x-cloak]{display:block}
     #farejador-sidebar{position:fixed;z-index:60;left:0;right:0;bottom:0;width:100%;height:4.5rem;display:block;border-right:0;border-top:1px solid rgb(6 95 70)}
@@ -103,8 +121,8 @@
 <script src="/admin/painel/app.rede.canario.js?v=20260823-partner-canary1"></script>
 <script src="/admin/painel/app.unidade.kpis.js?v=20260723-rede-fix1"></script>
 <script src="/admin/painel/app.venda.modal.js?v=20261109-clientes1"></script>
-<script src="/admin/painel/app.api.js?v=20261019-sino1"></script>
-<script src="/admin/painel/app.partner-api.js?v=20261213-acesso-vendas"></script>
+<script src="/admin/painel/app.api.js?v=20261213-troca1"></script>
+<script src="/admin/painel/app.partner-api.js?v=20261213-troca1"></script>
 <script src="/admin/painel/app.partner-resumo.js?v=20261213-acesso-vendas"></script>
 <script src="/admin/painel/app.partner-retiradas.report.js?v=20261118-relatorio"></script>
 <script src="/admin/painel/app.partner-retiradas.js?v=20261118-relatorio"></script>
@@ -116,7 +134,7 @@
 <script src="/admin/painel/app.partner-compras.receipt.js?v=20260828-partner-purchases3"></script>
 <script src="/admin/painel/app.partner-logistica.js?v=20261212-retorno-fisico"></script>
 <script src="/admin/painel/app.partner-financeiro.js?v=20260824-partner-suite1"></script>
-<script src="/admin/painel/app.partner-colaboradores.js?v=20261213-acesso-vendas"></script>
+<script src="/admin/painel/app.partner-colaboradores.js?v=20261213-troca2"></script>
 <script src="/admin/painel/app.partner-colaboradores.finance.js?v=20260826-auditoria1"></script>
 <script src="/admin/painel/app.partner-colaboradores.permissions.js?v=20261213-acesso-vendas"></script>
 <script src="/admin/painel/app.colaboradores.performance.js?v=20260826-performance2"></script>
@@ -160,7 +178,7 @@
 <script src="/admin/painel/app.logistica.acoes.js?v=20260821-auditfix1"></script>
 <script src="/admin/painel/app.colaboradores.js?v=20260826-auditoria1"></script>
 <script src="/admin/painel/app.colaboradores.payroll.js?v=20260826-payroll2"></script>
-<script src="/admin/painel/app.colaboradores.gestao.js?v=20260826-auditoria1"></script>
+<script src="/admin/painel/app.colaboradores.gestao.js?v=20261213-troca2"></script>
 <script src="/admin/painel/app.colaboradores.permissions.js?v=20260826-permissions2"></script>
 <script src="/admin/painel/app.colaboradores.finance.js?v=20260826-matriz-pay1"></script>
 <script src="/admin/painel/app.sino.js?v=20261019-sino2"></script>
@@ -485,7 +503,7 @@
           <i data-lucide="network" class="h-5 w-5"></i>
         </span>
         <div class="min-w-0">
-          <p class="text-[11px] font-bold uppercase tracking-[0.12em] text-white">Central de rede</p>
+          <p class="text-[11px] font-bold uppercase tracking-[0.12em] text-white" id="matrix-unit-anchor"><span>Central de rede</span></p>
           <p class="mt-0.5 flex items-center gap-1.5 text-[10px] text-emerald-200/80">
             <span x-text="parceirosRede.length + ' unidades conectadas'"></span>
             <span class="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.95)]"></span>
@@ -497,7 +515,7 @@
         <span class="flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-900 text-emerald-300">
           <i data-lucide="store" class="h-5 w-5"></i>
         </span>
-        <div class="min-w-0"><p class="truncate text-[11px] font-bold uppercase tracking-[0.12em]" x-text="panelWorkplace?.name || 'Unidade'"></p><p class="mt-0.5 text-[10px] text-emerald-200/80">Painel da loja</p></div>
+        <div class="min-w-0"><p class="truncate text-[11px] font-bold uppercase tracking-[0.12em]" id="panel-unit-anchor"><span x-text="panelWorkplace?.name || 'Unidade'"></span></p><p class="mt-0.5 text-[10px] text-emerald-200/80">Painel da loja</p></div>
       </div>
 
       <label x-show="mockTopbar && isMatrixPanel()"
@@ -511,7 +529,7 @@
       </label>
 
       <!-- Nova venda (sem conversa: balcão / telefone / indicação) -->
-      <button x-show="isMatrixPanel() && adminUser?.role === 'owner'" @click="openWalkinModal()"
+      <button x-show="isMatrixPanel() && adminUser?.role === 'owner'" @click="openWalkinModal()" aria-label="Nova venda"
               :class="mockTopbar
                         ? 'ml-auto h-10 px-3.5 text-xs font-semibold bg-emerald-300 hover:bg-emerald-200 text-emerald-950 rounded-xl shadow-[0_0_18px_rgba(110,231,183,0.18)]'
                         : 'px-4 py-2 text-sm font-medium bg-gray-900 hover:bg-gray-800 text-white rounded-lg'"
@@ -521,7 +539,7 @@
       </button>
 
       <!-- Novo parceiro (cadastro na matriz — Etapa 1 onboarding) -->
-      <button x-show="isMatrixPanel() && adminUser?.role === 'owner'" @click="openPartnerModal()"
+      <button x-show="isMatrixPanel() && adminUser?.role === 'owner'" @click="openPartnerModal()" aria-label="Novo parceiro"
               :class="mockTopbar
                         ? 'h-10 px-3 text-xs border-emerald-700 bg-emerald-950 text-emerald-50 hover:border-emerald-500 rounded-xl'
                         : 'px-4 py-2 text-sm bg-white border-gray-200 hover:border-gray-300 text-gray-700 rounded-lg'"
@@ -531,7 +549,7 @@
       </button>
 
       <!-- Candidaturas (Etapa 3) -->
-      <button x-show="isMatrixPanel() && adminUser?.role === 'owner'" @click="openApplications()"
+      <button x-show="isMatrixPanel() && adminUser?.role === 'owner'" @click="openApplications()" aria-label="Candidaturas"
               :class="mockTopbar
                         ? 'h-10 px-3 text-xs border-emerald-700 bg-emerald-950 text-emerald-50 hover:border-emerald-500 rounded-xl'
                         : 'px-4 py-2 text-sm bg-white border-gray-200 hover:border-gray-300 text-gray-700 rounded-lg'"

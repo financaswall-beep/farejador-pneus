@@ -30,6 +30,7 @@ import { randomBytes } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { withPartnerContext } from './db.js';
 import { hashPassword, verifyPassword, fakeVerify, newSessionToken, hashSessionToken } from './password.js';
+import { invalidatePendingLogins, lockLocalPerson, revokeLocalSessions } from './local-credentials.js';
 import { PERMISSION_COLUMNS, permissionsForRole, type PermissionRow } from './permissions.js';
 import { pool } from '../persistence/db.js';
 import { createOperationProfile } from './operation-profile.js';
@@ -2928,7 +2929,7 @@ export async function createPartnerFuncionario(
   }
 }
 
-/** Reseta a senha de um login de funcionário da própria unidade (dono esqueceu = dono reseta). */
+/** O dono pode redefinir apenas credenciais exclusivas do funcionário desta unidade. */
 export async function resetPartnerFuncionarioPassword(
   ctx: PartnerContext,
   tokenId: string,
@@ -2939,34 +2940,31 @@ export async function resetPartnerFuncionarioPassword(
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const res = await client.query<{ person_id: string | null }>(
+    const personId = await lockLocalPerson(client, ctx, tokenId, true);
+    const res = await client.query(
       `UPDATE network.partner_access_tokens
           SET login_password_hash = $4, login_password_set_at = now()
         WHERE id = $1 AND environment = $2 AND partner_unit_id = $3
           AND role = 'funcionario' AND revoked_at IS NULL
-        RETURNING person_id`,
-      [tokenId, ctx.environment, ctx.partnerUnitId, passwordHash],
+          AND person_id IS NOT DISTINCT FROM $5`,
+      [tokenId, ctx.environment, ctx.partnerUnitId, passwordHash, personId],
     );
-    // Porta única (0095): a senha é DA PESSOA — atualiza a conta e espelha em
-    // qualquer outro vínculo dela (hoje funcionário tem 1 vínculo; o espelho é
-    // defesa pra quando existir multi-loja).
-    const personId = res.rows[0]?.person_id ?? null;
+    if (res.rowCount !== 1) {
+      await client.query('ROLLBACK');
+      return { reset: false };
+    }
     if (personId) {
       await client.query(
         `UPDATE network.partner_people
             SET password_hash = $2, password_set_at = now()
-          WHERE id = $1 AND revoked_at IS NULL`,
-        [personId, passwordHash],
-      );
-      await client.query(
-        `UPDATE network.partner_access_tokens
-            SET login_password_hash = $2, login_password_set_at = now()
-          WHERE person_id = $1 AND id <> $3 AND revoked_at IS NULL`,
-        [personId, passwordHash, tokenId],
+          WHERE id = $1 AND environment = $3 AND revoked_at IS NULL`,
+        [personId, passwordHash, ctx.environment],
       );
     }
+    await revokeLocalSessions(client, ctx.environment, tokenId);
     await client.query('COMMIT');
-    return { reset: (res.rowCount ?? 0) > 0 };
+    invalidatePendingLogins(ctx.environment, personId);
+    return { reset: true };
   } catch (err) {
     await client.query('ROLLBACK').catch(() => undefined);
     throw err;
@@ -3333,10 +3331,10 @@ export interface PartnerSessionResult {
 
 /** Emite uma sessão pra um login (token_id). Guarda só o hash; devolve o texto uma vez.
  *  Exportada pra porta única (0095): /api/login global emite sessão do vínculo escolhido. */
-export async function mintPartnerSession(environment: string, tokenId: string): Promise<PartnerSessionResult> {
+export async function mintPartnerSession(environment: string, tokenId: string, db: Pick<Pool, 'query'> = pool, until = Infinity): Promise<PartnerSessionResult> {
   const { token, hash } = newSessionToken();
-  const expiresAt = new Date(Date.now() + SESSION_TTL_DAYS * 24 * 60 * 60 * 1000).toISOString();
-  await pool.query(
+  const expiresAt = new Date(Math.min(until, Date.now() + SESSION_TTL_DAYS * 86_400_000)).toISOString();
+  await db.query(
     `INSERT INTO network.partner_sessions (environment, token_id, session_hash, expires_at)
      VALUES ($1, $2, $3, $4)`,
     [environment, tokenId, hash, expiresAt],
@@ -3390,18 +3388,16 @@ export async function authenticatePartnerLogin(
 }
 
 /**
- * Primeiro acesso do DONO: autenticado pelo TOKEN cru (que ele colou), define
- * usuário+senha do próprio login e já recebe uma sessão (não precisa redigitar).
- *
- * allowOverwrite=true SÓ quando a autenticação veio por token cru (posse do token
- * de ~48 chars = prova de recuperação do dono → pode re(definir) a senha). Por
- * sessão, allowOverwrite=false: só funciona se o login ainda não tem senha.
+ * Primeiro acesso ou recuperação local. O HTTP envia o código de acesso
+ * para revalidação na transação. Uma sessão só cadastra a primeira senha.
+ * Contas compartilhadas devem usar a troca pessoal com a senha atual.
  */
 export async function setOwnPartnerCredentials(
   ctx: PartnerContext,
   username: string,
   password: string,
   allowOverwrite: boolean,
+  accessCode?: string,
 ): Promise<PartnerSessionResult> {
   assertStrongNewPassword(password);
   const passwordHash = await hashPassword(password);
@@ -3410,8 +3406,9 @@ export async function setOwnPartnerCredentials(
   try {
     await client.query('BEGIN');
 
-    // 1) O vínculo desta unidade (regra de overwrite intacta: só token cru sobrescreve).
-    const res = await client.query<{ person_id: string | null }>(
+    let personId = await lockLocalPerson(client, ctx, ctx.tokenId, false);
+    // O código pode ter sido consumido ou substituído desde o preHandler.
+    const res = await client.query(
       `UPDATE network.partner_access_tokens
           SET login_username = $4, login_password_hash = $5,
               login_password_set_at = now(),
@@ -3420,26 +3417,22 @@ export async function setOwnPartnerCredentials(
                 THEN recovery_token_consumed_at ELSE COALESCE(recovery_token_consumed_at,now()) END
         WHERE id = $1 AND environment = $2 AND partner_unit_id = $3
           AND revoked_at IS NULL
+          AND person_id IS NOT DISTINCT FROM $7
           AND ($6 OR login_password_hash IS NULL)
-        RETURNING person_id`,
-      [ctx.tokenId, ctx.environment, ctx.partnerUnitId, cleanUsername, passwordHash, allowOverwrite],
+          AND ($8::text IS NULL OR (raw_access_consumed_at IS NULL AND token_hash=$8)
+               OR (recovery_token_consumed_at IS NULL AND recovery_token_hash=$8))`,
+      [ctx.tokenId, ctx.environment, ctx.partnerUnitId, cleanUsername, passwordHash, allowOverwrite,
+       personId, accessCode === undefined ? null : hashSessionToken(accessCode)],
     );
-    if ((res.rowCount ?? 0) !== 1) {
-      // Login já tinha senha e a chamada veio por sessão (não por token cru).
-      await client.query('ROLLBACK');
-      throw new PartnerCredentialsAlreadySetError();
-    }
+    if (res.rowCount !== 1) throw new PartnerCredentialsAlreadySetError();
 
-    // 2) A PESSOA (porta única, 0095): a conta global carrega o username+senha.
-    //    Username já de outra pessoa → 23505 no índice global → username_taken
-    //    (fusão de contas NUNCA acontece em runtime; só no backfill auditado).
-    let personId = res.rows[0]!.person_id;
+    // A unicidade global impede a fusão de contas em tempo de execução.
     if (personId) {
       await client.query(
         `UPDATE network.partner_people
             SET username = $2, password_hash = $3, password_set_at = now()
-          WHERE id = $1 AND revoked_at IS NULL`,
-        [personId, cleanUsername, passwordHash],
+          WHERE id = $1 AND environment = $4 AND revoked_at IS NULL`,
+        [personId, cleanUsername, passwordHash, ctx.environment],
       );
     } else {
       const created = await client.query<{ id: string }>(
@@ -3455,16 +3448,11 @@ export async function setOwnPartnerCredentials(
       );
     }
 
-    // 3) Espelha nos OUTROS vínculos da pessoa: UMA senha/usuário em todas as lojas
-    //    (o login por slug lê a linha — fica coerente com a porta única).
-    await client.query(
-      `UPDATE network.partner_access_tokens
-          SET login_username = $2, login_password_hash = $3, login_password_set_at = now()
-        WHERE person_id = $1 AND id <> $4 AND revoked_at IS NULL`,
-      [personId, cleanUsername, passwordHash, ctx.tokenId],
-    );
-
+    await revokeLocalSessions(client, ctx.environment, ctx.tokenId);
+    const session = await mintPartnerSession(ctx.environment, ctx.tokenId, client);
     await client.query('COMMIT');
+    invalidatePendingLogins(ctx.environment, personId);
+    return session;
   } catch (err) {
     await client.query('ROLLBACK').catch(() => undefined);
     if (isUsernameConflict(err)) throw new PartnerUsernameConflictError();
@@ -3472,7 +3460,6 @@ export async function setOwnPartnerCredentials(
   } finally {
     client.release();
   }
-  return mintPartnerSession(ctx.environment, ctx.tokenId);
 }
 
 /** Tentou definir credenciais por sessão num login que já tem senha — use o reset. */

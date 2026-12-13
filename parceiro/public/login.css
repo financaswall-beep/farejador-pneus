@@ -50,6 +50,16 @@ button { -webkit-tap-highlight-color: transparent; }
   gap: 13px;
 }
 
+.brand::before {
+  content: "";
+  position: absolute;
+  inset: -8px -15px -8px -8px;
+  border-radius: 20px;
+  background: rgba(255,255,255,.94);
+  box-shadow: 0 5px 20px #022c2212;
+  z-index: -1;
+}
+.brand { isolation: isolate; }
 .brand-mark {
   display: grid;
   place-items: center;
@@ -81,14 +91,6 @@ button { -webkit-tap-highlight-color: transparent; }
 .hero-copy h2 span { color: var(--green-700); }
 .hero-subtitle { max-width: 570px; margin: 18px 0 0; color: #353c39; font-size: clamp(14px, 1.2vw, 18px); line-height: 1.5; }
 
-.benefits { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 760px; margin: 28px 0 0; padding: 0; list-style: none; }
-.benefits li { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 0 17px; border-left: 1px solid rgba(100,116,109,.28); color: #303633; font-size: 11px; line-height: 1.35; }
-.benefits li:first-child { padding-left: 0; border-left: 0; }
-.benefits li:last-child { padding-right: 0; }
-.benefits strong { display: block; font-weight: 760; }
-.benefit-icon { display: grid; flex: 0 0 auto; place-items: center; width: 38px; height: 38px; border: 1px solid rgba(4,120,87,.28); border-radius: 12px; color: var(--green-700); background: rgba(255,255,255,.74); box-shadow: 0 8px 18px rgba(2,44,34,.06); }
-.benefit-icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
-
 .auth-region { display: flex; align-items: center; justify-content: center; min-height: 100vh; min-height: 100svh; padding: clamp(26px,5vh,62px) clamp(24px,4vw,68px) clamp(26px,5vh,62px) 12px; overflow: auto; }
 .card { width: min(100%,500px); padding: clamp(30px,4vw,52px); border: 1px solid rgba(209,218,214,.92); border-radius: 27px; background: rgba(255,255,255,.965); box-shadow: 0 28px 80px rgba(28,45,38,.13), 0 8px 24px rgba(28,45,38,.07), inset 0 1px 0 #fff; backdrop-filter: blur(10px); }
 .card-head { margin-bottom: 28px; }
@@ -97,6 +99,7 @@ h1 { margin: 0; font-size: clamp(30px,2.8vw,41px); line-height: 1.08; letter-spa
 .sub { max-width: 370px; margin: 14px 0 0; color: var(--muted); font-size: 14px; line-height: 1.65; }
 
 .auth-form { display: grid; gap: 17px; }
+.field, .input-wrap, input, .card { min-width: 0; }
 .field { display: grid; gap: 8px; }
 label { color: #222725; font-size: 12px; font-weight: 760; }
 input { width: 100%; height: 54px; padding: 0 16px; border: 1px solid #cfd7d3; border-radius: 11px; outline: 0; color: var(--ink); background: #fff; transition: border-color .18s ease, box-shadow .18s ease; }
@@ -127,19 +130,14 @@ input:focus { border-color: var(--green-700); box-shadow: 0 0 0 4px rgba(16,185,
 .text-button, .back-button { width: 100%; padding: 3px 8px; border: 0; color: var(--green-700); background: none; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .back-button { margin-top: 12px; color: var(--muted); }
 .text-button:hover, .back-button:hover { color: var(--green-900); }
-.operation-access { display: block; padding: 5px 8px 0; color: var(--green-800); font-size: 12px; font-weight: 720; text-align: center; text-decoration: none; }
-.operation-access:hover { color: var(--green-950); text-decoration: underline; text-underline-offset: 3px; }
-
-#form-primeiro, #escolha { display: none; }
-.first-form { padding-right: 0; }
-.notice { margin: 0; padding: 12px 14px; border: 1px solid #a7dbc6; border-radius: 11px; color: #075c45; background: #eefbf5; font-size: 12px; line-height: 1.5; }
+#form-primeiro { display: none; }
 .erro { min-height: 18px; margin: 13px 0 0; color: #be123c; font-size: 12px; line-height: 1.45; text-align: center; }
-.loja-btn { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; margin-top: 11px; padding: 14px 15px; border: 1px solid #d4dcd8; border-radius: 12px; color: var(--ink); text-align: left; background: #fff; cursor: pointer; }
-.loja-btn:hover { border-color: var(--green-700); background: #f3faf7; }
-.loja-btn:disabled { opacity: .6; cursor: wait; }
-.loja-nome { font-weight: 760; }
-.loja-papel { padding: 4px 10px; border-radius: 999px; color: var(--green-800); background: #e7f7f0; font-size: 11px; font-weight: 760; white-space: nowrap; }
+.erro:empty { display: none; }
+#titulo-acesso:focus { outline: none; }
+.text-button, .back-button { min-height: 44px; font-weight: 650; }
+button:disabled { cursor: wait; opacity: .6; }
 
+.first-access-active .card { padding-block: clamp(25px, 4vh, 40px); }
 .card-footer { margin-top: 20px; }
 .secure-copy { display: grid; grid-template-columns: 1fr auto auto 1fr; align-items: center; gap: 10px; color: #78817d; }
 .secure-copy span { height: 1px; background: #e1e6e3; }
@@ -150,15 +148,51 @@ input:focus { border-color: var(--green-700); box-shadow: 0 0 0 4px rgba(16,185,
 @media (max-width: 1180px) {
   .login-shell { grid-template-columns: minmax(0,1fr) minmax(400px,44vw); }
   .auth-region { padding-right: 28px; }
-  .benefits { grid-template-columns: repeat(2,minmax(0,190px)); row-gap: 14px; }
-  .benefits li:nth-child(3) { padding-left: 0; border-left: 0; }
+}
+
+@media (max-width: 850px) {
+  body { background: #eff4f1; }
+  .login-shell { display: block; background-position: 35% top; background-color: #eff4f1; background-size: auto clamp(320px,46vh,550px); }
+  .login-shell::after { background: linear-gradient(180deg,transparent 0%, #eff4f1 98%); height: clamp(320px,46vh,550px); }
+  .visual-panel { min-height: clamp(215px,30svh,355px); }
+  .hero-copy { display: none; }
+  .brand { left: max(20px,calc(50% - 245px)); top: 25px; }
+  .auth-region { min-height: auto; padding: 0 16px 28px; overflow: visible; }
+  .card { padding: 34px; border-radius: 24px; }
+  .card-kicker { display: none; }
+  input { font-size: 16px; }
+  .first-access-active .visual-panel { min-height: clamp(135px, 18svh, 225px); }
+}
+@media (max-width: 520px) {
+  .brand { top: 18px; left: 18px; gap: 10px; }
+  .brand-mark { width: 46px; height: 46px; font-size: 19px; border-radius: 13px; }
+  .brand-copy strong { font-size: 16px; }
+  .brand-copy small { font-size: 9px; }
+  .visual-panel { min-height: clamp(132px,27svh,245px); }
+  .brand::before { inset: -6px -11px -6px -6px; border-radius: 17px; }
+  .first-access-active .visual-panel, .choosing .visual-panel { min-height: 90px; }
+  .auth-region { padding: 0 12px 18px; }
+  .card { padding: 25px 20px 19px; border-radius: 21px; }
+  .card-head { margin-bottom: 20px; }
+  .sub { margin-top: 8px; line-height: 1.45; }
+  .auth-form { gap: 14px; }
+  input { height: 50px; }
+  .primary-button { min-height: 52px; }
+  .card-footer, .legal { margin-top: 12px; }
+}
+@media (max-width: 370px) {
+  .card { padding: 21px 15px 16px; }
+  .visual-panel { min-height: clamp(114px,20svh,170px); }
+}
+@media (max-height: 510px) and (max-width: 850px) {
+  .visual-panel { min-height: 90px; }
+  .login-shell { background-size: cover; }
 }
 
 @media (max-height: 760px) and (min-width: 851px) {
   .brand { top: 24px; }
   .hero-copy { bottom: 24px; }
   .hero-subtitle { margin-top: 10px; }
-  .benefits { margin-top: 16px; }
   .card { padding-top: 31px; padding-bottom: 31px; }
   .card-head { margin-bottom: 22px; }
   .card-footer { margin-top: 15px; }

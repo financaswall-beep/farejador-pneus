@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { env } from '../../shared/config/env.js';
@@ -39,17 +40,19 @@ function tooMany(reply: FastifyReply, key: string) {
     .status(429).send({ error: 'too_many_attempts' });
 }
 
-async function issueOperationSession(
+export async function issueOperationSession(
   environment: 'prod' | 'test',
   personId: string,
   username: string,
   workplace: OperationWorkplace,
+  client?: PoolClient,
+  until?: number,
 ) {
   if (workplace.kind === 'matrix') {
     const session = await mintCaixaSessionForPerson(
       environment,
       personId,
-      workplace.collaboratorId,
+      workplace.collaboratorId, client, until,
     );
     if (!session) return null;
     return {
@@ -62,7 +65,7 @@ async function issueOperationSession(
       ...session,
     };
   }
-  const session = await mintPartnerSession(environment, workplace.tokenId);
+  const session = await mintPartnerSession(environment, workplace.tokenId, client, until);
   return {
     mode: 'direct' as const,
     scope: 'partner' as const,

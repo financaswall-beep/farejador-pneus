@@ -48,7 +48,7 @@ mustMatch(
 mustMatch(
   'o login de parceiro emite ps_ e conserva slug/escopo',
   operationLogin,
-  /mintPartnerSession\(environment,\s*workplace\.tokenId\)[\s\S]*?scope:\s*'partner'[\s\S]*?slug:\s*workplace\.slug/,
+  /mintPartnerSession\(environment,\s*workplace\.tokenId,\s*client,\s*until\)[\s\S]*?scope:\s*'partner'[\s\S]*?slug:\s*workplace\.slug/,
 );
 mustMatch(
   'a sessao do Caixa continua exclusiva do prefixo cs_',

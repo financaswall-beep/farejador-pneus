@@ -262,11 +262,13 @@ window.PAINEL_MODULES.colaboradoresGestao = function () {
         const action = dialog.kind === 'password' ? 'trocar a senha'
           : dialog.kind === 'revoke' ? 'revogar'
             : dialog.kind === 'close-payroll' ? 'fechar a folha' : 'confirmar o pagamento';
-        const message = err.message === 'last_owner_required'
-          ? 'Não é possível revogar o último proprietário da Matriz.'
-          : err.message === 'payroll_has_unassigned_events'
-            ? 'Existem vendas ou entregas comissionáveis sem responsável. Corrija as atribuições antes de fechar.'
-            : `Não consegui ${action} (${err.message}).`;
+        const message = err.message === 'personal_password_required'
+          ? 'Esta senha é pessoal. A própria pessoa deve alterá-la no perfil com a senha atual.'
+          : err.message === 'last_owner_required'
+            ? 'Não é possível revogar o último proprietário da Matriz.'
+            : err.message === 'payroll_has_unassigned_events'
+              ? 'Existem vendas ou entregas comissionáveis sem responsável. Corrija as atribuições antes de fechar.'
+              : `Não consegui ${action} (${err.message}).`;
         this.colabDialog.error = message;
         this.colabMsg = { ok: false, text: message };
       } finally {

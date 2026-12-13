@@ -113,6 +113,7 @@
     return [currentToken, scope(), slug(), stored(keys.user)].join('|');
   }
   function clearSession() {
+    window.FarejadorUnits?.unmount();
     Caixa.matrixDeliveries?.reset();
     Caixa.matrixCatalogMetal?.reset();
     Caixa.matrixStock?.reset();
@@ -149,11 +150,9 @@
       storage.setItem('farejador_partner_token_' + payload.slug, payload.session_token);
     }
   }
-
   function scope() { return stored(keys.scope) || 'matrix'; }
   function slug() { return stored(keys.slug); }
   function isPartner() { return scope() === 'partner' && Boolean(slug()); }
-
   function operationPath(resource, matrixPath) {
     if (isPartner()) return '/parceiro/' + encodeURIComponent(slug()) + '/api/' + resource;
     return matrixPath || '/api/caixa/' + resource;
@@ -190,13 +189,14 @@
     if (Caixa.applyModuleNavigation) Caixa.applyModuleNavigation();
     const initialTab = Caixa.initialOperationTab ? Caixa.initialOperationTab() : 'cash';
     Caixa.showTab(initialTab);
+    Caixa.mountUnitSwitcher?.();
     if (initialTab === 'sales') void Caixa.loadSales();
     else if (initialTab === 'catalog' && Caixa.loadOperationCatalog) void Caixa.loadOperationCatalog(); else if (initialTab === 'stock' && Caixa.loadStock) void Caixa.loadStock();
     else if (initialTab === 'pickups' && Caixa.loadPickups) void Caixa.loadPickups(); else if (initialTab === 'deliveries' && Caixa.loadDeliveries) void Caixa.loadDeliveries(); else if (initialTab === 'finance' && Caixa.loadFinance) void Caixa.loadFinance();
     else if (initialTab === 'cash') void Caixa.loadCatalog();
   }
-
   function showLogin(message) {
+    window.FarejadorUnits?.unmount();
     if (Caixa.partnerHome) Caixa.partnerHome.reset();
     elements.sessionView.classList.add('hidden');
     elements.loginView.classList.remove('hidden');

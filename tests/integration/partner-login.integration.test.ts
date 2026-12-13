@@ -16,8 +16,9 @@
  * Banco efêmero (testcontainers) — morre no afterAll. Não toca bot/atendente.
  */
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { startPostgres, stopPostgres, type IntegrationDb } from './helpers/postgres';
+import Fastify from 'fastify';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { buildRestrictedConnectionString, startPostgres, stopPostgres, type IntegrationDb } from './helpers/postgres';
 import { createPartnerFixture } from './helpers/partner-fixtures';
 
 let db: IntegrationDb;
@@ -31,6 +32,8 @@ const acessoVendas = {
 beforeAll(async () => {
   db = await startPostgres();
   process.env.DATABASE_URL = db.connectionString;
+  process.env.PARTNER_DATABASE_URL = buildRestrictedConnectionString(db.connectionString);
+  process.env.DATABASE_SSL = 'false';
   process.env.FAREJADOR_ENV = 'test';
   process.env.NODE_ENV = 'test';
   process.env.CHATWOOT_HMAC_SECRET = 'test-secret-not-used-here';
@@ -38,7 +41,11 @@ beforeAll(async () => {
 }, 180_000);
 
 afterAll(async () => {
-  if (db) await stopPostgres(db);
+  if (!db) return;
+  const { partnerPool } = await import('../../src/parceiro/db.js');
+  const { pool } = await import('../../src/persistence/db.js');
+  await Promise.all([partnerPool.end(), pool.end()]);
+  await stopPostgres(db);
 });
 
 async function importQueries() {
@@ -286,6 +293,119 @@ describe('Login — isolamento entre unidades', () => {
     // mesmo usuário+senha, mas no slug da unidade B → não loga
     expect(await q.authenticatePartnerLogin('test', b.slug, 'soa', 'senha-segura-123')).toBeNull();
   });
+});
+
+describe('Credenciais locais e conta pessoal', () => {
+  const app = Fastify();
+  const password = 'senha-inicial-123';
+  const next = 'senha-atualizada-456';
+  beforeAll(async () => {
+    const { registerParceiroRoute } = await import('../../src/parceiro/route.js');
+    await registerParceiroRoute(app);
+  });
+  afterAll(async () => { await app.close(); });
+
+  it.each(['loja', 'matriz'])('nem dono nem código local redefinem a conta com outro vínculo em %s', async (scope) => {
+    const q = await importQueries();
+    const auth = await importAuth();
+    const f = await createPartnerFixture(db.pool);
+    const username = 'compartilhado.' + scope;
+    const created = await q.createPartnerFuncionario(f.ctx, null, username, password, acessoVendas);
+    const login = await q.authenticatePartnerLogin('test', f.slug, username, password);
+    const code = 'recuperacao-' + f.slug;
+    const token = await db.pool.query<{ person_id: string }>(
+      `UPDATE network.partner_access_tokens SET recovery_token_hash=network.hash_partner_token($2)
+        WHERE id=$1 RETURNING person_id`, [created.id, code],
+    );
+    const personId = token.rows[0]!.person_id;
+    if (scope === 'loja') {
+      const other = await createPartnerFixture(db.pool);
+      await db.pool.query('UPDATE network.partner_access_tokens SET person_id=$2 WHERE id=$1', [other.tokenId, personId]);
+    } else {
+      await db.pool.query(
+        `INSERT INTO network.matriz_collaborators (environment,person_id,display_name,job,job_title,work_area)
+         VALUES ('test',$1,'Apoio','colaborador','Auxiliar','other')`, [personId],
+      );
+    }
+
+    const base = `/parceiro/${f.slug}/api/`;
+    for (const [url, bearer, payload] of [
+      [base + `funcionarios/${created.id}/reset-senha`, f.tokenPlain, { password: next }],
+      [base + 'set-credentials', code, { username: 'alterado.' + scope, password: next }],
+    ] as const) {
+      const response = await app.inject({ method: 'POST', url, headers: { authorization: 'Bearer ' + bearer }, payload });
+      expect(response.statusCode).toBe(409);
+      expect(response.json()).toEqual({ error: 'personal_password_required' });
+    }
+    expect(await auth.authenticatePartnerToken(f.slug, code)).not.toBeNull();
+    expect(await auth.authenticatePartnerSession(f.slug, login!.session_token)).not.toBeNull();
+    expect(await q.authenticatePartnerLogin('test', f.slug, username, password)).not.toBeNull();
+    expect(await q.authenticatePartnerLogin('test', f.slug, username, next)).toBeNull();
+  });
+
+  it('permite reset local com outro vínculo revogado e encerra sessões antigas', async () => {
+    const q = await importQueries();
+    const auth = await importAuth();
+    const f = await createPartnerFixture(db.pool);
+    const other = await createPartnerFixture(db.pool, { revokeToken: true });
+    const created = await q.createPartnerFuncionario(f.ctx, null, 'reset.local', password, acessoVendas);
+    await db.pool.query(`UPDATE network.partner_access_tokens SET person_id=(
+        SELECT person_id FROM network.partner_access_tokens WHERE id=$1) WHERE id=$2`, [created.id, other.tokenId]);
+    const old = await q.authenticatePartnerLogin('test', f.slug, created.username, password);
+    expect(await q.resetPartnerFuncionarioPassword(other.ctx, created.id, next)).toEqual({ reset: false });
+    expect(await q.resetPartnerFuncionarioPassword(f.ctx, created.id, next)).toEqual({ reset: true });
+    expect(await auth.authenticatePartnerSession(f.slug, old!.session_token)).toBeNull();
+    expect(await q.authenticatePartnerLogin('test', f.slug, created.username, password)).toBeNull();
+    expect(await q.authenticatePartnerLogin('test', f.slug, created.username, next)).not.toBeNull();
+  });
+
+  it('consome o código só uma vez e preserva apenas a nova sessão ao recuperar acesso', async () => {
+    const q = await importQueries();
+    const auth = await importAuth();
+    const f = await createPartnerFixture(db.pool);
+    const old = await q.setOwnPartnerCredentials(f.ctx, 'dono.recupera', password, true, f.tokenPlain);
+    const code = 'novo-codigo-' + f.slug;
+    await db.pool.query('UPDATE network.partner_access_tokens SET recovery_token_hash=network.hash_partner_token($2) WHERE id=$1',
+      [f.tokenId, code]);
+    const results = await Promise.allSettled([
+      q.setOwnPartnerCredentials(f.ctx, 'dono.recupera', next, true, code),
+      q.setOwnPartnerCredentials(f.ctx, 'dono.recupera', next, true, code),
+    ]);
+    const valid = results.filter(r => r.status === 'fulfilled');
+    expect(valid).toHaveLength(1);
+    expect(results.find(r => r.status === 'rejected')?.reason).toMatchObject({ code: 'credentials_already_set' });
+    expect(await auth.authenticatePartnerSession(f.slug, old.session_token)).toBeNull();
+    expect(await auth.authenticatePartnerSession(f.slug, valid[0]!.value.session_token)).not.toBeNull();
+    expect(await auth.authenticatePartnerToken(f.slug, code)).toBeNull();
+  });
+
+  it('reconfere vínculos depois de aguardar uma inclusão concorrente na Matriz', async () => {
+    const q = await importQueries();
+    const f = await createPartnerFixture(db.pool);
+    const created = await q.createPartnerFuncionario(f.ctx, null, 'conta.concorrente', password, acessoVendas);
+    const tx = await db.pool.connect();
+    try {
+      await tx.query('BEGIN');
+      await tx.query(
+        `INSERT INTO network.matriz_collaborators (environment,person_id,display_name,job,job_title,work_area)
+         SELECT environment,person_id,'Apoio','colaborador','Auxiliar','other'
+           FROM network.partner_access_tokens WHERE id=$1`, [created.id],
+      );
+      const reset = q.resetPartnerFuncionarioPassword(f.ctx, created.id, next);
+      await vi.waitFor(async () => {
+        const { rows } = await tx.query('SELECT 1 FROM pg_stat_activity WHERE pg_backend_pid()=ANY(pg_blocking_pids(pid))');
+        expect(rows.length).toBeGreaterThan(0);
+      }, { timeout: 8000 });
+      await tx.query('COMMIT');
+      await expect(reset).rejects.toMatchObject({ code: 'personal_password_required' });
+    } catch (err) {
+      await tx.query('ROLLBACK');
+      throw err;
+    } finally {
+      tx.release();
+    }
+    expect(await q.authenticatePartnerLogin('test', f.slug, created.username, password)).not.toBeNull();
+  }, 15_000);
 });
 
 // ── 8. set-credentials por sessão num login que já tem senha → erro ─────────

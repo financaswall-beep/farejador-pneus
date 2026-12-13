@@ -52,9 +52,10 @@ async function insertSession(
   db: Pick<Pool, 'query'> | Pick<PoolClient, 'query'>,
   environment: 'prod' | 'test',
   personId: string,
+  until = Infinity,
 ): Promise<{ sessionToken: string; expiresAt: string }> {
   const { token, hash } = newAdminSessionToken();
-  const expiresAt = new Date(Date.now() + ADMIN_SESSION_TTL_SECONDS * 1000).toISOString();
+  const expiresAt = new Date(Math.min(until, Date.now() + ADMIN_SESSION_TTL_SECONDS * 1000)).toISOString();
   await db.query(
     `INSERT INTO network.matriz_staff_sessions (environment, person_id, session_hash, expires_at)
      VALUES ($1, $2, $3, $4)`,
@@ -122,7 +123,8 @@ export async function mintMatrizAdminSessionForPerson(
   environment: 'prod' | 'test',
   personId: string,
   collaboratorId: string,
-  dbPool: Pool = defaultPool,
+  dbPool: Pick<Pool, 'query'> = defaultPool,
+  until = Infinity,
 ): Promise<MatrizAdminLoginResult | null> {
   const result = await dbPool.query<{
     collaborator_id: string;
@@ -148,7 +150,7 @@ export async function mintMatrizAdminSessionForPerson(
   );
   const row = result.rows[0];
   if (!row) return null;
-  const session = await insertSession(dbPool, environment, personId);
+  const session = await insertSession(dbPool, environment, personId, until);
   return {
     ...session,
     context: {

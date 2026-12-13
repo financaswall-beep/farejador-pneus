@@ -108,7 +108,7 @@
     renderConnection();
     C.partnerOrientation?.start();
     const name = data.display_name || C.stored(C.keys.name) || data.username;
-    id('operator').textContent = name ? 'Vendedor: ' + name : '';
+    id('operator').textContent = name ? (data.role === 'owner' ? 'Proprietário: ' : 'Vendedor: ') + name : '';
     id('store').textContent = data.store_name || data.unit_name || C.stored(C.keys.store) || 'Minha loja';
     id('store').title = id('store').textContent;
     id('profile').setAttribute('aria-label', 'Meu perfil — ' + (data.display_name || C.stored(C.keys.name) || 'Operador'));
@@ -208,5 +208,5 @@
   window.addEventListener?.('online', renderConnection);
   window.addEventListener?.('offline', renderConnection);
   document.getElementById('nav-partner-home').addEventListener('click', () => open('partner-home'));
-  C.partnerHome = { paintAvatar, start, sync, reset, render, open, refresh, currentTab: () => tab };
+  C.partnerHome = { paintAvatar, start, sync, reset, render, open, refresh, busy, currentTab: () => tab };
 }());

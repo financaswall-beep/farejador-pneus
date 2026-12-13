@@ -123,8 +123,12 @@
       const result = await operation(() => version === generation && session === C.sessionFingerprint());
       if (version === generation && session === C.sessionFingerprint()) { saving = false; await success(result); }
     } catch (failure) {
-      if (version === generation && session === C.sessionFingerprint()) notice.textContent = failure?.message === 'username_taken'
-        ? 'Esse login já está em uso. Escolha outro.' : failure?.status === 403 ? 'Apenas o dono pode alterar estes dados.' : 'Não consegui salvar. Confira os dados e tente novamente.';
+      if (version === generation && session === C.sessionFingerprint()) {
+        notice.textContent = failure?.message === 'personal_password_required'
+          ? 'Esta senha é pessoal. A própria pessoa deve alterá-la no perfil com a senha atual.'
+          : failure?.message === 'username_taken' ? 'Esse login já está em uso. Escolha outro.'
+            : failure?.status === 403 ? 'Apenas o dono pode alterar estes dados.' : 'Não consegui salvar. Confira os dados e tente novamente.';
+      }
     } finally {
       if (version === generation && session === C.sessionFingerprint()) { saving = false; controls.forEach((control, index) => { control.disabled = previous[index]; }); }
     }

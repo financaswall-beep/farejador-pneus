@@ -1,3 +1,5 @@
+import type { PoolClient } from 'pg';
+import { lastUnit, registerUnitRoutes, unitAccess } from './workplace-switch.js';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { env } from '../shared/config/env.js';
@@ -29,12 +31,14 @@ import {
 import { mintPartnerSession } from '../parceiro/queries.js';
 import {
   authenticatePanelAccess,
+  authenticateUnifiedAccess,
   listOperationWorkplaces,
   publicOperationWorkplace,
   resolveTicketWorkplace,
   type OperationWorkplace,
 } from './caixa/operation-auth.js';
 import { consumePanelLoginTicket, newPanelLoginTicket } from './panel-login-ticket.js';
+import { issueOperationSession } from './caixa/route-operation-login.js';
 import { matrixPanelModules } from './panel-modules.js';
 
 const LOGIN_WINDOW_MS = 5 * 60 * 1000;
@@ -43,8 +47,15 @@ const LOGIN_MAX_PER_IP = 20;
 const BOOTSTRAP_MAX_PER_IP = 5;
 
 const usernameField = z.string().trim().min(3).max(60).regex(/^[a-zA-Z0-9._-]+$/);
-const loginSchema = z.object({ username: usernameField, password: z.string().min(1).max(200) });
+const channelField = z.enum(['panel', 'operation']).optional();
+const loginSchema = z.object({
+  username: usernameField, password: z.string().min(1).max(200),
+  entry: z.literal('unified').optional(),
+  preferred_channel: channelField,
+  matrix_return: z.literal(true).optional(),
+});
 const workplaceSchema = z.object({
+  channel: channelField,
   ticket: z.string().regex(/^pt_[a-f0-9]{64}$/),
   workplace_id: z.string().min(1).max(100).regex(/^(matrix|partner:[a-z0-9-]+)$/),
 });
@@ -81,37 +92,49 @@ function tooMany(reply: FastifyReply, key: string) {
     .status(429).send({ error: 'too_many_attempts' });
 }
 
-async function issuePanelSession(
-  reply: FastifyReply,
-  personId: string,
-  username: string,
-  workplace: OperationWorkplace,
+// Só publica cookie e dados da nova sessão após a transação da troca confirmar.
+async function prepareSession(
+  personId: string, username: string, workplace: OperationWorkplace,
+  client?: PoolClient, until?: number,
 ) {
+  if (workplace.channel === 'operation') {
+    if (!env.OPERACAO_LOJA_PORTAL) return null;
+    const session = await issueOperationSession(env.FAREJADOR_ENV, personId, username, workplace, client, until);
+    if (!session) return null;
+    return { credential: session.session_token, body: { ...session, channel: workplace.channel } };
+  }
   if (workplace.kind === 'matrix') {
     const result = await mintMatrizAdminSessionForPerson(
-      env.FAREJADOR_ENV, personId, workplace.collaboratorId,
+      env.FAREJADOR_ENV, personId, workplace.collaboratorId, client, until,
     );
     if (!result) return null;
-    setSessionCookie(reply, result.sessionToken);
-    return {
-      mode: 'direct' as const, scope: 'matrix' as const,
+    return { credential: result.sessionToken, body: {
+      mode: 'direct' as const, scope: 'matrix' as const, channel: workplace.channel,
       workplace: publicOperationWorkplace(workplace),
-       modules: result.context.modules ?? matrixPanelModules(result.context.role), user: publicUser(result),
-    };
+      modules: result.context.modules ?? matrixPanelModules(result.context.role), user: publicUser(result),
+    } };
   }
-  clearSessionCookie(reply);
-  const session = await mintPartnerSession(env.FAREJADOR_ENV, workplace.tokenId);
-  return {
-    mode: 'direct' as const, scope: 'partner' as const,
+  const session = await mintPartnerSession(env.FAREJADOR_ENV, workplace.tokenId, client, until);
+  return { credential: session.session_token, body: {
+    mode: 'direct' as const, scope: 'partner' as const, channel: workplace.channel,
     workplace: publicOperationWorkplace(workplace), slug: workplace.slug,
     store_name: workplace.name, session_token: session.session_token,
     expires_at: session.expires_at, modules: workplace.modules,
     modern_panel_enabled: workplace.modernPanelEnabled,
     user: { display_name: workplace.displayName, username, role: workplace.role },
-  };
+  } };
+}
+
+function publishSession(
+  reply: FastifyReply, session: NonNullable<Awaited<ReturnType<typeof prepareSession>>>, access?: string,
+) {
+  if (session.credential.startsWith('ms_')) setSessionCookie(reply, session.credential);
+  else clearSessionCookie(reply);
+  return reply.status(200).send({ ...session.body, unit_access: access });
 }
 
 export async function registerAdminLoginRoute(fastify: FastifyInstance): Promise<void> {
+  registerUnitRoutes(fastify, prepareSession, publishSession);
   fastify.get('/admin/api/auth/status', async (_request, reply) => {
     reply.header('Cache-Control', 'no-store');
     return reply.status(200).send({ bootstrap_required: !(await hasMatrizOwner()) });
@@ -163,11 +186,12 @@ export async function registerAdminLoginRoute(fastify: FastifyInstance): Promise
     const userKey = `admin-login:user:${parsed.data.username.toLowerCase()}`;
     if (rateLimitBlocked(userKey, LOGIN_MAX_PER_USER)) return tooMany(reply, userKey);
 
-    const result = await authenticatePanelAccess(
-      env.FAREJADOR_ENV,
-      parsed.data.username,
-      parsed.data.password,
-    );
+    const { username, password, entry } = parsed.data;
+    const result = entry === 'unified'
+      ? await authenticateUnifiedAccess(
+        env.FAREJADOR_ENV, username, password, env.OPERACAO_LOJA_PORTAL, parsed.data.preferred_channel,
+      )
+      : await authenticatePanelAccess(env.FAREJADOR_ENV, username, password);
     if (!result) {
       const ipExceeded = rateLimitHit(ipKey, LOGIN_MAX_PER_IP, LOGIN_WINDOW_MS);
       const userExceeded = rateLimitHit(userKey, LOGIN_MAX_PER_USER, LOGIN_WINDOW_MS);
@@ -178,12 +202,14 @@ export async function registerAdminLoginRoute(fastify: FastifyInstance): Promise
     rateLimitClear(ipKey);
     rateLimitClear(userKey);
     rateLimitClear(`admin-auth:${request.ip}`);
-    if (result.workplaces.length === 1) {
-      const session = await issuePanelSession(
-        reply, result.personId, result.username, result.workplaces[0]!,
-      );
+    if (entry === 'unified' || result.workplaces.length === 1) {
+      const unit = await lastUnit(result, parsed.data.matrix_return === true);
+      const session = await prepareSession(result.personId, result.username, unit);
       if (!session) return reply.status(401).send({ error: 'invalid_credentials' });
-      return reply.status(200).send(session);
+      const access = result.workplaces.length > 1
+        ? unitAccess(session.credential, result.personId, unit, parsed.data.preferred_channel ?? 'panel')
+        : undefined;
+      return publishSession(reply, session, access);
     }
     clearSessionCookie(reply);
     return reply.status(200).send({
@@ -205,14 +231,17 @@ export async function registerAdminLoginRoute(fastify: FastifyInstance): Promise
     if (!ticket || ticket.environment !== env.FAREJADOR_ENV) {
       return reply.status(401).send({ error: 'ticket_invalid' });
     }
+    // Um ticket da Central antiga (sem canal) jamais abre uma sessão do app.
+    const { channel, workplace_id } = parsed.data;
+    const workplaces = ticket.workplaces.filter(place => place.channel === channel);
     const workplace = await resolveTicketWorkplace(
-      env.FAREJADOR_ENV, ticket, parsed.data.workplace_id, 'panel',
+      env.FAREJADOR_ENV, { personId: ticket.personId, workplaces }, workplace_id, channel ?? 'panel',
     );
     if (!workplace) return reply.status(401).send({ error: 'ticket_invalid' });
-    const session = await issuePanelSession(reply, ticket.personId, ticket.username, workplace);
+    const session = await prepareSession(ticket.personId, ticket.username, workplace);
     if (!session) return reply.status(401).send({ error: 'ticket_invalid' });
     rateLimitClear(ipKey);
-    return reply.status(200).send(session);
+    return publishSession(reply, session);
   });
 
   fastify.get('/admin/api/auth/me', { preHandler: requireAdminAuth }, async (request: AdminAuthedRequest, reply) => {

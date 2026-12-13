@@ -4,12 +4,13 @@ import { registerPartnerSaleRecovery } from './route-sale-recovery.js';
 import { registerPartnerOperationPickupRoutes } from './route-operation-pickups.js';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { networkMunicipalityNameSchema } from '../network/municipality-schema.js';
 import { requirePartnerAuth, requireOwner, requireScreen, requireAnyScreen, getPartnerContext, resolvePartnerPermissions, type PartnerAuthedRequest } from './auth.js';
 import { isSessionToken } from './password.js';
 import { bearerFrom } from './request-token.js';
+import { PersonalPasswordRequiredError } from './local-credentials.js';
 import { isReceivableCustomerScopeError } from './receivable-customer-scope.js';
 import {
   centMoneySchema, partnerPurchaseSchema, sixDecimalCostSchema,
@@ -137,7 +138,6 @@ import { registerPartnerMySalesRoutes } from './route-my-sales.js';
 import { registerPartnerFuncionarioReactivationRoute } from './route-funcionarios.js';
 import { registerPartnerSimpleFinanceRoute } from './route-simple-finance.js';
 import { savePartnerOperationCommissionRule } from './operation-team.js';
-import { isLegacyPartnerMobile } from './legacy-mobile.js';
 const publicDir = path.join(process.cwd(), 'parceiro', 'public');
 
 const paramsSchema = z.object({
@@ -452,15 +452,6 @@ function validateSlug(request: PartnerAuthedRequest, reply: FastifyReply): boole
   return true;
 }
 
-function retireLegacyMobile(request: FastifyRequest, reply: FastifyReply): boolean {
-  if (!isLegacyPartnerMobile(request.headers)) return false;
-  void reply
-    .header('Cache-Control', 'no-store')
-    .header('Vary', 'Sec-CH-UA-Mobile, User-Agent')
-    .redirect('/operacao');
-  return true;
-}
-
 export async function registerParceiroRoute(fastify: FastifyInstance): Promise<void> {
   registerPartnerProfileRoutes(fastify);
   registerPartnerSaleRecovery(fastify);
@@ -473,14 +464,12 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
   registerPartnerSummaryRoute(fastify);
   fastify.get('/parceiro/:slug', async (request: PartnerAuthedRequest, reply) => {
     if (!validateSlug(request, reply)) return;
-    if (retireLegacyMobile(request, reply)) return;
     const slug = (request.params as { slug: string }).slug;
     return reply.redirect(`/parceiro/${slug}/`);
   });
 
   fastify.get('/parceiro/:slug/', async (request: PartnerAuthedRequest, reply) => {
     if (!validateSlug(request, reply)) return;
-    if (retireLegacyMobile(request, reply)) return;
     return sendStatic(reply, 'index.html', 'text/html; charset=utf-8');
   });
 
@@ -542,9 +531,6 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
   // P1 — Login por usuário+senha (PÚBLICO): handler + throttle em ./route-login.ts.
   registerParceiroLoginRoute(fastify, { paramsSchema, loginSchema });
 
-  // P1 — Primeiro acesso do DONO: autenticado pelo TOKEN cru que ele colou, define
-  // o próprio usuário+senha e já recebe uma sessão. Posse do token (não-sessão)
-  // permite re(definir) — é a recuperação do dono. Funcionário não usa isto.
   fastify.post('/parceiro/:slug/api/set-credentials', { preHandler: requirePartnerAuth }, async (request: PartnerAuthedRequest, reply) => {
     const ctxSlug = (request.params as { slug?: string }).slug ?? '';
     if (rateLimitHit(`setcred:${request.ip}:${ctxSlug}`, LOGIN_MAX_ATTEMPTS, LOGIN_WINDOW_MS)) {
@@ -555,10 +541,13 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
       const issue = parsed.error.issues[0];
       return reply.status(400).send({ error: `${issue?.path?.join('.') || 'body'}: ${issue?.message ?? 'invalid'}` });
     }
-    const allowOverwrite = !isSessionToken(bearerFrom(request));
+    const bearer = bearerFrom(request);
+    const allowOverwrite = !isSessionToken(bearer);
     try {
-      return reply.status(200).send(await setOwnPartnerCredentials(getPartnerContext(request), parsed.data.username, parsed.data.password, allowOverwrite));
+      const session = await setOwnPartnerCredentials(getPartnerContext(request), parsed.data.username, parsed.data.password, allowOverwrite, allowOverwrite ? bearer : undefined);
+      return reply.status(200).send({ ...session, operation_enabled: env.OPERACAO_LOJA_PORTAL });
     } catch (err) {
+      if (err instanceof PersonalPasswordRequiredError) return reply.status(409).send({ error: err.code });
       if (err instanceof PartnerUsernameConflictError) return reply.status(409).send({ error: 'username_taken' });
       if (err instanceof PartnerCredentialsAlreadySetError) return reply.status(409).send({ error: 'credentials_already_set' });
       throw err;
@@ -625,18 +614,18 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
     }
   });
 
-  // Dono reseta a senha de um funcionário (o "esqueci a senha" — sem e-mail).
   fastify.post('/parceiro/:slug/api/funcionarios/:tokenId/reset-senha', { preHandler: ownerOnly }, async (request: PartnerAuthedRequest, reply) => {
     const params = funcionarioParamsSchema.safeParse(request.params);
     if (!params.success) return reply.status(404).send({ error: 'funcionario_not_found' });
     const body = resetSenhaSchema.safeParse(request.body ?? {});
-    if (!body.success) {
-      const issue = body.error.issues[0];
-      return reply.status(400).send({ error: `${issue?.path?.join('.') || 'body'}: ${issue?.message ?? 'invalid'}` });
+    if (!body.success) return reply.status(400).send({ error: `password: ${body.error.issues[0]?.message ?? 'invalid'}` });
+    try {
+      const result = await resetPartnerFuncionarioPassword(getPartnerContext(request), params.data.tokenId, body.data.password);
+      return result.reset ? reply.status(200).send(result) : reply.status(404).send({ error: 'funcionario_not_found' });
+    } catch (err) {
+      if (err instanceof PersonalPasswordRequiredError) return reply.status(409).send({ error: err.code });
+      throw err;
     }
-    const result = await resetPartnerFuncionarioPassword(getPartnerContext(request), params.data.tokenId, body.data.password);
-    if (!result.reset) return reply.status(404).send({ error: 'funcionario_not_found' });
-    return reply.status(200).send(result);
   });
 
   fastify.post('/parceiro/:slug/api/funcionarios/:tokenId/encerrar-sessoes', { preHandler: ownerOnly }, async (request: PartnerAuthedRequest, reply) => {
