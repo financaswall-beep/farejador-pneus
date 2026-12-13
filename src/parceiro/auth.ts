@@ -16,7 +16,7 @@ export type PartnerRole = 'owner' | 'funcionario';
 // fora daqui é ignorada na escrita (defesa em profundidade, gate §5.2).
 export const PARTNER_SCREENS = [
   'vendas', 'estoque', 'pedidos', 'clientes', 'entregas', 'retiradas', 'batepapo', 'resumo', 'financeiro',
-  'compras', 'colaboradores', 'catalogo',
+  'compras', 'colaboradores', 'catalogo', 'minhas_vendas', 'faturamento', 'comissoes_equipe',
 ] as const;
 export type PartnerScreen = (typeof PARTNER_SCREENS)[number];
 
@@ -24,7 +24,7 @@ export type PartnerPermissions = Record<PartnerScreen, boolean>;
 
 // Menor privilegio: perfil ausente ou ilegivel nao concede nenhuma tela.
 const EMPLOYEE_DEFAULT_PERMISSIONS: PartnerPermissions = {
-  vendas: false,
+  vendas: false, minhas_vendas: false, faturamento: false, comissoes_equipe: false,
   estoque: false,
   pedidos: false,
   clientes: false,
@@ -40,7 +40,7 @@ const EMPLOYEE_DEFAULT_PERMISSIONS: PartnerPermissions = {
 
 // Dono vê tudo, sempre — resolvido no código, NUNCA lendo tabela (gate §5.3/§5.5).
 const OWNER_PERMISSIONS: PartnerPermissions = {
-  vendas: true,
+  vendas: true, minhas_vendas: true, faturamento: true, comissoes_equipe: true,
   estoque: true,
   pedidos: true,
   clientes: true,
@@ -233,7 +233,8 @@ export async function requireOwner(request: PartnerAuthedRequest, reply: Fastify
  * Sempre derivado no servidor; nunca aceito do cliente.
  */
 type PermissionRow = {
-  allow_vendas: boolean;
+  allow_vendas: boolean; allow_minhas_vendas: boolean | null;
+  allow_faturamento: boolean; allow_comissoes_equipe: boolean;
   allow_estoque: boolean;
   allow_pedidos: boolean;
   allow_clientes: boolean;
@@ -250,13 +251,16 @@ type PermissionRow = {
 function permissionRowToPermissions(row: PermissionRow): PartnerPermissions {
   return {
     vendas: row.allow_vendas,
+    minhas_vendas: row.allow_minhas_vendas ?? row.allow_vendas,
+    faturamento: row.allow_faturamento === true,
+    comissoes_equipe: row.allow_comissoes_equipe === true,
     estoque: row.allow_estoque,
     pedidos: row.allow_pedidos,
     clientes: row.allow_clientes,
     entregas: row.allow_entregas,
     retiradas: row.allow_retiradas,
     batepapo: row.allow_batepapo,
-    resumo: row.allow_resumo,
+    resumo: row.allow_resumo && row.allow_faturamento === true,
     financeiro: row.allow_financeiro,
     compras: row.allow_compras,
     colaboradores: row.allow_colaboradores,
@@ -271,12 +275,13 @@ export async function resolvePartnerPermissions(context: PartnerContext): Promis
   try {
     // (1) Perfil POR PESSOA (vínculo = token_id), 0100. Tem prioridade.
     const perToken = await pool.query<PermissionRow>(
-      `SELECT allow_vendas, allow_estoque, allow_pedidos, allow_clientes,
+      `SELECT allow_minhas_vendas, allow_faturamento, allow_comissoes_equipe,
+              allow_vendas, allow_estoque, allow_pedidos, allow_clientes,
               allow_entregas, allow_retiradas, allow_batepapo, allow_resumo, allow_financeiro,
               allow_compras, allow_colaboradores, allow_catalogo
          FROM network.partner_token_permissions
-        WHERE token_id = $1 AND environment = $2`,
-      [context.tokenId, context.environment],
+        WHERE token_id = $1 AND environment = $2 AND partner_unit_id = $3`,
+      [context.tokenId, context.environment, context.partnerUnitId],
     );
     if (perToken.rows[0]) return permissionRowToPermissions(perToken.rows[0]);
 
@@ -289,21 +294,7 @@ export async function resolvePartnerPermissions(context: PartnerContext): Promis
   }
 }
 
-/**
- * Guarda de autorização por TELA (PLANO §2.3). Vive ao lado de requireOwner, que
- * CONTINUA existindo e é o cadeado de Configurações/gestão de funcionários.
- *
- *   - owner        → passa sempre (dono vê tudo; resolvido no código).
- *   - funcionário  → passa só se a tela está ligada no perfil da unidade; tela
- *                    desligada → 403 DE VERDADE (não é só sumir o menu).
- *
- * 🔒 FAIL-SAFE (gate §5.3): erro ao ler o perfil → resolvePartnerPermissions já
- * devolve os defaults (Resumo/Financeiro OFF), então uma tela de dinheiro com
- * erro de leitura leva 403 — nunca "deixa passar".
- *
- * Usar SEMPRE depois de requirePartnerAuth, encadeado:
- *   { preHandler: [requirePartnerAuth, requireScreen('financeiro')] }.
- */
+// O servidor revalida o vínculo a cada consulta, inclusive após troca de perfil.
 export function requireScreen(screen: PartnerScreen) {
   return async function requireScreenGuard(request: PartnerAuthedRequest, reply: FastifyReply): Promise<void> {
     const context = request.partnerContext;

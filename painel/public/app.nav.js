@@ -59,8 +59,16 @@ window.PAINEL_MODULES.nav = function () {
     get liveMenu() {
       const enabled = new Set(this.panelModules || []);
       return window.PAINEL_MENU_ITEMS
-        .filter((item) => [item.requires].flat().some(module=>enabled.has(module)) && this.panelPageEnabled(item.id))
-        .map((item) => ({ ...item, badge: this.menuBadges?.[item.id] || null }));
+        .filter((item) => (this.isPartnerPanel() || [item.requires].flat().some(module=>enabled.has(module)))
+          && this.panelPageEnabled(item.id))
+        .map((item) => ({ ...item, badge: this.menuBadges?.[item.id] || null,
+          label: this.isPartnerPanel() && item.id === 'vendas' ? this.partnerSalesTitle() : item.label }));
+    },
+
+    partnerSalesTitle() {
+      if (this.hasPanelModule('faturamento')) return 'Vendas da loja';
+      if (this.hasPanelModule('minhas_vendas')) return 'Minhas vendas';
+      return this.hasPanelModule('vendas') ? 'Balcão' : 'Comissões da equipe';
     },
 
     isMatrixPanel() {
@@ -77,6 +85,12 @@ window.PAINEL_MODULES.nav = function () {
 
     panelPageEnabled(pageId) {
       const page = window.PAINEL_PAGES[pageId];
+      if (this.isPartnerPanel() && pageId === 'resumo') {
+        return this.hasPanelModule('resumo') && this.hasPanelModule('faturamento');
+      }
+      if (this.isPartnerPanel() && pageId === 'vendas') {
+        return ['vendas', 'minhas_vendas', 'faturamento', 'comissoes_equipe'].some(key => this.hasPanelModule(key));
+      }
       return !!page && (!page.ownerOnly || this.adminUser?.role === 'owner') && page.scopes.includes(this.panelScope) && [page.requires].flat().some(module=>this.hasPanelModule(module));
     },
 

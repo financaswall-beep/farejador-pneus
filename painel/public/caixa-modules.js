@@ -17,6 +17,15 @@
     if (name === 'purchases') return Caixa.scope() === 'matrix' && Caixa.stored(Caixa.keys.role) === 'owner' && modules().estoque === true;
     if (name === 'team') return Caixa.stored(Caixa.keys.role) === 'owner';
     if (name === 'profile') return true;
+    if (name === 'partnerSales') {
+      return Caixa.isPartner() && (canModule('minhas_vendas') ||
+        (Caixa.stored(Caixa.keys.role) === 'funcionario' && (canModule('faturamento') || canModule('comissoes_equipe'))));
+    }
+    if (name === 'minhas_vendas' && Caixa.isPartner()) {
+      // Sessões anteriores à separação traziam somente vendas. Respeita o bloqueio explícito.
+      const permissions = modules();
+      return permissions.minhas_vendas === undefined ? permissions.vendas === true : permissions.minhas_vendas === true;
+    }
     return modules()[name] === true;
   }
 
@@ -64,7 +73,7 @@
       const mapped = ({ sales: 'partner-sales', stock: 'partner-stock', catalog: 'partner-stock',
         pickups: 'partner-pickups', deliveries: 'partner-deliveries', profile: 'partner-profile',
         notifications: 'partner-home' })[tab] || tab;
-      const permission = ({ 'partner-cash': 'vendas', 'partner-sales': 'vendas', 'partner-stock': 'estoque',
+      const permission = ({ 'partner-cash': 'vendas', 'partner-sales': 'partnerSales', 'partner-stock': 'estoque',
         'partner-replenishment': 'estoque',
         'partner-buy': 'estoque', 'partner-cart': 'estoque',
         'partner-photos': 'vendas', 'partner-photo': 'vendas', 'partner-waiting': 'vendas', 'partner-pickups': 'retiradas',
@@ -87,6 +96,9 @@
     const storage = sessionStorage.getItem(keys.token) ? sessionStorage : localStorage;
     const effective = data.modules || (data.permissions ? {
       vendas: !!data.permissions.vendas, estoque: !!data.permissions.estoque,
+      minhas_vendas: data.permissions.minhas_vendas,
+      faturamento: data.permissions.faturamento === true,
+      comissoes_equipe: data.permissions.comissoes_equipe === true,
       entregas: !!data.permissions.entregas, financeiro: !!data.permissions.financeiro,
       retiradas: !!data.permissions.retiradas,
     } : null);
@@ -107,7 +119,7 @@
     setNavigationVisibility('nav-partner-home', Caixa.isPartner());
     setNavigationVisibility('nav-conversations', canModule('conversas'));
     setNavigationVisibility('nav-cash', canModule('vendas'));
-    setNavigationVisibility('nav-sales', canModule('vendas'));
+    setNavigationVisibility('nav-sales', canModule(Caixa.isPartner() ? 'partnerSales' : 'vendas'));
     setNavigationVisibility('nav-pickups', canModule('retiradas'));
     setNavigationVisibility('nav-catalog', canModule('estoque'));
     setNavigationVisibility('nav-stock', canModule('estoque'));

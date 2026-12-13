@@ -1,8 +1,9 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
+import { ProfilePhotoStorage, profilePhotoPath } from '../photos/profile-storage.js';
 import { registerProfilePhotoRoutes } from '../photos/profile-routes.js';
 import { rateLimitClear, rateLimitHit, rateLimitRetryAfterSeconds } from '../shared/rate-limit.js';
-import { getPartnerContext, requirePartnerAuth, type PartnerAuthedRequest } from './auth.js';
+import { getPartnerContext, requirePartnerAuth, requireOwner, type PartnerAuthedRequest } from './auth.js';
 import type { OperationProfile } from './operation-profile.js';
 import { isSessionToken } from './password.js';
 import { operationProfile } from './queries.js';
@@ -34,6 +35,22 @@ async function requirePersonalSession(request: ProfileRequest, reply: FastifyRep
 
 export function registerPartnerProfileRoutes(app: FastifyInstance): void {
   const preHandler = [requirePartnerAuth, requirePersonalSession];
+  const photos = new ProfilePhotoStorage();
+  app.get('/parceiro/:slug/api/funcionarios/:tokenId/foto', {
+    preHandler: [requirePartnerAuth, requireOwner],
+  }, async (request: PartnerAuthedRequest, reply) => {
+    reply.header('Cache-Control', 'private, no-store').header('X-Content-Type-Options', 'nosniff');
+    const params = z.object({ tokenId: z.string().uuid() }).safeParse(request.params);
+    const ctx = getPartnerContext(request);
+    const person = params.success ? await operationProfile.staffPhotoPerson(ctx, params.data.tokenId) : null;
+    if (!person) return reply.code(404).send({ error: 'funcionario_not_found' });
+    try {
+      const bytes = await photos.read(profilePhotoPath(ctx.environment, person));
+      return bytes ? reply.type('image/webp').send(bytes) : reply.code(204).send();
+    } catch {
+      return reply.code(503).send({ error: 'photo_storage_unavailable' });
+    }
+  });
   app.get(path, { preHandler }, async (request: ProfileRequest) => {
     const { unitName, role } = getPartnerContext(request);
     const { display_name, username, job_role, phone } = request.profile!;

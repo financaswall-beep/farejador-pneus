@@ -38,17 +38,21 @@ describe('partner mobile summary', () => {
     expect(html).toContain('x-show="isOwner" @click="openMobileSummaryTeam()"');
   });
 
-  it('loads team ranking through the same Resumo permission on UI and backend', async () => {
+  it('requires a separate team commission permission on UI and backend', async () => {
     const [core, commission, route] = await Promise.all([
       partnerFile('app.core.js'),
       partnerFile('app.comissao.js'),
       readFile(path.join(process.cwd(), 'src', 'parceiro', 'route.ts'), 'utf8'),
     ]);
 
-    expect(core).toContain("if (this.canSee('resumo')) {");
+    expect(core).toContain("this.resumo = this.canSee('resumo') ? await safeRow('resumo') : null;");
     expect(core).toContain('await this.loadCommissionTeam()');
-    expect(commission).toContain("if (!this.canSee('resumo')) return;");
-    expect(route).toContain("/parceiro/:slug/api/comissao/equipe', { preHandler: [requirePartnerAuth, requireScreen('resumo')] }");
+    const html = await partnerFile('index.html');
+    for (const mode of ['mobile', 'desktop']) {
+      expect(html).toContain(`${mode}-summary-team" x-show="canSee('comissoes_equipe')"`);
+    }
+    expect(commission).toContain("if (!this.canSee('comissoes_equipe')) return;");
+    expect(route).toContain("/parceiro/:slug/api/comissao/equipe', { preHandler: [requirePartnerAuth, requireScreen('comissoes_equipe')] }");
   });
 
   it('keeps the web summary consistent with the mobile information hierarchy', async () => {
@@ -58,7 +62,7 @@ describe('partner mobile summary', () => {
       partnerFile('app.resumo.js'),
     ]);
     const desktop = html.split('<!-- RESUMO WEB:')[1]
-      ?.split("<section x-show=\"currentSection === 'vendas'\"")[0] ?? '';
+      ?.split("<section x-show=\"currentSection === 'vendas' && canSee('vendas')\"")[0] ?? '';
 
     expect(desktop).toContain('class="desktop-summary"');
     expect(desktop).toContain('Vendas do mês');

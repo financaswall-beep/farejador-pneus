@@ -153,8 +153,8 @@ export async function getPartnerSimpleFinance(
     pool.query<CommissionCollaboratorsRow>(
       `SELECT count(*)::int AS commission_collaborators
          FROM network.partner_access_tokens pat
-         JOIN network.partner_token_commission cfg
-           ON cfg.environment=pat.environment AND cfg.token_id=pat.id
+         JOIN LATERAL finance.partner_staff_commission_at(pat.environment,pat.id,now()) cfg
+           ON cfg.partner_unit_id=pat.partner_unit_id
         WHERE pat.environment=$1 AND pat.partner_unit_id=$2
           AND pat.role='funcionario' AND pat.revoked_at IS NULL AND cfg.active`,
       [ctx.environment, ctx.partnerUnitId],

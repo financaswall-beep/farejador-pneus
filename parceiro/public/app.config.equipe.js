@@ -8,7 +8,7 @@
 window.PARCEIRO_MODULES = window.PARCEIRO_MODULES || {};
 window.PARCEIRO_MODULES.configEquipe = () => ({
   get funcPermCount() {
-    const keys = ['vendas', 'estoque', 'pedidos', 'clientes', 'entregas', 'retiradas', 'batepapo', 'resumo', 'financeiro'];
+    const keys = ['vendas', 'atribuir_vendas', 'minhas_vendas', 'faturamento', 'comissoes_equipe', 'estoque', 'pedidos', 'clientes', 'entregas', 'retiradas', 'batepapo', 'resumo', 'financeiro'];
     return keys.reduce((n, k) => n + (this.funcPermForm && this.funcPermForm[k] ? 1 : 0), 0);
   },
 
@@ -24,9 +24,12 @@ window.PARCEIRO_MODULES.configEquipe = () => ({
       ]);
       const p = perm.permissions || {};
       this.funcPermForm = {
+        atribuir_vendas: !!p.atribuir_vendas, minhas_vendas: p.minhas_vendas ?? !!p.vendas,
+        faturamento: !!p.faturamento, comissoes_equipe: !!p.comissoes_equipe,
+        compras: !!p.compras, catalogo: !!p.catalogo, colaboradores: !!p.colaboradores,
         vendas: !!p.vendas, estoque: !!p.estoque, pedidos: !!p.pedidos, clientes: !!p.clientes,
         entregas: !!p.entregas, retiradas: !!p.retiradas, batepapo: !!p.batepapo,
-        resumo: !!p.resumo, financeiro: !!p.financeiro,
+        resumo: !!p.resumo && !!p.faturamento, financeiro: !!p.financeiro,
       };
       this.funcPermLocked = !!perm.locked;
       this.funcJobRole = f.job_role || 'colaborador';
@@ -75,10 +78,12 @@ window.PARCEIRO_MODULES.configEquipe = () => ({
         body: JSON.stringify({
           job_role: this.funcJobRole || 'colaborador',
           permissions: {
+            ...this.funcPermForm,
+            atribuir_vendas: !!this.funcPermForm.vendas && !!this.funcPermForm.atribuir_vendas,
             vendas: !!this.funcPermForm.vendas, estoque: !!this.funcPermForm.estoque,
             pedidos: !!this.funcPermForm.pedidos, clientes: !!this.funcPermForm.clientes,
             entregas: !!this.funcPermForm.entregas, retiradas: !!this.funcPermForm.retiradas,
-            batepapo: !!this.funcPermForm.batepapo, resumo: !!this.funcPermForm.resumo,
+            batepapo: !!this.funcPermForm.batepapo, resumo: !!this.funcPermForm.faturamento && !!this.funcPermForm.resumo,
             financeiro: !!this.funcPermForm.financeiro,
           },
           compensation: {

@@ -32,13 +32,13 @@ export function registerPartnerMySalesRoutes(fastify: FastifyInstance): void {
   });
 
   fastify.get('/parceiro/:slug/api/meu-desempenho', {
-    preHandler: requirePartnerAuth,
+    preHandler: [requirePartnerAuth, requireScreen('minhas_vendas')],
   }, async (request: PartnerAuthedRequest, reply) => {
     return reply.status(200).send(await getPartnerMyPerformance(getPartnerContext(request)));
   });
 
   fastify.get('/parceiro/:slug/api/minhas-vendas', {
-    preHandler: [requirePartnerAuth, requireScreen('vendas')],
+    preHandler: [requirePartnerAuth, requireScreen('minhas_vendas')],
   }, async (request: PartnerAuthedRequest, reply) => {
     reply.header('Cache-Control', 'no-store');
     const parsed = weekQuerySchema.safeParse(request.query ?? {});
@@ -49,7 +49,7 @@ export function registerPartnerMySalesRoutes(fastify: FastifyInstance): void {
   });
 
   fastify.get('/parceiro/:slug/api/minhas-vendas/:orderId', {
-    preHandler: [requirePartnerAuth, requireScreen('vendas')],
+    preHandler: [requirePartnerAuth, requireScreen('minhas_vendas')],
   }, async (request: PartnerAuthedRequest, reply) => {
     reply.header('Cache-Control', 'no-store');
     const parsed = orderParamsSchema.safeParse(request.params ?? {});

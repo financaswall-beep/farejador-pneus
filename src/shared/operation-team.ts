@@ -86,7 +86,7 @@ export interface OperationCommissionHistoryItem {
 }
 
 export type OperationPermissionKey =
-  | 'atribuir_vendas'
+  | 'atribuir_vendas' | 'minhas_vendas' | 'faturamento' | 'comissoes_equipe'
   | 'vendas' | 'estoque' | 'pedidos' | 'clientes' | 'entregas'
   | 'retiradas' | 'batepapo' | 'resumo' | 'financeiro' | 'bot'
   | 'compras' | 'logistica' | 'rede' | 'marketing' | 'colaboradores' | 'catalogo';

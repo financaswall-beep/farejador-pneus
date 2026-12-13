@@ -115,7 +115,7 @@ function webhookRequest(index, deliveryId = `load-${randomUUID()}`) {
 async function sseCapacity(partnerToken) {
   const tickets = [];
   for (let index = 0; index < 7; index += 1) {
-    const response = await fetch(`${partnerBaseUrl}/parceiro/pf-browser/api/chat/stream-ticket`, {
+    const response = await fetch(`${partnerBaseUrl}/parceiro/pf-browser/api/photo-requests/stream-ticket`, {
       method: 'POST',
       headers: { authorization: `Bearer ${partnerToken}` },
     });
@@ -126,7 +126,7 @@ async function sseCapacity(partnerToken) {
 
   const controllers = tickets.map(() => new AbortController());
   const responses = await Promise.all(tickets.map((ticket, index) =>
-    fetch(`${partnerBaseUrl}/parceiro/pf-browser/api/chat/stream?ticket=${encodeURIComponent(ticket)}`, {
+    fetch(`${partnerBaseUrl}/parceiro/pf-browser/api/photo-requests/stream?ticket=${encodeURIComponent(ticket)}`, {
       signal: controllers[index].signal,
     }),
   ));

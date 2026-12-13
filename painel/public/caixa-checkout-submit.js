@@ -62,7 +62,11 @@
       }
       C.state.weekOffset = 0;
       C.state.selectedSalesDay = null;
-      C.partnerHome.open('partner-sales', true);
+      if (C.canModule('minhas_vendas')) C.partnerHome.open('partner-sales', true);
+      else {
+        void C.checkoutSellers.open();
+        void C.loadCatalog();
+      }
     } else {
       await C.loadCatalog();
       if (!C.isPartner()) void C.loadSales();

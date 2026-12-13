@@ -65,6 +65,34 @@ describe('Operação simples exclusiva do parceiro', () => {
     entregador.location.hash = '#nova-venda';
     expect(entregador.C.authorizedOperationTab(entregador.C.initialOperationTab())).toBe('partner-home');
   });
+  it('separa Balcão de Vendas ao entrar e por link direto', () => {
+    for (const balcão of [false, true]) {
+      const screen = partnerScreen(true, { vendas: balcão, minhas_vendas: !balcão });
+      screen.C.partnerHome.start({ display_name: 'João' });
+      expect(screen.node('partner-home-cash').disabled).toBe(!balcão);
+      expect(screen.node('partner-home-sales').disabled).toBe(balcão);
+      screen.location.hash = '#vendas';
+      expect(screen.C.initialOperationTab()).toBe(balcão ? 'partner-home' : 'partner-sales');
+      screen.location.hash = '#balcao';
+      expect(screen.C.initialOperationTab()).toBe(balcão ? 'partner-cash' : 'partner-home');
+      screen.C.partnerHome.open('partner-sales');
+      expect(screen.C.partnerSales.load).toHaveBeenCalledTimes(balcão ? 0 : 1);
+    }
+  });
+  it('respeita as permissões de consulta da sessão ao abrir Vendas sem acesso ao Balcão', () => {
+    for (const key of ['faturamento', 'comissoes_equipe']) {
+      const { C, node, location } = partnerScreen(true, { vendas: false });
+      const permissions = { vendas: false, minhas_vendas: false, [key]: true };
+      C.syncSessionMetadata({ role: 'funcionario', permissions });
+      C.partnerHome.start({ display_name: 'João' });
+      expect(node('partner-home-cash').disabled).toBe(true);
+      expect(node('partner-home-sales').disabled).toBe(false);
+      location.hash = '#vendas';
+      expect(C.initialOperationTab()).toBe('partner-sales');
+      C.syncSessionMetadata({ role: 'owner', permissions });
+      expect(C.initialOperationTab()).toBe('partner-home');
+    }
+  });
   it('usa o motor existente de Vendas e o libera ao navegar para Pedidos', () => {
     const { C, ready } = partnerScreen(); ready();
     C.partnerHome.open('partner-sales');

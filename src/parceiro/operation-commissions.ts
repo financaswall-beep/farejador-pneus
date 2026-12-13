@@ -70,14 +70,8 @@ async function teamRows(
               COALESCE(t.commission_amount,0)::text commission_amount,
               COALESCE(t.unsettled_count,0)::int unsettled_count
          FROM network.partner_access_tokens pat
-         LEFT JOIN LATERAL (
-           SELECT h.kind,h.value,h.active,h.itemized,h.item_rules,h.settlement_frequency,
-                  h.token_id
-             FROM network.partner_token_commission_history h
-            WHERE h.environment=pat.environment AND h.token_id=pat.id
-              AND h.starts_on<=(now() AT TIME ZONE 'America/Sao_Paulo')::date
-            ORDER BY h.starts_on DESC,h.updated_at DESC LIMIT 1
-         ) cfg ON cfg.active
+         LEFT JOIN LATERAL finance.partner_staff_commission_at(pat.environment,pat.id,now()) cfg
+           ON cfg.partner_unit_id=pat.partner_unit_id AND cfg.active
          LEFT JOIN totals t ON t.token_id=pat.id
         WHERE pat.environment=$1 AND pat.partner_unit_id=$3
           AND pat.role='funcionario'

@@ -23,6 +23,7 @@ import { businessDateSaoPaulo, isNotFutureBusinessDate } from '../shared/busines
 import { pickupServicesSchema, pickupServicesPublicCatalog, pickupStageUpdateSchema } from '../shared/pickup-services.js';
 import { PhotoRejectedError, PHOTO_MAX_UPLOAD_BYTES } from './photo-upload.js';
 import { dispatchPhotoToCustomer } from '../atendente-v2/photo-requests.js';
+import { savePartnerOperationPermissions } from './operation-team-permissions.js';
 import { registerPartnerProfileRoutes } from './route-operation-profile.js';
 import { registerParceiroLoginRoute, LOGIN_MAX_ATTEMPTS, LOGIN_WINDOW_MS } from './route-login.js';
 import { registerPartnerCoverageRoute } from './route-coverage.js';
@@ -73,12 +74,6 @@ import {
   StockBelowReservedError,
   StockReservedCannotDeleteError,
   StockPositiveCannotDeleteError,
-  getPartnerChatConversations,
-  getPartnerChatMessages,
-  getPartnerChatCustomer,
-  sendPartnerChatMessage,
-  markPartnerChatRead,
-  linkPartnerChatCustomer,
   getPartnerPhotoQueue,
   attachPartnerPhoto,
   getPartnerPhotoImage,
@@ -128,7 +123,6 @@ import {
   searchPartnerBairros,
   upsertPartnerPermissions,
   getPartnerTokenPermissions,
-  upsertPartnerTokenPermissions,
   getPartnerTokenCommission,
   getPartnerCommissionTeam,
   getPartnerSelfIdentity,
@@ -252,10 +246,6 @@ const customerIdParamsSchema = paramsSchema.extend({
   customerId: z.string().uuid(),
 });
 
-const chatConversationParamsSchema = paramsSchema.extend({
-  conversationId: z.string().uuid(),
-});
-
 // Etapa 4c: criar/revogar login de funcionário
 // Login legado continua aceitando 6; toda senha nova exige pelo menos 12.
 const usernameField = z.string().trim().min(3).max(60).regex(/^[a-zA-Z0-9._-]+$/, 'usuario_invalido');
@@ -348,6 +338,8 @@ const configAreaSchema = z.object({
 const configPermissoesSchema = z.object({
   vendas: z.boolean().optional(),
   atribuir_vendas: z.boolean().optional(),
+  minhas_vendas: z.boolean().optional(), faturamento: z.boolean().optional(),
+  comissoes_equipe: z.boolean().optional(),
   estoque: z.boolean().optional(),
   pedidos: z.boolean().optional(),
   clientes: z.boolean().optional(),
@@ -366,15 +358,6 @@ const bairrosQuerySchema = z.object({
   q: z.string().trim().max(160).optional(),
 });
 
-const chatSendBodySchema = z.object({
-  content: z.string().trim().min(1).max(4096),
-  client_token: z.string().trim().min(1).max(128),
-});
-
-const chatLinkCustomerBodySchema = z.object({
-  customer_id: z.string().uuid(),
-});
-
 const expenseSchema = z.object({
   expense_date: z.string().date().refine(
     (value) => value <= businessDateSaoPaulo(new Date()), 'expense_date_future',
@@ -383,7 +366,9 @@ const expenseSchema = z.object({
   description: z.string().min(1).max(300),
   amount: centMoneySchema.refine((value) => value > 0, 'amount_must_be_positive'),
   payment_method: z.string().max(80).nullable().optional(),
-  idempotency_key: z.string().min(8).nullable().optional(),
+  // Baixas geram chaves internas. O cadastro manual não pode recuperar o ID
+  // de uma despesa reservada por colisão de chave.
+  idempotency_key: z.string().min(8).refine(key => !/^payable:[^:]+:expense$/.test(key), 'reserved_key').nullable().optional(),
 });
 
 const partnerFactDatetime = (message: string) => z.string().datetime()
@@ -399,7 +384,7 @@ const payableSchema = z.object({
   paid_at: partnerFactDatetime('paid_at_future').nullable().optional(),
   payment_method: z.string().max(80).nullable().optional(),
   notes: z.string().max(1000).nullable().optional(),
-  idempotency_key: z.string().min(8).nullable().optional(),
+  idempotency_key: z.string().min(8).refine(key => !/^staff-commission(?:-week)?:/.test(key), 'reserved_key').nullable().optional(),
   force_duplicate: z.boolean().optional(),
 });
 
@@ -702,7 +687,7 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
       return reply.status(400).send({ error: `${issue?.path?.join('.') || 'body'}: ${issue?.message ?? 'invalid'}` });
     }
     try {
-      const permissions = await upsertPartnerTokenPermissions(getPartnerContext(request), params.data.tokenId, body.data);
+      const { permissions } = await savePartnerOperationPermissions(getPartnerContext(request), params.data.tokenId, body.data);
       return reply.status(200).send({ permissions });
     } catch (err) {
       if (err instanceof FuncionarioNotFoundError) return reply.status(404).send({ error: 'funcionario_not_found' });
@@ -742,9 +727,15 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
     }
   });
 
-  // Ranking/comissão da equipe: dono ou funcionário com a tela Resumo liberada.
-  fastify.get('/parceiro/:slug/api/comissao/equipe', { preHandler: [requirePartnerAuth, requireScreen('resumo')] }, async (request: PartnerAuthedRequest, reply) => {
-    return reply.status(200).send(await getPartnerCommissionTeam(getPartnerContext(request)));
+  fastify.get('/parceiro/:slug/api/comissao/equipe', { preHandler: [requirePartnerAuth, requireScreen('comissoes_equipe')] }, async (request: PartnerAuthedRequest, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
+    const ctx = getPartnerContext(request);
+    const data = await getPartnerCommissionTeam(ctx);
+    if (!(await resolvePartnerPermissions(ctx)).faturamento) {
+      return reply.send({ ...data, rows: data.rows.map(({ token_id, label, username, commission_amount }) =>
+        ({ token_id, label, username, commission_amount })) });
+    }
+    return reply.send(data);
   });
 
   registerPartnerMySalesRoutes(fastify);
@@ -839,13 +830,10 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
     return reply.status(200).send({ rows: [await getPartnerFluxoCaixa(getPartnerContext(request))].filter(Boolean) });
   });
 
-  // SWAP de guard (requirePartnerAuth → requireScreen): as telas operacionais
-  // também ficam liberáveis/bloqueáveis pelo dono (PLANO §2.3 lista as 8). Default
-  // (sem linha de permissão) = todas ON pro funcionário = comportamento de hoje.
-  // Feeds de APOIO que servem VÁRIAS telas (produtos, catalogo/busca, clientes/buscar)
-  // continuam só requirePartnerAuth: não são "telas" e o PDV/chat dependem deles
-  // mesmo quando a tela-dona está desligada.
-  fastify.get('/parceiro/:slug/api/vendas', { preHandler: [requirePartnerAuth, requireScreen('vendas')] }, async (request: PartnerAuthedRequest, reply) => {
+  // O histórico é independente da autorização para registrar novas vendas.
+  // A consulta aplica também o vínculo do funcionário quando o acesso é pessoal.
+  fastify.get('/parceiro/:slug/api/vendas', { preHandler: [requirePartnerAuth, requireAnyScreen('minhas_vendas', 'faturamento')] }, async (request: PartnerAuthedRequest, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
     const includeArchived = (request.query as { arquivados?: string }).arquivados === '1';
     return reply.status(200).send({ rows: await getPartnerVendas(getPartnerContext(request), { includeArchived }) });
   });
@@ -891,7 +879,7 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
   });
 
   // Busca expõe dados pessoais: exige uma tela que realmente consome clientes.
-  fastify.get('/parceiro/:slug/api/clientes/buscar', { preHandler: [requirePartnerAuth, requireAnyScreen('vendas', 'clientes', 'batepapo')] }, async (request: PartnerAuthedRequest, reply) => {
+  fastify.get('/parceiro/:slug/api/clientes/buscar', { preHandler: [requirePartnerAuth, requireAnyScreen('vendas', 'clientes')] }, async (request: PartnerAuthedRequest, reply) => {
     const parsed = customerSearchSchema.safeParse(request.query);
     if (!parsed.success) return reply.status(200).send({ rows: [] });
     return reply.status(200).send({ rows: await searchPartnerCustomers(getPartnerContext(request), parsed.data.q) });
@@ -942,84 +930,8 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
     }
   });
 
-  // Chat unificado (Fatia 1.3) — leitura. Conversas e mensagens espelhadas
-  // pelo fan-out do Chatwoot. Só leitura; o envio (POST) é Fatia 2.
-  fastify.get('/parceiro/:slug/api/chat/conversations', { preHandler: [requirePartnerAuth, requireScreen('batepapo')] }, async (request: PartnerAuthedRequest, reply) => {
-    return reply.status(200).send({ rows: await getPartnerChatConversations(getPartnerContext(request)) });
-  });
-
-  fastify.get('/parceiro/:slug/api/chat/conversations/:conversationId/messages', { preHandler: [requirePartnerAuth, requireScreen('batepapo')] }, async (request: PartnerAuthedRequest, reply) => {
-    const params = chatConversationParamsSchema.safeParse(request.params);
-    if (!params.success) return reply.status(404).send({ error: 'conversation_not_found' });
-
-    const rows = await getPartnerChatMessages(getPartnerContext(request), params.data.conversationId);
-    if (rows === null) return reply.status(404).send({ error: 'conversation_not_found' });
-    return reply.status(200).send({ rows });
-  });
-
-  // Fase 2a — cliente vinculado à conversa (por telefone) + métricas de compra.
-  // Read-only. 404 se a conversa não existe/não é da unidade.
-  fastify.get('/parceiro/:slug/api/chat/conversations/:conversationId/customer', { preHandler: [requirePartnerAuth, requireScreen('batepapo')] }, async (request: PartnerAuthedRequest, reply) => {
-    const params = chatConversationParamsSchema.safeParse(request.params);
-    if (!params.success) return reply.status(404).send({ error: 'conversation_not_found' });
-
-    const data = await getPartnerChatCustomer(getPartnerContext(request), params.data.conversationId);
-    if (data === null) return reply.status(404).send({ error: 'conversation_not_found' });
-    return reply.status(200).send(data);
-  });
-
-  // Fatia 2 — envio. O parceiro responde o cliente; grava otimista + manda pro
-  // Chatwoot (echo_id = client_token); o eco do webhook preenche o id depois.
-  fastify.post('/parceiro/:slug/api/chat/conversations/:conversationId/send', { preHandler: [requirePartnerAuth, requireScreen('batepapo')] }, async (request: PartnerAuthedRequest, reply) => {
-    const params = chatConversationParamsSchema.safeParse(request.params);
-    if (!params.success) return reply.status(404).send({ error: 'conversation_not_found' });
-
-    const body = chatSendBodySchema.safeParse(request.body);
-    if (!body.success) {
-      const issue = body.error.issues[0];
-      return reply.status(400).send({ error: `${issue?.path.join('.')}: ${issue?.message ?? 'invalid'}` });
-    }
-
-    const result = await sendPartnerChatMessage(
-      getPartnerContext(request),
-      params.data.conversationId,
-      body.data.content,
-      body.data.client_token,
-    );
-    if (result.status === 'not_found') return reply.status(404).send({ error: 'conversation_not_found' });
-    if (result.status === 'send_failed') return reply.status(502).send({ error: 'send_failed' });
-    return reply.status(200).send({ message: result.message });
-  });
-
-  // Marca a conversa como lida (zera unread_count) quando o parceiro a abre.
-  fastify.post('/parceiro/:slug/api/chat/conversations/:conversationId/read', { preHandler: [requirePartnerAuth, requireScreen('batepapo')] }, async (request: PartnerAuthedRequest, reply) => {
-    const params = chatConversationParamsSchema.safeParse(request.params);
-    if (!params.success) return reply.status(404).send({ error: 'conversation_not_found' });
-
-    const ok = await markPartnerChatRead(getPartnerContext(request), params.data.conversationId);
-    if (!ok) return reply.status(404).send({ error: 'conversation_not_found' });
-    return reply.status(200).send({ ok: true });
-  });
-
-  // Vincula um cliente à conversa de forma DURÁVEL (grava customer_id).
-  // Resolve IG/FB, cujo identificador não é telefone — o vínculo persiste
-  // em qualquer canal e sobrevive a reload/troca de conversa.
-  fastify.post('/parceiro/:slug/api/chat/conversations/:conversationId/link-customer', { preHandler: [requirePartnerAuth, requireScreen('batepapo')] }, async (request: PartnerAuthedRequest, reply) => {
-    const params = chatConversationParamsSchema.safeParse(request.params);
-    if (!params.success) return reply.status(404).send({ error: 'conversation_not_found' });
-
-    const body = chatLinkCustomerBodySchema.safeParse(request.body);
-    if (!body.success) return reply.status(400).send({ error: 'customer_id inválido' });
-
-    const status = await linkPartnerChatCustomer(
-      getPartnerContext(request),
-      params.data.conversationId,
-      body.data.customer_id,
-    );
-    if (status === 'conversation_not_found') return reply.status(404).send({ error: 'conversation_not_found' });
-    if (status === 'customer_not_found') return reply.status(404).send({ error: 'customer_not_found' });
-    return reply.status(200).send({ ok: true });
-  });
+  // O módulo legado batepapo dá acesso somente às tarefas de foto da unidade.
+  // O portal não registra rotas de leitura ou de escrita de conversas, nem para o dono.
 
   // ============================================================
   // FOTO SOB DEMANDA (0094) — fila de cards + upload + imagem.
@@ -1135,7 +1047,7 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
 
   // EventSource não envia Authorization. O endpoint autenticado emite um ticket
   // opaco, descartável e de curta duração; a sessão nunca entra na URL do stream.
-  fastify.post('/parceiro/:slug/api/chat/stream-ticket', {
+  fastify.post('/parceiro/:slug/api/photo-requests/stream-ticket', {
     preHandler: [requirePartnerAuth, requireScreen('batepapo')],
   }, async (request: PartnerAuthedRequest, reply) => {
     const ctx = getPartnerContext(request);
@@ -1147,14 +1059,14 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
     return reply.status(201).send({ ticket: result.ticket, expires_in: result.expiresInSeconds });
   });
 
-  fastify.get('/parceiro/:slug/api/chat/stream', async (request, reply) => {
+  fastify.get('/parceiro/:slug/api/photo-requests/stream', async (request, reply) => {
     const { slug } = request.params as { slug: string };
     const { ticket } = request.query as { ticket?: string };
     if (!slug || !ticket) return reply.code(401).send({ error: 'partner_unauthorized' });
     const ctx = consumePartnerSseTicket(ticket, slug.trim());
     if (!ctx) return reply.code(401).send({ error: 'partner_unauthorized' });
 
-    // A permissão de bate-papo já foi verificada ao emitir o ticket.
+    // O ticket permite apenas notificações de foto, sem conteúdo do atendimento.
     const releaseSseSlot = acquirePartnerSseSlot(request.ip, ctx.tokenId);
     if (!releaseSseSlot) {
       return reply.header('Retry-After', '30').code(429).send({ error: 'too_many_connections' });
@@ -1173,7 +1085,9 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
     raw.write(': conectado\n\n');
 
     const send = (event: PartnerChatEvent): void => {
-      raw.write(`event: message\ndata: ${JSON.stringify(event)}\n\n`);
+      // O canal interno também transporta mensagens. Nunca repasse o evento bruto.
+      if (event.kind !== 'photo_request' || event.unit_id !== ctx.unitId) return;
+      raw.write('event: message\ndata: {"kind":"photo_request"}\n\n');
     };
     const unsubscribe = subscribePartnerChat(ctx.unitId, send);
 
@@ -1204,6 +1118,7 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
   });
 
   fastify.get('/parceiro/:slug/api/despesas', { preHandler: financeiroScreen }, async (request: PartnerAuthedRequest, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
     const includeArchived = (request.query as { arquivados?: string }).arquivados === '1';
     return reply.status(200).send({ rows: await getPartnerDespesas(getPartnerContext(request), { includeArchived }) });
   });
@@ -1214,6 +1129,7 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
   });
 
   fastify.get('/parceiro/:slug/api/contas-a-pagar', { preHandler: financeiroScreen }, async (request: PartnerAuthedRequest, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
     const includeArchived = (request.query as { arquivados?: string }).arquivados === '1';
     return reply.status(200).send({ rows: await getPartnerPayables(getPartnerContext(request), { includeArchived }) });
   });

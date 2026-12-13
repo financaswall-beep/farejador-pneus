@@ -5,6 +5,24 @@ window.PAINEL_MODULES.partnerVendasDashboard = function () {
   let salesChart = null;
   const periods = new Set(['today', '7d', 'month']);
   return {
+    partnerVendasResetScope() {
+      const state = this.partnerVendas;
+      if (!state) return;
+      state.request++;
+      Object.assign(state, {
+        rows: [], products: [], commissions: [], loading: false, notice: '', error: '',
+        commissionError: '', actionError: '', busca: '', filtro: 'todos', period: 'month', page: 1,
+      });
+      if (salesChart) salesChart.destroy();
+      salesChart = null;
+    },
+
+    partnerVendasScopeLabel() {
+      if (this.hasPanelModule('faturamento')) return 'Vendas, retiradas e entregas da unidade';
+      if (this.hasPanelModule('minhas_vendas')) return 'Somente vendas atribuídas a você';
+      return this.hasPanelModule('vendas') ? 'Registre uma venda nesta unidade' : 'Comissões deste mês';
+    },
+
     partnerVendasDateKey(value) {
       const date = value instanceof Date ? value : new Date(value);
       if (Number.isNaN(date.getTime())) return '';

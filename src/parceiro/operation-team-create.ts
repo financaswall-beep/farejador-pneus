@@ -6,6 +6,7 @@ export async function createPartnerOperationMember(ctx: PartnerContext, input: {
   role: 'vendedor' | 'estoque' | 'entregador' | 'colaborador';
 }) {
   const permissions: PartnerPermissions = {
+    minhas_vendas: input.role === 'vendedor', faturamento: false, comissoes_equipe: false,
     vendas: input.role === 'vendedor', estoque: input.role === 'estoque',
     pedidos: false, clientes: false, entregas: input.role === 'entregador',
     retiradas: false, batepapo: false, resumo: false, financeiro: false,

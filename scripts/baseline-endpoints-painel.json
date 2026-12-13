@@ -1,7 +1,7 @@
 {
-  "geradoEm": "2026-08-26T05:18:48.968Z",
+  "geradoEm": "2026-12-13T15:09:19.555Z",
   "commitBase": "c0d7913",
-  "total": 96,
+  "total": 97,
   "itens": [
     "call:fetch('/api/network/municipalities', { credentials: 'same-origin' })",
     "call:fetch(`/parceiro/${this.slug}/api/${path}`, { ...options, headers: { ...this.apiHeaders(hasBody), ...(options.headers || {}) }, })",
@@ -13,7 +13,6 @@
     "call:new EventSource(url)",
     "call:new EventSource(url)",
     "call:this.api('chat/conversations')",
-    "call:this.api('chat/stream-ticket', { method: 'POST' })",
     "call:this.api('chat/stream-ticket', { method: 'POST' })",
     "call:this.api('clientes', { method: 'POST', body: JSON.stringify(payload) })",
     "call:this.api('clientes', { method: 'POST', body: JSON.stringify(payload), })",
@@ -33,11 +32,13 @@
     "call:this.api('equipe', { method: 'POST', body: JSON.stringify({ name, username, password, role: this.funcionarioForm.role || 'vendedor', }), })",
     "call:this.api('estoque', { method: 'POST', body: JSON.stringify({ stock_id: item.id, item_type: item.item_type || 'pneu', item_name: item.item_name, tire_size: item.tire_size ?? null, tire_width_mm: item.tire_width_mm ?? null, tire_aspect_ratio: item.tire_aspect_ratio ?? null, tire_rim_diameter: item.tire_rim_diameter ?? null, brand: item.brand ?? null, supplier_name: item.supplier_name ?? null, quantity_on_hand: newQty, minimum_quantity: item.minimum_quantity ?? null, average_cost: item.average_cost != null ? this.num(item.average_cost) : null, sale_price: item.sale_price != null ? this.num(item.sale_price) : null, tire_condition: item.tire_condition ?? null, shelf_location: item.shelf_location ?? null, tire_position: item.tire_position ?? null, is_tracked: Boolean(item.is_tracked), // P1: preserva o vínculo ao catálogo (o upsert sobrescreve tudo; omitir = apagar o link). product_id: item.product_id ?? null, }), })",
     "call:this.api('estoque', { method: 'POST', body: JSON.stringify({ stock_id: this.stockForm.stock_id || null, item_type: itemType, item_name: this.stockForm.item_name.trim(), tire_size: tireSize, // Dimensões separadas (migration 0038) — banco indexa pra busca rápida tire_width_mm: tireSize ? this.num(this.stockForm.tire_width) : null, tire_aspect_ratio: tireSize ? this.num(this.stockForm.tire_aspect) : null, tire_rim_diameter: tireSize ? this.num(this.stockForm.tire_rim) : null, brand: isService ? null : (this.stockForm.brand?.trim() || null), // supplier_name volta a ser só fornecedor/origem — passa direto, sem posição (migration 0075). supplier_name: this.stockForm.supplier_name?.trim() || null, // Posição do pneu em coluna própria. tire_position: itemType === 'pneu' ? (this.stockPositionValue(this.stockForm.tire_position) || null) : null, quantity_on_hand: isTracked ? this.num(this.stockForm.quantity_on_hand) : null, minimum_quantity: isTracked && this.stockForm.minimum_quantity !== null && this.stockForm.minimum_quantity !== '' ? this.num(this.stockForm.minimum_quantity) : null, average_cost: this.stockForm.average_cost !== null && this.stockForm.average_cost !== '' ? this.num(this.stockForm.average_cost) : null, sale_price: this.stockForm.sale_price !== null && this.stockForm.sale_price !== '' ? this.num(this.stockForm.sale_price) : null, tire_condition: itemType === 'pneu' ? (this.stockForm.tire_condition?.trim() || null) : null, shelf_location: isService ? null : (this.stockForm.shelf_location?.trim() || null), is_tracked: isTracked, // P1: ponteiro pro catálogo central (o robô casa por aqui). Serviço nunca vincula. product_id: isService ? null : (this.stockForm.product_id || null), }), })",
+    "call:this.api('faturamento')",
     "call:this.api('funcionarios')",
     "call:this.api('me')",
     "call:this.api('meu-desempenho')",
     "call:this.api('operacao/estoque/solicitacoes')",
     "call:this.api('photo-requests')",
+    "call:this.api('photo-requests/stream-ticket', { method: 'POST' })",
     "call:this.api('vendas', { method: 'POST', body: JSON.stringify(body) })",
     "call:this.api('vendas', { method: 'POST', body: JSON.stringify(body) })",
     "call:this.api('vendas', { method: 'POST', body: JSON.stringify(body), })",
@@ -68,7 +69,7 @@
     "call:this.api(`entregas/${sale.order_id}/confirmar-retorno`, { method: 'POST', body: JSON.stringify({ reason: reason.trim() || null }), })",
     "call:this.api(`entregas/${sale.order_id}`, { method: 'POST', body: JSON.stringify({ delivery_status: status, delivery_courier: courier || null, payment_method, reason: reason ?? null }), })",
     "call:this.api(`equipe/${f.id}/comissao`)",
-    "call:this.api(`equipe/${f.id}/configuracao`, { method: 'PUT', body: JSON.stringify({ job_role: this.funcJobRole || 'colaborador', permissions: { vendas: !!this.funcPermForm.vendas, estoque: !!this.funcPermForm.estoque, pedidos: !!this.funcPermForm.pedidos, clientes: !!this.funcPermForm.clientes, entregas: !!this.funcPermForm.entregas, retiradas: !!this.funcPermForm.retiradas, batepapo: !!this.funcPermForm.batepapo, resumo: !!this.funcPermForm.resumo, financeiro: !!this.funcPermForm.financeiro, }, compensation: { ...this.funcRemForm, base_salary: Number(this.funcRemForm.base_salary || 0), payment_day: Number(this.funcRemForm.payment_day || 5), benefits: this.funcRemForm.benefits.filter((item) => String(item.name || '').trim()).map((item) => ({ name: String(item.name).trim(), amount: Number(item.amount || 0), active: item.active !== false, })), }, commission: { kind: this.funcCommForm.kind === 'fixed' ? 'fixed' : 'percent', basis: this.funcCommForm.kind === 'fixed' ? 'sale' : 'revenue', value: this.funcCommForm.active ? Number(this.funcCommForm.value) : 0, active: !!this.funcCommForm.active, starts_on: this.funcCommForm.starts_on || this.funcRemForm.starts_on, settlement_frequency: this.funcCommForm.settlement_frequency, itemized: !!this.funcCommForm.itemized, item_rules: this.funcCommForm.item_rules, }, }), })",
+    "call:this.api(`equipe/${f.id}/configuracao`, { method: 'PUT', body: JSON.stringify({ job_role: this.funcJobRole || 'colaborador', permissions: { ...this.funcPermForm, atribuir_vendas: !!this.funcPermForm.vendas && !!this.funcPermForm.atribuir_vendas, vendas: !!this.funcPermForm.vendas, estoque: !!this.funcPermForm.estoque, pedidos: !!this.funcPermForm.pedidos, clientes: !!this.funcPermForm.clientes, entregas: !!this.funcPermForm.entregas, retiradas: !!this.funcPermForm.retiradas, batepapo: !!this.funcPermForm.batepapo, resumo: !!this.funcPermForm.faturamento && !!this.funcPermForm.resumo, financeiro: !!this.funcPermForm.financeiro, }, compensation: { ...this.funcRemForm, base_salary: Number(this.funcRemForm.base_salary || 0), payment_day: Number(this.funcRemForm.payment_day || 5), benefits: this.funcRemForm.benefits.filter((item) => String(item.name || '').trim()).map((item) => ({ name: String(item.name).trim(), amount: Number(item.amount || 0), active: item.active !== false, })), }, commission: { kind: this.funcCommForm.kind === 'fixed' ? 'fixed' : 'percent', basis: this.funcCommForm.kind === 'fixed' ? 'sale' : 'revenue', value: this.funcCommForm.active ? Number(this.funcCommForm.value) : 0, active: !!this.funcCommForm.active, starts_on: this.funcCommForm.starts_on || this.funcRemForm.starts_on, settlement_frequency: this.funcCommForm.settlement_frequency, itemized: !!this.funcCommForm.itemized, item_rules: this.funcCommForm.item_rules, }, }), })",
     "call:this.api(`equipe/${f.id}/permissoes`)",
     "call:this.api(`equipe/${f.id}/remuneracao`)",
     "call:this.api(`estoque/${stockId}`, { method: 'DELETE' })",
@@ -93,11 +94,11 @@
     "lit:'/api/network/municipalities'",
     "lit:`/parceiro/${this.slug}/api/${path}`",
     "lit:`/parceiro/${this.slug}/api/chat/stream?ticket=${encodeURIComponent(issued.ticket)}`",
-    "lit:`/parceiro/${this.slug}/api/chat/stream?ticket=${encodeURIComponent(issued.ticket)}`",
     "lit:`/parceiro/${this.slug}/api/login`",
     "lit:`/parceiro/${this.slug}/api/logout`",
     "lit:`/parceiro/${this.slug}/api/operacao/estoque/contagens/${item.id}/foto`",
     "lit:`/parceiro/${this.slug}/api/photo-requests/${photoRequestId}/image`",
+    "lit:`/parceiro/${this.slug}/api/photo-requests/stream?ticket=${encodeURIComponent(issued.ticket)}`",
     "lit:`/parceiro/${this.slug}/api/set-credentials`"
   ]
 }

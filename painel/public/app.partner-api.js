@@ -40,6 +40,7 @@ window.PAINEL_MODULES.partnerApi = function () {
       }
       if (this.panelPartnerToken !== token || this.panelPartnerSlug !== slug) {
         this.partnerVendasClose?.(true);
+        this.partnerVendasResetScope?.();
       }
       this.panelScope = 'partner';
       this.panelPartnerSlug = slug;
@@ -141,6 +142,7 @@ window.PAINEL_MODULES.partnerApi = function () {
 
     partnerPanelUnauthorized(slug) {
       this.partnerVendasClose?.(true);
+      this.partnerVendasResetScope?.();
       if (slug) {
         sessionStorage.removeItem(`farejador_partner_token_${slug}`);
         localStorage.removeItem(`farejador_partner_token_${slug}`);

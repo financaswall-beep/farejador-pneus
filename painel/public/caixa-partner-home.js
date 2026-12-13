@@ -118,7 +118,7 @@
     }
     C.partnerProfile?.start(data);
     ['stock', 'cash', 'sales', 'buy'].forEach(name => {
-      const allowed = C.canModule((name === 'cash' || name === 'sales') ? 'vendas' : 'estoque');
+      const allowed = C.canModule(name === 'cash' ? 'vendas' : name === 'sales' ? 'partnerSales' : 'estoque');
       id(name).disabled = !allowed;
       id(name).title = allowed ? '' : 'Indisponível para este acesso';
     });

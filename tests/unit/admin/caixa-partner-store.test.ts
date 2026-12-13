@@ -98,8 +98,46 @@ describe('Minha loja do parceiro', () => {
     await submit(screen); await settle();
     const call = screen.C.partnerData.api.mock.calls.find(([resource]: any[]) => resource === 'funcionarios/x/permissoes');
     const payload = JSON.parse(call[1].body);
-    expect(Object.keys(payload)).toHaveLength(13);
+    expect(Object.keys(payload)).toHaveLength(16);
     expect(payload).toMatchObject({ vendas: false, atribuir_vendas: false, pedidos: true, clientes: true });
+  });
+  it('edita consultas independentes no balcão e exige faturamento para o resumo', async () => {
+    const screen = await loaded();
+    screen.C.partnerData.api.mockImplementation(async (resource: string) => resource === 'funcionarios'
+      ? { rows: [{ id: 'x', label: 'João Silva', job_role: 'vendedor', revoked_at: null }] }
+      : resource.endsWith('/config') ? { permissions: { vendas: false, minhas_vendas: true, estoque: true, resumo: true } } : {});
+    await screen.C.partnerTeam.open(); await screen.button('João Silva').click(); await settle();
+    expect(screen.root.textContent).toContain('Vendedor');
+    const switches = Object.fromEntries(screen.root.querySelectorAll('input').map((el: any) => [el.name, el]));
+    expect(switches.minhas_vendas.checked).toBe(true);
+    expect(switches.vendas.checked).toBe(false);
+    expect(switches.atribuir_vendas.disabled).toBe(true);
+    expect(switches.resumo.checked).toBe(false);
+    expect(switches.resumo.disabled).toBe(true);
+    switches.faturamento.checked = true; await switches.faturamento.fire('change');
+    expect(switches.resumo.disabled).toBe(false);
+    switches.resumo.checked = true;
+    switches.comissoes_equipe.checked = true;
+    switches.faturamento.checked = false; await switches.faturamento.fire('change');
+    await submit(screen); await settle();
+    const call = screen.C.partnerData.api.mock.calls.find(([resource]: any[]) => resource === 'funcionarios/x/permissoes');
+    expect(JSON.parse(call[1].body)).toMatchObject({ vendas: false, minhas_vendas: true, faturamento: false,
+      resumo: false, comissoes_equipe: true, estoque: true, atribuir_vendas: false });
+  });
+  it('mantém apenas as iniciais quando troca de sessão antes de carregar a foto', async () => {
+    const screen = await loaded();
+    let resolve: (value: any) => void = () => {};
+    screen.C.authenticatedFetch = vi.fn(() => new Promise(value => { resolve = value; }));
+    screen.C.partnerData.api.mockImplementation(async (resource: string) => resource === 'funcionarios'
+      ? { rows: [{ id: 'x', label: 'João Silva', revoked_at: null }] } : { permissions: { vendas: true } });
+    await screen.C.partnerTeam.open(); await screen.button('João Silva').click(); await settle();
+    expect(screen.C.authenticatedFetch).toHaveBeenCalledWith('/parceiro/meier/api/funcionarios/x/foto', { cache: 'no-store' });
+    screen.setSession('outra');
+    resolve({ ok: true, blob: async () => ({ type: 'image/webp', size: 25 }) });
+    await settle();
+    expect(screen.root.querySelectorAll('img')).toHaveLength(0);
+    expect(screen.root.querySelector('.ps-team-avatar')?.textContent).toBe('JS');
+    expect(screen.context.URL.createObjectURL).not.toHaveBeenCalled();
   });
   it('não entra na tela simples nem consulta suas APIs na matriz', async () => {
     const screen = partnerScreen(false); screen.C.partnerData.api = vi.fn(); screen.C.partnerStore.render(); await screen.C.partnerStore.load();

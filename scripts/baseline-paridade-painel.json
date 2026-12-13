@@ -1,7 +1,7 @@
 {
-  "geradoEm": "2026-08-22T17:50:35.787Z",
+  "geradoEm": "2026-12-13T15:14:01.758Z",
   "commitBase": "c0d7913",
-  "total": 599,
+  "total": 601,
   "propriedades": {
     "_chatNearBottom": "function",
     "_persistStockQuantity": "function",
@@ -175,6 +175,7 @@
     "estimatedMargin": "getter",
     "estoque": "value:array",
     "expenseForm": "value:object",
+    "faturamentoMes": "value:null",
     "filteredCustomers": "getter",
     "filteredOrders": "getter",
     "filteredStock": "getter",
@@ -351,6 +352,7 @@
     "pickupAwaitingAmount": "getter",
     "pickupAwaitingCount": "getter",
     "pickupPayDrafts": "value:object",
+    "podeConsultar": "getter",
     "posAddProduct": "function",
     "posBrandFilter": "value:string",
     "posBrandOptions": "getter",

@@ -23,6 +23,50 @@ function makeApp() {
   return app;
 }
 
+describe('permissões de vendas no painel moderno', () => {
+  it.each([
+    [['vendas'], 'Balcão', ['produtos']],
+    [['minhas_vendas'], 'Minhas vendas', ['vendas']],
+    [['vendas', 'minhas_vendas'], 'Minhas vendas', ['vendas', 'produtos']],
+    [['faturamento'], 'Vendas da loja', ['vendas']],
+    [['comissoes_equipe'], 'Comissões da equipe', ['comissao/equipe']],
+    [['vendas', 'faturamento', 'comissoes_equipe'], 'Vendas da loja', ['vendas', 'produtos', 'comissao/equipe']],
+  ] as const)('aplica os acessos %j no menu, leitura e registro', async (modules, label, expected) => {
+    const app = makeApp();
+    Object.defineProperties(app, Object.getOwnPropertyDescriptors(factory('painel/public/app.nav.js', 'nav')));
+    app.panelScope = 'partner';
+    app.panelModules = [...modules];
+    app.partnerApiGet = vi.fn(async () => ({ rows: [{ token_id: 'pessoa' }] }));
+    app.partnerApiWrite = vi.fn();
+    await app.loadPartnerVendas();
+    expect(app.liveMenu.map((item: { label: string }) => item.label)).toEqual([label]);
+    expect(app.partnerApiGet.mock.calls.map(([key]: string[]) => key)).toEqual(expected);
+    if (!app.hasPanelModule('vendas')) {
+      await app.partnerVendasNew();
+      await app.partnerVendasSubmit();
+      await app.partnerVendasCancel({ order_id: 'id' }, 'teste');
+      expect(app.partnerVendas.form.open).toBe(false);
+      expect(app.partnerApiWrite).not.toHaveBeenCalled();
+    }
+    app.panelModules = ['resumo'];
+    expect(app.liveMenu).toHaveLength(0);
+    app.panelModules.push('faturamento');
+    expect(app.panelPageEnabled('resumo')).toBe(true);
+  });
+
+  it('descarta respostas em trânsito e limpa a consulta quando muda a sessão', async () => {
+    const app = makeApp();
+    app.partnerApiGet = vi.fn(async () => ({ rows: [{ token_id: 'antigo' }] }));
+    const loading = app.loadPartnerVendas();
+    app.partnerVendasResetScope();
+    await loading;
+    expect(app.partnerVendas.rows).toEqual([]);
+    expect(app.partnerVendas.commissions).toEqual([]);
+    expect(app.partnerVendas.products).toEqual([]);
+    expect(app.partnerVendas.loading).toBe(false);
+  });
+});
+
 describe('dashboard de vendas da unidade', () => {
   it.each(['dispatched', 'failed'])('protege a reserva quando a entrega está em %s', async (delivery_status) => {
     const app = makeApp();

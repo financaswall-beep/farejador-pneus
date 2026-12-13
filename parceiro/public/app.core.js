@@ -41,7 +41,7 @@ window.PARCEIRO_MODULES.core = () => ({
           try {
             await this.loadData();
             // Foto sob demanda: canal global (SSE + poll) vive desde já — o
-            // alerta tem que tocar em QUALQUER aba, não só no Bate-papo.
+            // alerta tem que tocar em QUALQUER aba, não só em Avisos.
             this.startPhotoGlobal();
           } catch (err) {
             if (err && err.status === 401) {
@@ -177,7 +177,7 @@ window.PARCEIRO_MODULES.core = () => ({
         const [produtos, vendas, retiradas, estoque, clientes] = await Promise.all([
           // A atribuição é opcional e falha fechada mesmo se os demais dados carregarem.
           safeRows('produtos'),
-          this.canSee('vendas') ? safeRows('vendas') : Promise.resolve([]),
+          (this.canSee('minhas_vendas') || this.canSee('faturamento')) ? safeRows('vendas') : Promise.resolve([]),
           // Tela Retiradas tem feed próprio (guard requireScreen('retiradas')): o balconista
           // que só vê Retiradas carrega a fila SEM precisar da permissão de vendas.
           this.canSee('retiradas') ? safeRows('retiradas') : Promise.resolve([]),
@@ -192,15 +192,8 @@ window.PARCEIRO_MODULES.core = () => ({
         this.clientes = clientes;
         if (this.isOwner) await this.loadStockRequests(true);
 
-        // Resumo (tela Resumo) e Financeiro (caixa/contas) seguem a permissão
-        // efetiva — o dono PODE ter liberado ao funcionário (PLANO §2.3). O resumo
-        // alimenta KPIs das DUAS telas, então carrega pra qualquer uma das duas.
-        if (this.canSee('resumo') || this.canSee('financeiro')) {
-          this.resumo = await safeRow('resumo');
-        }
-        if (this.canSee('resumo')) {
-          await this.loadCommissionTeam(); // ranking/comissões liberados junto com o Resumo
-        }
+        this.resumo = this.canSee('resumo') ? await safeRow('resumo') : null;
+        await this.loadCommissionTeam();
         if (this.canSee('financeiro')) {
           const [compras, despesas, payables, receivables, fluxo] = await Promise.all([
             safeRows('compras'),
@@ -248,8 +241,8 @@ window.PARCEIRO_MODULES.core = () => ({
           subtitle: 'Compras, despesas e resultado simples',
         },
         batepapo: {
-          title: 'Bate-papo',
-          subtitle: 'Atendimento unificado WhatsApp, Instagram e Facebook',
+          title: 'Avisos',
+          subtitle: 'Pedidos de foto da unidade',
         },
       };
       return meta[this.currentSection] || meta.resumo;
@@ -264,10 +257,8 @@ window.PARCEIRO_MODULES.core = () => ({
       if (id !== 'config' && !this.canSee(id)) return;
       if (id === 'config') { this.loadConfiguracoes(); }
       if (id === 'pedidos') { this.resetOrderForm(); this.orderMobileStep = 'list'; }
-      // Chat: liga o polling so quando a aba esta aberta; desliga ao sair (economiza requests).
-      if (id === 'batepapo') this.startChatPolling();
-      else this.stopChatPolling();
-      // Abrir o chat recolhe o menu automaticamente pra dar espaço; o botão manual sempre manda.
+      // Avisos usa a fila de fotos da unidade, sem consultar conversas.
+      if (id === 'batepapo') void this.loadPhotoRequests();
       if (id === 'batepapo' && !this.sidebarCollapsed) {
         this.sidebarCollapsed = true;
         try { localStorage.setItem(`farejador_sidebar_collapsed_${this.slug}`, '1'); }
@@ -283,7 +274,6 @@ window.PARCEIRO_MODULES.core = () => ({
         if (main) main.scrollTo({ top: 0, behavior: 'auto' });
         lucide.createIcons();
         requestAnimationFrame(() => this.renderAllCharts());
-        if (id === 'batepapo') this.scrollChatToEnd();
       });
     },
 });

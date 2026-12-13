@@ -126,6 +126,21 @@ describe('módulos isolados de catálogo e colaboradores do parceiro', () => {
     expect(app.partnerColaboradores.activeCount).toBe(1);
   });
 
+  it('bloqueia a gravação da configuração vazia se o carregamento de permissões falhar', async () => {
+    const write = vi.fn();
+    const app = appWith(moduleOf(
+      'painel/public/app.partner-colaboradores.js', 'partnerColaboradores',
+    ), {
+      ...moduleOf('painel/public/app.partner-colaboradores.permissions.js', 'partnerColaboradoresPermissions'),
+      partnerApiWrite: write, partnerApiGet: vi.fn().mockRejectedValue(new Error('offline')),
+    });
+    await app.partnerColaboradoresOpenPermissions({ id: 'u1', active: true });
+    expect(app.partnerColaboradores.detailError).toContain('Falha ao carregar');
+    await app.partnerColaboradoresSavePermissions();
+    await app.partnerColaboradoresSave();
+    expect(write).not.toHaveBeenCalled();
+  });
+
   it('salva configuração no endpoint atômico já existente', async () => {
     const write = vi.fn().mockResolvedValue({ saved: true });
     const get = vi.fn().mockResolvedValueOnce({ members: [] }).mockResolvedValueOnce({ rows: [] });
@@ -133,6 +148,7 @@ describe('módulos isolados de catálogo e colaboradores do parceiro', () => {
       'painel/public/app.partner-colaboradores.js', 'partnerColaboradores',
     ), { partnerApiWrite: write, partnerApiGet: get });
     app.partnerColaboradores.selected = { id: 'u1' };
+    app.partnerColaboradores.detail.loadedFor = 'u1';
     app.partnerColaboradores.detail.job_role = 'vendedor';
     app.partnerColaboradores.detail.permissions.vendas = true;
 

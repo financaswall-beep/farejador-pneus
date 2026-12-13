@@ -2,19 +2,32 @@
 // servidor; os modelos são apenas atalhos de preenchimento da allowlist.
 window.PAINEL_MODULES = window.PAINEL_MODULES || {};
 window.PAINEL_MODULES.partnerColaboradoresPermissions = function () {
-  const keys = [
-    'vendas', 'estoque', 'pedidos', 'clientes', 'entregas',
-    'retiradas', 'batepapo', 'resumo', 'financeiro',
-    'compras', 'colaboradores', 'catalogo',
+  const groups = [
+    { title: 'Balcão', keys: ['vendas', 'atribuir_vendas'] },
+    { title: 'Consultas', keys: ['minhas_vendas', 'faturamento', 'comissoes_equipe'] },
+    { title: 'Demais módulos', keys: ['resumo', 'estoque', 'pedidos', 'clientes', 'entregas',
+      'retiradas', 'batepapo', 'financeiro', 'compras', 'colaboradores', 'catalogo'] },
   ];
-  // Toda permissão efetiva precisa aparecer no editor. Ocultar chaves aqui
-  // deixava pedidos, clientes e bate-papo ativos sem o proprietário enxergar.
-  const visibleKeys = [...keys];
+  const keys = groups.flatMap(group => group.keys);
   return {
-    partnerColaboradoresVisiblePermissionKeys() { return visibleKeys; },
+    partnerColaboradoresVisiblePermissionKeys() { return keys; },
+    partnerColaboradoresPermissionGroups() { return groups; },
+    partnerPermissionDisabled(key) {
+      const state = this.partnerColaboradores;
+      const access = state.detail.permissions;
+      return !state.selected?.active || state.saving
+        || (key === 'atribuir_vendas' && !access.vendas)
+        || (key === 'resumo' && !access.faturamento);
+    },
+    partnerPermissionChange(key, enabled) {
+      const state = this.partnerColaboradores;
+      state.permissionModel = 'custom';
+      if (key === 'vendas' && !enabled) state.detail.permissions.atribuir_vendas = false;
+      if (key === 'faturamento' && !enabled) state.detail.permissions.resumo = false;
+    },
     partnerColaboradoresPermissionRows() { return this.partnerColaboradoresFiltered(); },
     partnerColaboradoresPermissionCountLabel(row) {
-      const allowed = new Set(visibleKeys);
+      const allowed = new Set(keys);
       return `${Object.entries(row?.permissions || {})
         .filter(([key, enabled]) => allowed.has(key) && enabled).length} módulos`;
     },
@@ -36,8 +49,12 @@ window.PAINEL_MODULES.partnerColaboradoresPermissions = function () {
     },
     partnerColaboradoresPermissionMeta(key) {
       return ({
-        resumo: ['Resumo', 'Visão operacional da unidade', 'gauge'],
-        vendas: ['Vendas', 'Registrar e consultar vendas', 'shopping-cart'],
+        vendas: ['Registrar vendas', 'Abrir e concluir vendas no balcão', 'shopping-cart'],
+        atribuir_vendas: ['Atribuir vendas', 'Exige permissão para registrar vendas', 'user-round-check'],
+        minhas_vendas: ['Próprias vendas', 'Ver suas vendas e comissões', 'receipt'],
+        faturamento: ['Faturamento da loja', 'Ver vendas e total da unidade', 'chart-column'],
+        comissoes_equipe: ['Comissões da equipe', 'Ver comissões de outros vendedores', 'users'],
+        resumo: ['Resumo da loja', 'Exige acesso ao faturamento da loja', 'gauge'],
         retiradas: ['Retiradas', 'Atender pedidos reservados pelo Bot', 'package-check'],
         clientes: ['Clientes', 'Consultar e acompanhar clientes', 'users'],
         pedidos: ['Pedidos', 'Consultar pedidos da unidade', 'clipboard-list'],
@@ -45,17 +62,19 @@ window.PAINEL_MODULES.partnerColaboradoresPermissions = function () {
         estoque: ['Estoque', 'Consultar e movimentar estoque', 'package'],
         entregas: ['Logística', 'Rotas e entregas locais', 'truck'],
         financeiro: ['Financeiro', 'Caixa, cobranças e despesas', 'circle-dollar-sign'],
-        batepapo: ['Bate-papo', 'Conversas e atendimento da unidade', 'messages-square'],
+        batepapo: ['Avisos', 'Pedidos de foto da unidade', 'bell'],
         colaboradores: ['Colaboradores', 'Consultar a equipe local', 'users-round'],
         catalogo: ['Catálogo', 'Produtos e preços da unidade', 'tag'],
       })[key] || [key, '', 'shield-check'];
     },
     partnerColaboradoresApplyPermissionModel() {
       const presets = {
-        vendedor: ['resumo', 'vendas', 'retiradas', 'clientes', 'pedidos', 'batepapo', 'catalogo'],
-        caixa: ['resumo', 'vendas', 'retiradas', 'clientes', 'pedidos', 'financeiro'],
-        estoque: ['resumo', 'compras', 'estoque', 'pedidos', 'retiradas', 'catalogo'],
-        entregador: ['resumo', 'entregas', 'pedidos'], gerente: keys,
+        vendedor: ['vendas', 'minhas_vendas', 'retiradas', 'clientes', 'pedidos', 'catalogo'],
+        caixa: ['vendas', 'minhas_vendas', 'retiradas', 'clientes', 'pedidos', 'financeiro'],
+        estoque: ['compras', 'estoque', 'pedidos', 'retiradas', 'catalogo'],
+        entregador: ['entregas', 'pedidos'],
+        gerente: ['vendas', 'atribuir_vendas', 'minhas_vendas', 'faturamento', 'comissoes_equipe',
+          'resumo', 'estoque', 'pedidos', 'clientes', 'entregas', 'retiradas', 'compras', 'colaboradores', 'catalogo'],
       };
       const selected = presets[this.partnerColaboradores.permissionModel];
       if (!selected) return;
@@ -65,12 +84,14 @@ window.PAINEL_MODULES.partnerColaboradoresPermissions = function () {
       );
     },
     async partnerColaboradoresOpenPermissions(row) {
-      await this.partnerColaboradoresOpen(row);
+      if (this.partnerColaboradores.saving) return;
       this.partnerColaboradores.permissionModel = 'custom';
+      await this.partnerColaboradoresOpen(row);
     },
     async partnerColaboradoresSavePermissions() {
       const state = this.partnerColaboradores;
-      if (!state.selected?.id || state.saving || state.detailLoading) return;
+      if (!state.selected?.id || state.selected.active === false || state.saving || state.detailLoading
+        || state.detail.loadedFor !== state.selected.id) return;
       state.saving = true; state.detailError = null;
       try {
         await this.partnerApiWrite(`equipe/${encodeURIComponent(state.selected.id)}/permissoes`, 'PUT',

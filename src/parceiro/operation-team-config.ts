@@ -11,7 +11,7 @@ import {
 
 export async function savePartnerOperationConfiguration(ctx: PartnerContext, tokenId: string, input: {
   job_role: 'vendedor' | 'estoque' | 'entregador' | 'colaborador';
-  permissions: PartnerPermissions;
+  permissions: Partial<PartnerPermissions>;
   compensation: PartnerCompensationInput;
   commission: PartnerCommissionRuleInput;
 }, db = defaultPool) {

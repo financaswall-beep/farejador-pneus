@@ -5,8 +5,7 @@
  * e urgencia do card, captura + compressao (EXIF) + envio do JPEG cru, campainha
  * do Uber (mp3) com bip sintetico de fallback (unlockAudio/photoBeep/_synthBeep/
  * togglePhotoSound), thumb autenticada e lightbox.
- * NAO MORA AQUI: o ESTADO photo* (fica na raiz ate o passo 10) nem o chat da
- * aba Bate-papo (passo 5) - o SSE do chat continua onde estava.
+ * NAO MORA AQUI: o ESTADO photo* (fica na raiz ate o passo 10).
  * VEIO DE: app.js commit 2089903, linhas 2361-2574 VERBATIM.
  * REGRA: teto 300 (npm run checar-tamanho); `this` e o objeto unico de app.js.
  */
@@ -14,8 +13,8 @@ window.PARCEIRO_MODULES = window.PARCEIRO_MODULES || {};
 window.PARCEIRO_MODULES.foto = () => ({
     // ─── FOTO SOB DEMANDA (0094) ─────────────────────────────────────────
     // O canal de tempo real é GLOBAL (vive desde o login): o borracheiro pode
-    // estar no caixa/estoque quando o pedido de foto cai. O SSE reusa o mesmo
-    // stream do chat; eventos kind='photo_request' recarregam a fila e alertam.
+    // estar no caixa/estoque quando o pedido de foto cai. O SSE só sinaliza
+    // que a fila de fotos mudou. A consulta autenticada traz os cards.
 
     get photoPendingCount() {
       // Só conta foto VIVA: pending E ainda não vencida (expires_at no futuro).
@@ -51,16 +50,15 @@ window.PARCEIRO_MODULES.foto = () => ({
       if (!this.apiToken || !this.canSee('batepapo')) return;
       this.stopPhotoGlobal();
       void this.loadPhotoRequests();
-      // SSE global: MESMO endpoint do chat (ticket curto e descartável). Só reage
-      // a kind='photo_request' — o chat continua dono dos eventos dele na aba.
+      // O canal de avisos de foto usa um ticket curto e descartável.
       if (window.EventSource) void this.startPhotoSse();
       // Rede de segurança: poll lento sempre (pega evento perdido / SSE caído).
       this.photoPollTimer = setInterval(() => { void this.loadPhotoRequests(); }, 25000);
     },
     async startPhotoSse() {
       try {
-        const issued = await this.api('chat/stream-ticket', { method: 'POST' });
-        const url = `/parceiro/${this.slug}/api/chat/stream?ticket=${encodeURIComponent(issued.ticket)}`;
+        const issued = await this.api('photo-requests/stream-ticket', { method: 'POST' });
+        const url = `/parceiro/${this.slug}/api/photo-requests/stream?ticket=${encodeURIComponent(issued.ticket)}`;
         const es = new EventSource(url);
         es.addEventListener('message', (ev) => {
           try {
