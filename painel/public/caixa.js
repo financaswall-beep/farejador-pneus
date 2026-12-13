@@ -48,8 +48,10 @@
       channel: 'operation',
       token: Caixa.token(),
       canSwitch: () => session === Caixa.sessionFingerprint() ? canSwitchUnit() : 'A conta mudou. Atualize a página.',
-      clear() {
+      clear(next) {
         if (session !== Caixa.sessionFingerprint()) return;
+        // O reset remove o visual do parceiro. Cobrir a página antes de executá-lo.
+        Caixa.unitTransition?.show(next?.store_name);
         Caixa.stopPhotoNotifications?.();
         Caixa.stopSystemNotifications?.();
         Caixa.clearSession();
@@ -259,5 +261,5 @@
   }
 
   Caixa.applyPreferences();
-  void start();
+  void start().finally(() => Caixa.unitTransition?.finish());
 }());

@@ -43,27 +43,31 @@ async function boot(entry?: string, me: object = matrixMe, status = 200, previou
 
   const caixa = {
     applyPreferences: vi.fn(), showLogin: vi.fn(), showSession: vi.fn(),
+    unitTransition: { finish: vi.fn() },
     syncSessionMetadata: (_data: object) => {},
     initialOperationTab: () => '',
   };
   const remember = { checked: true };
+  // O 401 chama showLogin dentro de caixa-core. Observe a exibição pelo DOM nos dois caminhos.
+  const showLogin = vi.fn();
   const document = {
     addEventListener: vi.fn(),
-    querySelector: vi.fn(),
+    querySelector: () => ({ classList: { remove: vi.fn() } }),
     getElementById: (id: string) => id === 'caixa-remember' ? remember : {
       addEventListener: vi.fn(), focus: vi.fn(),
+      classList: { add: vi.fn(), remove: id === 'login-view' ? showLogin : vi.fn() },
     },
   };
   const window = { Caixa: caixa, addEventListener: vi.fn(), location: { hash: '' } };
-  const fetch = vi.fn(async (_url: string, _options: object) => ({
-    status, ok: status === 200, json: async () => me,
-  }));
+  const fetch = vi.fn(async (_url: string, _options: object) => {
+    const payload = await me;
+    return { status, ok: status === 200, json: async () => payload };
+  });
   const context = { window, document, sessionStorage, localStorage, fetch, location: window.location };
   runInNewContext(scripts[0]!, context);
   runInNewContext(scripts[1]!, context);
   const showSession = vi.fn((data: object) => caixa.syncSessionMetadata(data));
-  const showLogin = vi.fn();
-  Object.assign(caixa, { showSession, showLogin });
+  Object.assign(caixa, { showSession });
   runInNewContext(scripts[2]!, context);
   await new Promise<void>(resolve => setImmediate(resolve));
   return { showSession, showLogin, fetch, sessionStorage, localStorage, remember, caixa };
@@ -94,6 +98,30 @@ describe('entrada na Operação pelo login unificado', () => {
     expect(app.showSession).toHaveBeenCalledWith(partnerMe);
   });
 
+  it('mantém a cobertura enquanto /me está pendente e só a retira após abrir a loja validada', async () => {
+    const pending = Promise.withResolvers<typeof partnerMe>();
+    const app = await boot(JSON.stringify(partner), pending.promise);
+    const { finish } = app.caixa.unitTransition;
+    expect(app.fetch).toHaveBeenCalledOnce();
+    expect(app.showSession).not.toHaveBeenCalled();
+    expect(app.showLogin).not.toHaveBeenCalled();
+    expect(finish).not.toHaveBeenCalled();
+
+    pending.resolve(partnerMe);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    expect(app.showSession).toHaveBeenCalledWith(partnerMe);
+    expect(app.showLogin).not.toHaveBeenCalled();
+    expect(finish).toHaveBeenCalledOnce();
+    expect(app.showSession).toHaveBeenCalledBefore(finish);
+  });
+
+  it('libera a entrada local sem consultar /me quando não há sessão nem transferência', async () => {
+    const app = await boot();
+    expect(app.fetch).not.toHaveBeenCalled();
+    expect(app.showSession).not.toHaveBeenCalled();
+    expect(app.caixa.unitTransition.finish).toHaveBeenCalledOnce();
+  });
+
   it('mantém a sessão normal do aplicativo se não há transferência', async () => {
     const app = await boot(undefined, matrixMe, 200, true);
     expect(app.fetch).toHaveBeenCalledOnce();
@@ -116,12 +144,16 @@ describe('entrada na Operação pelo login unificado', () => {
     expect(app.fetch).not.toHaveBeenCalled();
     expect(app.showSession).not.toHaveBeenCalled();
     expect(app.showLogin).toHaveBeenCalledOnce();
+    expect(app.caixa.unitTransition.finish).toHaveBeenCalledOnce();
+    expect(app.showLogin).toHaveBeenCalledBefore(app.caixa.unitTransition.finish);
   });
 
   it.each([401, 403, 500, 200])('não reaproveita a sessão após /me inválido ou indisponível (%i)', async status => {
     const app = await boot(JSON.stringify(partner), { ...partnerMe, slug: 'outra' }, status, true);
     expect(app.showSession).not.toHaveBeenCalled();
     expect(app.showLogin).toHaveBeenCalledOnce();
+    expect(app.caixa.unitTransition.finish).toHaveBeenCalledOnce();
+    expect(app.showLogin).toHaveBeenCalledBefore(app.caixa.unitTransition.finish);
     expect(app.sessionStorage.getItem('2w_caixa_token')).toBeNull();
     expect(app.sessionStorage.getItem('farejador_partner_token_meier')).toBeNull();
     expect(app.localStorage.getItem('2w_caixa_token')).toBeNull();

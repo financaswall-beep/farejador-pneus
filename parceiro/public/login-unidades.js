@@ -135,7 +135,7 @@
         if (!current()) return;
         committed = true;
         if ((next.scope === 'matrix' ? 'matrix' : 'partner:' + next.slug) !== place.id) throw new Error('wrong_unit');
-        clear();
+        clear({ store_name: next.store_name || place.name });
         unmount();
         enter(next);
       } catch (error) {

@@ -1,0 +1,39 @@
+/* A página anterior e a próxima usam a mesma cobertura durante a troca. */
+#unit-transition[hidden] { display:none !important; }
+#unit-transition:not([hidden]) ~ .caixa-shell { visibility:hidden; pointer-events:none; }
+#unit-transition {
+  position:fixed; inset:0; z-index:2147483647;
+  display:grid; place-content:center; justify-items:center; text-align:center;
+  overflow:auto; padding:24px;
+  color:#11342a; background-color:#e1e5e5;
+  background-image:linear-gradient(115deg,#ffffff52,#ffffff22),url('/operacao/assets/partner-steel-v3.webp');
+  background-position:center; background-size:cover;
+}
+#unit-transition img {
+  width:clamp(72px,13vmin,106px); height:auto; margin-bottom:22px;
+  border-radius:22%; box-shadow:0 2px 4px #10262155,0 1px 1px #fff;
+}
+#unit-transition-label {
+  max-width:min(85vw,30ch); overflow-wrap:anywhere;
+  font:750 clamp(24px,5.6vw,38px)/1.18 'Partner Condensed','Arial Narrow',sans-serif;
+  letter-spacing:-.02em; text-shadow:0 1px 1px white;
+}
+#unit-transition-label:empty::before { content:"\00a0"; }
+#unit-transition-label::after {
+  content:''; display:block; width:clamp(136px,30vw,204px); height:5px;
+  margin:20px auto 0; border-radius:5px;
+  background:linear-gradient(90deg,#005339,#13a571,#005339) 0/200% 100%;
+  box-shadow:0 1px 1px #fff,inset 0 1px 1px #003a27aa;
+  animation:unit-pulse 1.2s ease-in-out alternate infinite;
+}
+/* Saída disponível mesmo que um arquivo ou a validação da conta demore. */
+#unit-transition a {
+  position:absolute; bottom:max(24px,env(safe-area-inset-bottom)); justify-self:center;
+  padding:12px; font-weight:700; color:#004831; visibility:hidden;
+  animation:unit-recovery 0s 12s forwards;
+}
+@keyframes unit-pulse { to { background-position:100%; } }
+@keyframes unit-recovery { to { visibility:visible; } }
+@media (prefers-reduced-motion:reduce) {
+  #unit-transition-label::after { animation:none; }
+}
