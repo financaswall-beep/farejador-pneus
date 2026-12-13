@@ -1,22 +1,22 @@
 # Farejador | Gestão de lojas e login único
 
-Revisão 8, 13 de dezembro de 2026. A produção já executa [5265e257](https://github.com/financaswall-beep/farejador-pneus/commit/5265e257236d04ffb542ecaf7576db51ec0cc767), do [PR 181](https://github.com/financaswall-beep/farejador-pneus/pull/181), com o banco na 0310. Esta entrega inclui a entrada automática e a troca de unidade dentro do app e dos painéis. O banco permanece na 0310. O deploy no Coolify e a validação online são etapas separadas.
+Revisão 10, 13 de dezembro de 2026. A versão online de referência antes da publicação é [a02b6e9a](https://github.com/financaswall-beep/farejador-pneus/commit/a02b6e9aa2d83c7acfa12db4b534427ffcc59c36) com o banco na 0310. Esta entrega inclui as correções das etapas 1 e 2 e a migração 0311. A publicação pelo Coolify é manual e exige validação dos perfis depois do deploy.
 
 ## Login único em quatro passos
 
 1. **Regra de acesso no servidor — em produção.** O portal, a Central e a Operação conferem a conta pessoal e os vínculos ativos. Funcionários precisam de ao menos uma permissão efetiva no canal de destino.
 2. **Página única e seletor — implementados.** Em `/login`, a pessoa informa usuário e senha e entra direto na unidade. Com vários locais autorizados, o nome da unidade no cabeçalho abre **Minhas unidades**. A Matriz só aparece para quem também tem vínculo e permissão nela.
-3. **Conta e sessões — parcial.** O gestor de uma loja ou da Matriz não pode redefinir uma senha pessoal que vale em outro vínculo ativo. A própria pessoa pode alterá-la com a senha atual. Faltam o fluxo de recuperação sem a senha atual e a validação online da ativação, tentativas, expiração, saída e retorno ao Dot.
-4. **Retirada das entradas antigas — pendente.** Atualizar atalhos e testar computador, tablet e celular antes de retirar `/admin/login` e a autenticação por loja. Preservar os destinos autenticados `/admin/painel`, `/parceiro/{loja}/` e `/operacao`.
+3. **Recuperação pessoal implementada localmente.** A pessoa gera uma reserva com a senha atual. Se esquecer a senha, pode redefini-la com o código. A troca invalida as sessões na Matriz e nas lojas. O gestor de uma unidade continua impedido de redefinir a senha usada por vários vínculos.
+4. **Retirada dos formulários antigos implementada localmente.** O atalho `/admin/login` redireciona para `/login` quando a Matriz já tem proprietário. A primeira configuração protegida continua disponível em uma instalação nova. `/admin/painel`, `/parceiro/{loja}/` e `/operacao` são destinos autenticados.
 
 ### Como funciona a nova página
 
 - O formulário envia as credenciais uma vez a `/admin/api/auth/login` com `entry=unified`. O navegador sugere `preferred_channel`, sem coletar o modelo do aparelho. O servidor abre a última unidade escolhida se ainda estiver autorizada. Sem essa preferência, prioriza a Matriz, depois uma loja própria e, em seguida, a primeira loja autorizada em ordem de nome. Um retorno válido do Dot prioriza a Matriz quando disponível.
 - A Central usa o cookie protegido da Matriz. Para o parceiro, a chave de sessão da loja fica na aba atual. A Operação recebe a sessão na mesma aba, apaga a transferência e confirma a conta com o servidor antes de abrir. O endereço nunca transporta a senha ou o token de sessão.
-- No celular e no tablet, o login prioriza a Operação. No computador, prioriza o painel conforme a versão habilitada pela loja. Se o perfil só puder entrar por um caminho, ele é usado em qualquer aparelho. A Operação exige que o portal esteja habilitado. O retorno válido do Dot prioriza o painel.
+- No celular e no tablet, o login prioriza a Operação. No computador, prioriza o painel conforme a versão habilitada pela loja. Se o perfil só puder entrar por um caminho, ele é usado em qualquer aparelho. Com apenas o caixa da Matriz habilitado, a Operação permanece restrita ao vendedor ativo da área de vendas da Matriz. O retorno válido do Dot prioriza o painel.
 - O navegador considera indicadores de dispositivo móvel, iPad com navegador de computador e interação por toque sem mouse. Reduzir a janela do computador não muda o acesso. No primeiro acesso do dono em `/login?primeiro=1`, o sistema usa a sessão da ativação e respeita a disponibilidade do aplicativo. O botão de saída dos painéis volta à entrada comum. O antigo aplicativo móvel permanece desativado.
 - O perfil da Matriz com apenas Retiradas mantém a permissão após a validação da sessão. Nenhuma permissão de venda é acrescentada.
-- As entradas antigas permanecem disponíveis durante a transição. O acesso direto ao app continua funcionando. O retorno à integração Dot aceita apenas os caminhos previstos da mesma origem. O seletor requer uma entrada pessoal por `/login`. Sessões antigas ou de ativação não recebem acesso a outros locais automaticamente.
+- O retorno do Dot permite apenas os destinos de autorização e conexões da mesma origem. As consultas de retorno não entram nos registros do servidor. Os atalhos de Vendas e Entregas voltam à aba correspondente quando o usuário tem acesso. O seletor depende de uma sessão iniciada por `/login`.
 
 ### Troca de unidade
 
@@ -30,10 +30,21 @@ Revisão 8, 13 de dezembro de 2026. A produção já executa [5265e257](https://
 - A Matriz mantém o acesso à Central por função e módulos de painel. Uma administradora com acesso somente a Clientes pode entrar na web sem abrir o caixa. Um vendedor com acesso apenas operacional não recebe acesso administrativo.
 - As permissões de Pedidos ou Clientes do parceiro valem na web sem conceder o Balcão no app. O Resumo exige Faturamento. O histórico de conversas do bot e da Milly continua protegido.
 - Se a pessoa perde o vínculo durante a escolha da loja, a entrada é recusada. Um novo vínculo na mesma loja exige outra autenticação. Se apenas as telas permitidas mudarem, valem as atuais.
-- A entrada antiga por loja usa o usuário e a senha pessoais para contas vinculadas. A credencial local só permanece para registros sem conta pessoal. O primeiro acesso do dono continua disponível.
+- A conferência agregada em produção encontrou nove vínculos de loja ativos com senha. Todos tinham conta pessoal ativa e o mesmo nome de usuário. Nenhum dependia exclusivamente do login local por loja.
 - As regras de base estão em `src/parceiro/permissions.ts`, `src/parceiro/login-stores.ts`, `src/admin/caixa/operation-auth.ts` e nas rotas de entrada.
 
+## O que foi implementado localmente na revisão 10
+
+- **Comissões.** Meu desempenho calcula o mês inteiro antes de limitar o histórico a 200 linhas. O cenário com 201 vendas e um ajuste de −R$ 15,00 passou com R$ 20.120,10 em vendas e R$ 1.997,01 em comissão. O gráfico semanal continua usando a criação do pedido. A comissão segue a efetivação. Entregas e retiradas que cruzam semanas podem aparecer em períodos diferentes.
+- **Privacidade.** O Resumo usa a mesma permissão do Financeiro para exibir pagamentos de comissão. O filtro é aplicado antes de escolher os oito eventos mais recentes. Despesas comuns, reembolsos autorizados e saldo oficial permanecem disponíveis.
+- **Entrada.** A senha só abre sessão pelo fluxo comum de `/admin/api/auth/login` com `entry=unified`. O acesso por código da loja permanece separado. Os POST antigos para `/api/login`, `/api/login/escolher`, `/parceiro/:slug/api/login`, `/api/caixa/login`, `/api/caixa/login/escolher` e `/admin/api/auth/login/escolher` devolvem 410 sem repassar senha. O bloqueio do Caixa continua em vigor se os dois portais estiverem desligados.
+- **Senha pessoal.** Em **Esqueci minha senha**, quem ainda conhece a senha atual pode gerar uma reserva de uso único. O código aparece uma vez e vale por 180 dias. Só o resumo criptográfico permanece no banco. Gerar outro código invalida o anterior. Alterar usuário ou senha ou revogar a conta também invalida a reserva.
+- **Resgate.** O usuário informa seu nome de acesso, o código pessoal e uma nova senha com pelo menos 12 caracteres. A recuperação encerra as sessões dessa pessoa e exige novo login. Uma recuperação simultânea impede que a senha antiga emita nova sessão. O telefone do perfil não é verificado para recuperação. Sem senha e sem reserva, continua sendo necessário suporte para confirmar a identidade.
+- **Publicação.** Validar a revisão no GitHub e aplicar `0311_person_recovery_code.sql` antes do deploy. A migração adiciona duas colunas opcionais e o gatilho que invalida o código. Ela foi testada em PostgreSQL descartável. Antes do deploy, confirmar a versão 311 e a presença do arquivo com o mesmo hash do manifesto em `ops.applied_migrations`. Se o registro já existir, não reaplicar o arquivo.
+
 ## O que já entrou na versão online
+
+- O [PR 182](https://github.com/financaswall-beep/farejador-pneus/pull/182) colocou a entrada direta e o seletor no app e nos painéis. O teste online da revisão 9 confirmou a troca entre duas lojas pelo dono e o retorno à última unidade. O gerente foi vinculado somente à primeira loja. A segunda foi cadastrada manualmente, sem distribuição do bot. O [PR 183](https://github.com/financaswall-beep/farejador-pneus/pull/183) incluiu a cobertura da tela até confirmar a nova unidade. A versão e as referências da página foram verificadas online. A ausência de flashes foi testada em simulação local.
 
 - Em **Minha loja → Funcionários → Permissões**, o dono controla o registro de vendas, a atribuição, as próprias vendas, o faturamento da unidade e as comissões da equipe. Atribuir exige registrar. O Resumo exige faturamento. O app, o painel clássico e o moderno usam o vínculo da pessoa com a unidade. Salvar as permissões encerra as sessões do funcionário afetado.
 - A migração 0309 preserva o histórico pessoal de quem usava o Balcão e inicia faturamento e comissões da equipe desligados para funcionários. O dono deve revisar os acessos de gerentes. Sem autorização, as contas e despesas de comissão ficam fora das listas e ações do Financeiro. O saldo agregado é preservado.
@@ -46,8 +57,8 @@ Revisão 8, 13 de dezembro de 2026. A produção já executa [5265e257](https://
 | Caso | Estado nesta revisão | Critério |
 | --- | --- | --- |
 | A1. Filial | Pendente | Abrir com distribuição da Rede desligada até aprovação da Matriz. |
-| A2. Permissões | Parcial | Entrada automática e seletor implementados. Validar os perfis em produção após o deploy. |
-| A3. Senha | Parcial | Protegida a senha de quem tem vários vínculos. Falta recuperar a conta pessoal e suspender o acesso de forma independente em cada unidade. |
+| A2. Permissões | Parcial | Conferir os perfis e os detalhes de comissão em produção após a publicação. |
+| A3. Senha | Parcial | Recuperação pessoal pronta localmente. Publicar e separar a suspensão de acesso na loja do contrato de trabalho. |
 | A4. Emprego | Pendente | Suspender um acesso preserva contrato, salário, benefícios e períodos de trabalho. |
 | A5. Reenvio | Corrigido | Reenvio idêntico recupera a venda. Mudança de dados gera conflito. |
 | B1. Retorno | Corrigido | Só o retorno físico confirmado libera o estoque que saiu. |
@@ -57,8 +68,8 @@ Revisão 8, 13 de dezembro de 2026. A produção já executa [5265e257](https://
 
 ## Seis frentes do plano atual
 
-1. **Operação e privacidade.** As cinco correções de acesso e comissão têm testes locais. A conferência de 13/12 até 11h26 encontrou quatro entradas em 07/12 e nenhuma posterior nos dois sistemas. A [saúde pública](https://farejador.smarttecsolutions.com.br/readyz) indicava como último evento bruto 07/12 às 18h28, horário de Brasília. O alerta de inatividade já existia antes das migrações. Acompanhar a próxima entrada natural do Chatwoot e validar os perfis com contas autorizadas na versão publicada.
-2. **Login único.** Fazer o deploy e validar entrada, troca, expiração, ativação, recuperação e saída. Só então atualizar os atalhos e retirar as entradas antigas.
+1. **Operação e privacidade.** Publicar as duas correções e acompanhar a próxima entrada real do Chatwoot. Às 20h24 de 13/12, Chatwoot e Farejador registravam quatro entradas em 07/12 e nenhuma posterior. Os 26 eventos do período estavam sem pendências ou falhas. O último evento chegou em 07/12 às 18h28, horário de Brasília. O aviso de inatividade continua. Não houve envio de mensagem de teste para clientes.
+2. **Login único.** Publicar a versão após a migração e testar entrada, troca, expiração, ativação, recuperação, saída, atalhos e retorno Dot online.
 3. **Gestão e contrato.** Separar acesso, emprego e unidade pagadora. Provar que três vínculos gerenciais podem coexistir com uma folha.
 4. **Consulta de uma loja.** As consultas pessoais e o total mensal autorizado existem. Falta homologar o painel com efetivação, cancelamentos, devoluções e vendas sem vendedor, sem expor salários e margens.
 5. **Várias lojas.** A troca de unidade já está implementada. Faltam recuperar vendas enviadas sem resposta na unidade de origem e consolidar em modo de consulta apenas as lojas autorizadas, com aviso de resultado parcial.
@@ -67,6 +78,8 @@ Revisão 8, 13 de dezembro de 2026. A produção já executa [5265e257](https://
 A regra de cinco pneus é uma entrega separada. Lite, Premium, turnos e transferências permanecem para depois do piloto.
 
 ## Conferência técnica
+
+**Revisão 10, em ambiente local.** Passaram 4.169 testes unitários e 98 testes de integração selecionados com PostgreSQL descartável. Também passaram a compilação, as 312 migrações e a conferência das 641 rotas do painel da Matriz. Os testes de integração incluíram 73 casos de autenticação e 25 de privacidade, vendas e comissões. O formulário de recuperação passou em 30 envios simulados no Chrome com cinco tamanhos de tela. A prévia do app cobriu atalhos, perfil, Balcão, saída e troca de senha em três formatos.
 
 **Revisão 8, em ambiente local.** Passaram 4.143 testes unitários em 607 arquivos e 176 testes de integração selecionados em 12 arquivos, com PostgreSQL descartável. Dois testes unitários detectaram uma linha excedente na primeira execução. A suíte completa passou após o ajuste de formatação. Passaram também a compilação, a verificação de tipos, as 311 migrações, os contratos do painel e a paridade das 641 rotas. O Chrome confirmou 12 trocas e duas entradas em unidade única, com dados fictícios, em celular, tablet em pé e deitado e computador. No celular, simular um item no carrinho bloqueou a troca antes da requisição. O armazenamento de fotos ficou desconectado no ensaio e o app mostrou o ícone padrão. A revisão cobre a entrada no app, no painel clássico, no moderno e na Matriz.
 
@@ -78,7 +91,7 @@ Os testes de troca incluem acesso revogado, vínculo substituído, sessão expir
 
 **Revisão 5, em ambiente local.** Passaram os 4.095 testes unitários de 604 arquivos e os 77 testes de integração selecionados em 12 arquivos, com dados fictícios em PostgreSQL descartável. Na primeira execução, três casos de atendimento e de foto falharam. Passaram na reexecução isolada e na suíte completa repetida com limite de 60 segundos por teste, sem mudar o limite do projeto. A compilação, a conferência das 311 migrações e a verificação do painel passaram, com os mesmos 97 contratos e 641 endereços de API.
 
-Os cenários de `tests/integration/login-workplaces.integration.test.ts` cobrem os acessos exclusivos da web, a recusa sem permissões, a mudança das permissões durante a escolha, a reutilização da escolha, a revogação da conta, o encerramento da unidade, a troca de papel ou de vínculo e a seleção entre Matriz e loja. Os testes de `partner-login.integration.test.ts` também conferem o endereço por loja, a credencial pessoal atual, o legado sem conta pessoal e o primeiro acesso do dono.
+Os cenários de `tests/integration/login-workplaces.integration.test.ts` cobrem os acessos exclusivos da web, a recusa sem permissões, a mudança das permissões durante a escolha, a reutilização da escolha, a revogação da conta, o encerramento da unidade, a troca de papel ou de vínculo e a seleção entre Matriz e loja. Os testes de `partner-login.integration.test.ts` também conferem a função interna de autenticação, a credencial pessoal atual e o primeiro acesso do dono. A rota HTTP antiga por loja é testada em `partner-operation-profile.integration.test.ts` e não emite sessão.
 
 **Histórico da publicação da revisão 4.**
 

@@ -48,7 +48,7 @@ function storage() {
 
 const desktop = { userAgent: 'Windows', maxTouchPoints: 0, platform: 'Win32', coarse: false };
 const tablet = { userAgent: 'Android', maxTouchPoints: 5, platform: 'Linux', coarse: true };
-function page(search = '', device: Partial<typeof desktop> = {}) {
+function page(search = '', device: Partial<typeof desktop> = {}, hash = '') {
   const navigator = { ...desktop, ...device };
   const elements = new Map([...html.matchAll(/\bid="([^"]+)"/g)].map(m => [m[1]!, new Element()] as const));
   const byId = (id: string) => elements.get(id)!;
@@ -63,7 +63,7 @@ function page(search = '', device: Partial<typeof desktop> = {}) {
   };
   runInNewContext(script, {
     navigator, window: { matchMedia: () => ({ matches: navigator.coarse }) },
-    document, URL, URLSearchParams, location: { origin, search, replace }, fetch, sessionStorage, localStorage,
+    document, URL, URLSearchParams, location: { origin, search, hash, replace }, fetch, sessionStorage, localStorage,
   });
   function reply(payload: unknown, status = 200) {
     fetch.mockResolvedValueOnce({ status, ok: status === 200, json: async () => payload });
@@ -226,6 +226,50 @@ describe('Página única da rede', () => {
       workplace_id: 'partner:meier', username: 'ana', role: 'owner', modules: { vendas: true }, expires_at: '2030-01-01',
     });
     else expect(ui.session.has(operationKey)).toBe(false);
+  });
+
+  it.each(['#entregas', '#vendas', '#outra'])('preserva só a aba autorizada no atalho da Operação %s', async hash => {
+    const ui = page('?operacao=1', desktop, hash);
+    await ui.login({ ...partner, channel: 'operation' });
+    expect(JSON.parse(ui.fetch.mock.calls[0]![1].body)).toMatchObject({ preferred_channel: 'operation' });
+    expect(ui.replace).toHaveBeenCalledWith('/operacao' + (hash === '#outra' ? '' : hash));
+  });
+
+  it('mostra a reserva uma vez e não persiste o código nem a senha', async () => {
+    const ui = page();
+    ui.byId('username').value = 'ana';
+    await ui.byId('btn-recuperar').fire('click');
+    await ui.byId('recovery-mode').fire('click');
+    ui.byId('recovery-password').value = 'ficticia';
+    ui.reply({ code: 'codigo-pessoal', expires_at: '2027-04-12T12:00:00Z' });
+    await ui.byId('form-recuperar').fire('submit');
+    expect(ui.fetch.mock.calls[0]![0]).toBe('/admin/api/auth/recuperacao/gerar');
+    expect(JSON.parse(ui.fetch.mock.calls[0]![1].body)).toEqual({ username: 'ana', password: 'ficticia' });
+    expect(ui.byId('personal-code').textContent).toBe('codigo-pessoal');
+    expect(ui.byId('recovery-password').value).toBe('');
+    await ui.byId('code-done').fire('click');
+    expect(ui.byId('personal-code').textContent).toBe('');
+    expect(ui.local.size + ui.session.size).toBe(0);
+    expect(ui.replace).not.toHaveBeenCalled();
+  });
+
+  it('confere a nova senha, consome o código e pede autenticação sem abrir sessão', async () => {
+    const ui = page();
+    await ui.byId('btn-recuperar').fire('click');
+    ui.byId('recovery-user').value = 'ana';
+    ui.byId('recovery-password').value = 'senha-de-teste';
+    ui.byId('recovery-code').value = 'codigo-pessoal';
+    await ui.byId('form-recuperar').fire('submit');
+    expect(ui.fetch).not.toHaveBeenCalled();
+    ui.byId('recovery-confirm').value = 'senha-de-teste';
+    ui.reply({ ok: true });
+    await ui.byId('form-recuperar').fire('submit');
+    expect(ui.fetch.mock.calls[0]![0]).toBe('/admin/api/auth/recuperacao');
+    expect(ui.byId('form-login').style.display).toBe('grid');
+    expect(ui.byId('recovery-code').value).toBe('');
+    expect(ui.byId('recovery-confirm').value).toBe('');
+    expect(ui.local.size + ui.session.size).toBe(0);
+    expect(ui.replace).not.toHaveBeenCalled();
   });
 
   it('ativa o dono por código e consulta o painel correto com a sessão recém-criada', async () => {

@@ -12,8 +12,10 @@ const path = (route: string) => '/parceiro/' + store.slug + '/api/' + route;
 const owner = () => ({ 'x-partner-token': store.tokenPlain });
 const read = (route: string, headers: Record<string, string>) => app.inject({ url: path(route), headers });
 
-async function profile(comissoes_equipe: boolean) {
-  await finance.upsertPartnerTokenPermissions(store.ctx, cashier, { financeiro: true, comissoes_equipe }, db.pool);
+async function profile(comissoes_equipe: boolean, resumo = false) {
+  await finance.upsertPartnerTokenPermissions(store.ctx, cashier, {
+    financeiro: true, comissoes_equipe, resumo, faturamento: resumo,
+  }, db.pool);
   const { session_token } = await finance.mintPartnerSession('test', cashier);
   return { authorization: 'Bearer ' + session_token };
 }
@@ -87,7 +89,22 @@ it('restringe contas, baixas e despesas das comissões sem alterar o caixa ou es
   );
   expect(authorized).toContainEqual(expect.objectContaining({ id: hidden.id }));
   expect((await app.inject({ method: 'DELETE', url: path('despesas/' + hidden.id), headers })).statusCode).toBe(404);
-  const manager = await profile(true);
+  // O Resumo mantém o caixa oficial, mas cada baixa individual segue a permissão de equipe.
+  const summary = async (access: Record<string, string>) => {
+    const response = await read('resumo', access);
+    expect(response.statusCode, response.body).toBe(200);
+    return response.json().rows[0];
+  };
+  const ownerSummary = await summary(owner());
+  const reference = hidden.id.slice(0, 8);
+  expect(ownerSummary.recent_events).toContainEqual(expect.objectContaining({ kind: 'expense', reference }));
+  const restricted = await summary(await profile(false, true));
+  expect(restricted).toEqual({
+    ...ownerSummary,
+    recent_events: [expect.objectContaining({ kind: 'expense', description: 'Reembolso' })],
+  });
+  const manager = await profile(true, true);
+  expect((await summary(manager)).recent_events).toContainEqual(expect.objectContaining({ kind: 'expense', reference }));
   expect((await read('contas-a-pagar', manager)).json().rows).toHaveLength(2);
   expect((await read('despesas', manager)).json().rows).toEqual(authorized);
 });

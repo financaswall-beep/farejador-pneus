@@ -1,11 +1,16 @@
 // Execute com scripts/prova-parceiro-inicio.cjs rodando. A prévia cria uma sessão fictícia por página.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { resolve } = require('node:path');
 const sharp = require('sharp');
 const { chromium } = require(process.env.FAREJADOR_PLAYWRIGHT_MODULE || 'playwright');
 const base = 'http://127.0.0.1:' + (process.env.PARTNER_PREVIEW_PORT || '8765');
 const url = base + '/_preview/parceiro?acesso=vendas&cenario=vazio#balcao';
 const button = (root, name) => root.getByRole('button', { name, exact: true });
+const loginFiles = new Map([
+  ['/login', 'login.html'], ['/login.js', 'login.js'], ['/login.css', 'login.css'],
+  ['/login-unidades.js', 'login-unidades.js'], ['/login-unidades.css', 'login-unidades.css'],
+]);
 
 async function checkLayout(root) {
   const overflow = await root.evaluate(el => [document.documentElement, el, ...el.querySelectorAll('button, .pf-row, .pf-summary')]
@@ -13,13 +18,16 @@ async function checkLayout(root) {
   assert.deepEqual(overflow, []);
 }
 
-async function checkLogout(page) {
-  await page.locator('#login-view').waitFor();
+async function checkLogout(page, changed = false) {
+  await page.waitForURL(base + (changed ? '/login?operacao=1&senha=alterada' : '/login'));
+  await page.locator('#form-login').waitFor();
+  if (changed) await page.getByText(/Senha alterada/).waitFor();
   for (const storage of ['sessionStorage', 'localStorage']) {
-    assert.equal(await page.evaluate(s => window[s].getItem('2w_caixa_token'), storage), null);
+    for (const key of ['2w_caixa_token', 'farejador_partner_token_meier', 'farejador_operation_entry', 'farejador_unit_access']) {
+      assert.equal(await page.evaluate(([s, k]) => window[s].getItem(k), [storage, key]), null);
+    }
   }
-  assert.equal(await page.locator('#partner-home-avatar').getAttribute('src'), null);
-  assert.equal(await page.locator('.pf-screen').count(), 0);
+  assert.equal(await page.locator('#partner-home-avatar, .pf-screen').count(), 0);
 }
 
 async function editPhone(page, profile) {
@@ -89,8 +97,7 @@ async function changePassword(page, profile) {
   await alert.filter({ hasText: 'Senha atual incorreta' }).waitFor();
   await current.fill('senha-da-previa');
   await save.tap();
-  await checkLogout(page);
-  await page.getByText(/Senha alterada/).waitFor();
+  await checkLogout(page, true);
 }
 
 async function exerciseProfile(page) {
@@ -99,12 +106,20 @@ async function exerciseProfile(page) {
   await page.route('**/*', route => {
     const req = route.request(), target = new URL(req.url());
     if (target.origin !== base) return route.abort();
+    // A prévia serve somente a Operação. Forneça os arquivos da tela de entrada local.
+    const file = loginFiles.get(target.pathname);
+    if (file) return route.fulfill({ path: resolve(__dirname, '../../parceiro/public', file) });
     if (req.method() === 'POST' && /\/api\/(?:caixa\/)?vendas\/?$/.test(target.pathname)) {
       errors.push('Tentativa de enviar venda');
       return route.abort();
     }
     return route.continue();
   });
+  for (const hash of ['#entregas', '#vendas']) {
+    await page.goto(base + '/operacao' + hash);
+    await page.waitForURL(base + '/login?operacao=1' + hash);
+    await page.locator('#form-login').waitFor();
+  }
   await page.goto(url);
   await page.locator('#checkout-add-item').tap();
   const picker = page.locator('#checkout-picker');

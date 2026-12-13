@@ -116,38 +116,46 @@ export async function getPartnerMyPerformance(
     ? { kind: cfgRow.kind, value: Number(cfgRow.value), active: cfgRow.active }
     : { kind: 'percent', value: 0, active: false };
 
+  // O limite vale só para o histórico. As janelas somam todos os lançamentos do mês.
   const salesRes = await pool.query<{
     order_id: string; created_at: string; source_tag: string | null;
     fulfillment_mode: string; status: string; amount: string;
     commission_amount: string; is_adjustment: boolean;
+    finalized_sales: string; gross_sales: string; total_commission: string;
   }>(
     `WITH mb AS (
        SELECT date_trunc('month',now() AT TIME ZONE 'America/Sao_Paulo')::date
          AS month_start
+     ), movements AS (
+       SELECT ce.partner_order_id::text AS order_id,ce.realized_at AS created_at,
+              po.source_tag,po.fulfillment_mode,po.status,
+              ce.gross_amount::numeric AS amount,
+              ce.commission_amount::numeric AS commission_amount,
+              false AS is_adjustment
+         FROM finance.partner_staff_commission_entries ce
+         JOIN commerce.partner_orders po
+           ON po.environment=ce.environment AND po.id=ce.partner_order_id
+         CROSS JOIN mb
+        WHERE ce.environment=$1 AND ce.unit_id=$2 AND ce.token_id=$3
+          AND ce.status='earned' AND ce.competence_month=mb.month_start
+       UNION ALL
+       SELECT 'adjustment:'||ca.id::text,ca.occurred_at,po.source_tag,
+              'adjustment','reversed',0::numeric,ca.amount::numeric,true
+         FROM finance.partner_staff_commission_adjustments ca
+         JOIN finance.partner_staff_commission_entries ce
+           ON ce.id=ca.commission_entry_id
+         JOIN commerce.partner_orders po
+           ON po.environment=ce.environment AND po.id=ce.partner_order_id
+         CROSS JOIN mb
+        WHERE ca.environment=$1 AND ca.unit_id=$2 AND ca.token_id=$3
+          AND ca.competence_month=mb.month_start
      )
-     SELECT ce.partner_order_id::text AS order_id,ce.realized_at AS created_at,
-            po.source_tag,po.fulfillment_mode,po.status,
-            ce.gross_amount::numeric AS amount,
-            ce.commission_amount::numeric AS commission_amount,
-            false AS is_adjustment
-       FROM finance.partner_staff_commission_entries ce
-       JOIN commerce.partner_orders po
-         ON po.environment=ce.environment AND po.id=ce.partner_order_id
-       CROSS JOIN mb
-      WHERE ce.environment=$1 AND ce.unit_id=$2 AND ce.token_id=$3
-        AND ce.status='earned' AND ce.competence_month=mb.month_start
-     UNION ALL
-     SELECT 'adjustment:'||ca.id::text,ca.occurred_at,po.source_tag,
-            'adjustment','reversed',0::numeric,ca.amount::numeric,true
-       FROM finance.partner_staff_commission_adjustments ca
-       JOIN finance.partner_staff_commission_entries ce
-         ON ce.id=ca.commission_entry_id
-       JOIN commerce.partner_orders po
-         ON po.environment=ce.environment AND po.id=ce.partner_order_id
-       CROSS JOIN mb
-      WHERE ca.environment=$1 AND ca.unit_id=$2 AND ca.token_id=$3
-        AND ca.competence_month=mb.month_start
-      ORDER BY created_at DESC
+     SELECT movements.*,
+            count(*) FILTER (WHERE NOT is_adjustment) OVER () AS finalized_sales,
+            sum(amount) OVER () AS gross_sales,
+            sum(commission_amount) OVER () AS total_commission
+       FROM movements
+      ORDER BY created_at DESC,order_id DESC
       LIMIT 200`,
     [ctx.environment, ctx.unitId, ctx.tokenId],
   );
@@ -161,19 +169,14 @@ export async function getPartnerMyPerformance(
     amount: Number(row.amount),
     commission_amount: Number(row.commission_amount),
   }));
-  const gross_sales = sales.reduce(
-    (sum, sale) => sum + Math.round(sale.amount * 100), 0,
-  ) / 100;
-  const commission_amount = sales.reduce(
-    (sum, sale) => sum + Math.round(sale.commission_amount * 100), 0,
-  ) / 100;
+  const totals = salesRes.rows[0];
   return {
-    finalized_sales: sales.filter((sale) => sale.canal !== 'ajuste').length,
-    gross_sales,
+    finalized_sales: Number(totals?.finalized_sales ?? 0),
+    gross_sales: Number(totals?.gross_sales ?? 0),
     commission_kind: cfg.active ? cfg.kind : null,
     commission_value: cfg.value,
     commission_active: cfg.active,
-    commission_amount,
+    commission_amount: Number(totals?.total_commission ?? 0),
     sales,
   };
 }

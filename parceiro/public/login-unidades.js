@@ -7,7 +7,7 @@
   const roles = { owner: 'Proprietário', funcionario: 'Funcionário', admin: 'Administrador',
     colaborador: 'Colaborador', vendedor: 'Vendedor', entregador: 'Entregador' };
 
-  function enter(payload, matrixUrl = '/admin/painel') {
+  function enter(payload, matrixUrl = '/admin/painel', operationTab = '') {
     if (payload?.mode !== 'direct' || !['partner', 'matrix'].includes(payload.scope) ||
         !['panel', 'operation'].includes(payload.channel)) throw new Error('invalid_response');
     const { slug, session_token: token, unit_access: access, ...rest } = payload;
@@ -24,7 +24,8 @@
       sessionStorage.setItem('farejador_unified_entry', '1');
       if (payload.channel === 'operation') {
         sessionStorage.setItem('farejador_operation_entry', JSON.stringify({ ...rest, slug, session_token: token }));
-        return location.replace('/operacao');
+        const tab = ['#entregas', '#vendas'].includes(operationTab) ? operationTab : '';
+        return location.replace('/operacao' + tab);
       }
       if (payload.scope === 'matrix') return location.replace(matrixUrl);
       const key = 'farejador_partner_token_' + slug;

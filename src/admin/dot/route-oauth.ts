@@ -19,7 +19,7 @@ async function pageOwner(request:FastifyRequest,reply:FastifyReply) {
   if(request.headers.authorization)return reply.code(403).send({error:'human_owner_required'});
   const session=extractAdminSessionCookie(request);
   const context=session?await validateMatrizAdminSession(env.FAREJADOR_ENV,session):null;
-  if(!context)return reply.redirect('/admin/login?dot_return='+encodeURIComponent(request.url),303);
+  if(!context)return reply.redirect('/login?dot_return='+encodeURIComponent(request.url),303);
   if(context.role!=='owner')return reply.code(403).send({error:'owner_required'});
   return {context,session:session!};
 }

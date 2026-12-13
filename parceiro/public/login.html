@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#065f46" />
   <title>Entrar na 2W | Matriz e lojas</title>
   <meta name="referrer" content="same-origin" />
-  <link rel="stylesheet" href="/login.css?v=20261213-troca1" />
-  <script defer src="/login-unidades.js?v=20261213-troca1"></script>
-  <script defer src="/login.js?v=20261213-troca1"></script>
+  <link rel="stylesheet" href="/login.css?v=20261213-conta2" />
+  <script defer src="/login-unidades.js?v=20261213-conta2"></script>
+  <script defer src="/login.js?v=20261213-conta2"></script>
 </head>
 <body>
   <main class="login-shell">
@@ -62,8 +62,39 @@
             <span>Entrar</span>
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M14 7l5 5-5 5"/></svg>
           </button>
-          <button class="text-button" id="btn-primeiro" type="button">Primeiro acesso com código da loja</button>
+          <div class="account-actions">
+            <button class="text-button" id="btn-recuperar" type="button">Esqueci minha senha</button>
+            <button class="text-button" id="btn-primeiro" type="button">Primeiro acesso à loja</button>
+          </div>
         </form>
+
+        <form id="form-recuperar" class="auth-form" method="post" autocomplete="off">
+          <div class="field">
+            <label for="recovery-user">Usuário</label>
+            <input id="recovery-user" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="60" />
+          </div>
+          <div class="field" id="code-field">
+            <label for="recovery-code">Código de reserva pessoal</label>
+            <input id="recovery-code" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="80" placeholder="Cole o código que você guardou" />
+          </div>
+          <div class="field">
+            <label for="recovery-password" id="recovery-label">Nova senha</label>
+            <input id="recovery-password" type="password" autocomplete="new-password" required maxlength="200" />
+          </div>
+          <div class="field" id="confirm-field">
+            <label for="recovery-confirm">Repita a nova senha</label>
+            <input id="recovery-confirm" type="password" autocomplete="new-password" maxlength="200" />
+          </div>
+          <button class="primary-button" id="btn-recovery-submit" type="submit">Redefinir senha</button>
+          <p class="recovery-note" id="recovery-hint">Sem o código e sem a senha atual, procure o responsável pelo seu acesso.</p>
+          <button id="recovery-mode" class="text-button" type="button">Sei minha senha e quero gerar um código</button>
+          <button id="recovery-back" class="back-button" type="button">← Voltar ao login</button>
+        </form>
+        <section id="reservation" class="auth-form" aria-label="Código de reserva">
+          <output id="personal-code" dir="ltr" aria-live="polite"></output>
+          <p class="recovery-note" id="code-expiry"></p>
+          <button type="button" id="code-done" class="primary-button">Já guardei o código</button>
+        </section>
 
         <form id="form-primeiro" class="auth-form first-form" method="post" autocomplete="off">
           <div class="field">

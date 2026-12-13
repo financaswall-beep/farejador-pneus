@@ -11,7 +11,7 @@ export const loggerOptions: LoggerOptions = {
   serializers: {
     req(request) {
       const url = String(request.url ?? '');
-      const oauthUrl=url.startsWith('/admin/dot/') || /^\/admin\/login\?/.test(url);
+      const oauthUrl=url.startsWith('/admin/dot/') || /^\/(?:admin\/)?login\/?\?/.test(url);
       return { method:request.method, url:oauthUrl?url.split('?')[0]:url,
         hostname:request.hostname,remoteAddress:request.ip };
     },
@@ -34,6 +34,13 @@ export const loggerOptions: LoggerOptions = {
       'req.query.token',
       'req.query.ticket',
       '*.session_token',
+      '*.code',
+      '*.password',
+      '*.new_password',
+      '*.current_password',
+      'password',
+      'new_password',
+      'current_password',
       'chatwoot_signature',
       '*.chatwoot_signature',
       '*.phone_number',

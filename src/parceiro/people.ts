@@ -11,7 +11,7 @@
  * o pool restrito do portal não tem GRANT em partner_people/access_tokens.
  */
 
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import { pool } from '../persistence/db.js';
 import { fakeVerify, verifyPassword } from './password.js';
 import { listAuthorizedStores, type PersonStore } from './login-stores.js';
@@ -39,6 +39,11 @@ export async function authenticatePersonCredentials(
   password: string,
   dbPool: Pool = pool,
 ): Promise<PersonCredentialsResult | null> {
+  const person = await verifyAccount(environment, username, password, dbPool);
+  return person ? { personId: person.id, username: person.username } : null;
+}
+
+async function verifyAccount(environment: string, username: string, password: string, dbPool: Pool) {
   const res = await dbPool.query<{ id: string; username: string; password_hash: string | null }>(
     `SELECT id, username, password_hash
        FROM network.partner_people
@@ -56,7 +61,38 @@ export async function authenticatePersonCredentials(
     return null;
   }
   if (!await verifyPassword(password, person.password_hash)) return null;
-  return { personId: person.id, username: person.username };
+  return person;
+}
+
+/** Verifica a senha fora da transação. A sessão só pode nascer com a mesma
+ * credencial ainda válida. Uma redefinição concorrente bloqueia a emissão
+ * ou aguarda o COMMIT e inclui a nova sessão entre as que vai encerrar. */
+export async function withVerifiedLogin<T>(
+  environment: string, username: string, password: string,
+  issue: (person: PersonCredentialsResult, db: PoolClient) => Promise<T | null>,
+  dbPool: Pool = pool,
+): Promise<T | null> {
+  const person = await verifyAccount(environment, username, password, dbPool);
+  if (!person) return null;
+  const db = await dbPool.connect();
+  try {
+    await db.query('BEGIN');
+    const valid = await db.query(
+      `SELECT id FROM network.partner_people
+       WHERE environment=$1 AND id=$2 AND username=$3 AND password_hash=$4
+         AND revoked_at IS NULL FOR SHARE`,
+      [environment, person.id, person.username, person.password_hash],
+    );
+    const result = valid.rowCount === 1
+      ? await issue({ personId: person.id, username: person.username }, db) : null;
+    await db.query(result === null ? 'ROLLBACK' : 'COMMIT');
+    return result;
+  } catch (error) {
+    await db.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  } finally {
+    db.release();
+  }
 }
 
 /**

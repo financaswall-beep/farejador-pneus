@@ -21,7 +21,7 @@ describe('admin login frontend security', () => {
   });
 
   it('loads no third-party JavaScript on the credential-entry page', async () => {
-    const html = await painelFile('login.html');
+    const html = await readFile('parceiro/public/login.html', 'utf8');
 
     expect(html).not.toMatch(/<script[^>]+https?:\/\//i);
     expect(html).toContain('autocomplete="current-password"');
@@ -36,15 +36,11 @@ describe('admin login frontend security', () => {
     expect(script).toContain("Authorization: `Bearer ${data.get('token')}`");
   });
 
-  it('supports a server-issued workplace choice without exposing internal IDs', async () => {
-    const [html, script] = await Promise.all([
-      painelFile('login.html'), painelFile('login.js'),
-    ]);
-    expect(html).toContain('id="workplace-chooser"');
-    expect(script).toContain("fetch('/admin/api/auth/login/escolher'");
-    expect(script).toContain("payload.scope === 'partner'");
-    expect(script).toContain('farejador_partner_token_');
-    expect(script).not.toContain('tokenId');
+  it('deixa apenas a configuração inicial da Matriz no formulário antigo', async () => {
+    const script = await painelFile('login.js');
+    expect(await painelFile('login.html')).not.toContain('id="login-form"');
+    expect(script).not.toContain('/admin/api/auth/login');
+    expect(script).toContain('/admin/api/auth/bootstrap');
   });
 
   it('renders the Matriz visual with a local optimized asset and responsive fallback', async () => {
@@ -56,7 +52,7 @@ describe('admin login frontend security', () => {
     ]);
 
     expect(html).toContain('A gestão que move');
-    expect(html).toContain('data-password-toggle="password"');
+    expect(html).toContain('data-password-toggle="bootstrap-password"');
     expect(html).toContain('id="bootstrap-form"');
     expect(css).toContain("url('/admin/login/hero-v1.webp?v=20260731-matriz-login1')");
     expect(css).toContain('@media (max-width: 850px)');
@@ -70,7 +66,6 @@ describe('admin login frontend security', () => {
 
     expect(script).toContain("document.querySelectorAll('[data-password-toggle]')");
     expect(script).toContain("input.type = visible ? 'password' : 'text'");
-    expect(script).toContain("loginForm.querySelector('button[type=\"submit\"]')");
     expect(script).toContain("bootstrapForm.querySelector('button[type=\"submit\"]')");
   });
 });

@@ -55,23 +55,12 @@
 
   async function logoutCaixa() {
     const current = Caixa.token();
-    const unified = sessionStorage.getItem('farejador_unified_entry') === '1';
     try {
       if (current) await Caixa.authenticatedFetch(Caixa.operationPath('logout', '/api/caixa/logout'), { method: 'POST' });
     } catch (_) {
       // O logout local continua mesmo se a rede estiver indisponível.
     }
-    Caixa.clearSession();
-    sessionStorage.removeItem('farejador_unified_entry');
-    sessionStorage.removeItem('farejador_unit_access');
-    if (unified) {
-      window.location.replace('/login');
-      return;
-    }
-    elements.form.reset();
-    elements.remember.checked = true;
-    Caixa.showLogin('');
-    elements.username.focus({ preventScroll: true });
+    if (current === Caixa.token()) Caixa.showLogin('logout');
   }
 
   Object.assign(Caixa, {
@@ -139,11 +128,7 @@
       const payload = await Caixa.json(response);
       if (!response.ok) throw new Error(payload.error || 'request_failed');
       closePasswordModal();
-      Caixa.clearSession();
-      elements.form.reset();
-      elements.remember.checked = true;
-      Caixa.showLogin('Senha alterada. Entre novamente com a nova senha.');
-      elements.username.focus({ preventScroll: true });
+      Caixa.showLogin('password');
     } catch (failure) {
       if (failure instanceof Error && failure.message === 'invalid_session') return;
       elements.passwordChangeError.textContent = passwordErrorMessage(

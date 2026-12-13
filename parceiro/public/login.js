@@ -4,6 +4,8 @@
   const byId = id => document.getElementById(id);
   const form = byId('form-login');
   const activation = byId('form-primeiro');
+  const recovery = byId('form-recuperar');
+  const reservation = byId('reservation');
   const title = byId('titulo-acesso');
   const subtitle = byId('subtitulo-acesso');
   const error = byId('erro');
@@ -29,6 +31,7 @@
   // O aparelho só indica a preferência. O servidor confere cada vínculo e decide o acesso.
   function preferredChannel() {
     if (matrixDestination() !== '/admin/painel') return 'panel'; // Retorno autorizado do Dot
+    if (params.get('operacao') === '1') return 'operation';
     const nav = navigator;
     const mobile = nav.userAgentData?.mobile || /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(nav.userAgent);
     const iPad = nav.platform === 'MacIntel' && nav.maxTouchPoints > 1;
@@ -39,19 +42,28 @@
   function show(section, heading, description) {
     form.style.display = section === form ? 'grid' : 'none';
     activation.style.display = section === activation ? 'grid' : 'none';
-    document.body.classList.toggle('first-access-active', section === activation);
+    recovery.style.display = section === recovery ? 'grid' : 'none';
+    reservation.style.display = section === reservation ? 'grid' : 'none';
+    document.body.classList.toggle('first-access-active', section !== form);
+    clearSecrets();
     title.textContent = heading;
     subtitle.textContent = description;
-    error.textContent = '';
-    byId('password').value = '';
+    inform('');
     if (section !== activation) activation.reset();
     document.querySelectorAll('[data-password-toggle]').forEach(button => togglePassword(button, false));
     title.focus();
   }
 
+  function inform(text, success = false) {
+    error.setAttribute('role', success ? 'status' : 'alert');
+    error.setAttribute('aria-live', success ? 'polite' : 'assertive');
+    error.textContent = text;
+    if (text) error.scrollIntoView?.({ block: 'nearest' });
+  }
+
   function back(message = '') {
     show(form, 'Entrar na rede', 'Use sua conta para acessar a Matriz ou sua loja.');
-    error.textContent = message;
+    inform(message, true);
   }
 
   function setBusy(value) {
@@ -59,11 +71,11 @@
     document.querySelectorAll('.card button').forEach(button => { button.disabled = value; });
     byId('btn-entrar').querySelector('span').textContent = value ? 'Entrando…' : 'Entrar';
     byId('btn-criar').querySelector('span').textContent = value ? 'Criando…' : 'Criar meu acesso';
-    if (value) error.textContent = '';
+    if (value) inform('');
   }
 
   function enter(payload) {
-    window.FarejadorUnits.enter(payload, matrixDestination());
+    window.FarejadorUnits.enter(payload, matrixDestination(), params.get('operacao') === '1' ? location.hash : '');
   }
 
   async function post(url, body, code) {
@@ -98,7 +110,7 @@
     if (busy) return;
     const username = byId('username').value.trim();
     const password = byId('password').value;
-    if (!username || !password) { error.textContent = 'Informe usuário e senha.'; return; }
+    if (!username || !password) { inform('Informe usuário e senha.'); return; }
     setBusy(true);
     try {
       const payload = await post(endpoint, {
@@ -107,7 +119,7 @@
       });
       byId('password').value = '';
       enter(payload);
-    } catch (failure) { error.textContent = message(failure); }
+    } catch (failure) { inform(message(failure)); }
     finally { setBusy(false); }
   });
 
@@ -119,7 +131,7 @@
     const username = byId('first-username').value.trim();
     const password = byId('first-password').value;
     if (!validSlug(slug) || !code || !username || password.length < 12) {
-      error.textContent = 'Confira o endereço da loja, o código, o usuário e a senha de pelo menos 12 caracteres.';
+      inform('Confira o endereço da loja, o código, o usuário e a senha de pelo menos 12 caracteres.');
       return;
     }
     setBusy(true);
@@ -143,9 +155,80 @@
       });
     } catch (failure) {
       if (created) back('Acesso criado. Entre com seu novo usuário e senha.');
-      else error.textContent = message(failure);
+      else inform(message(failure));
     } finally { setBusy(false); }
   });
+
+  const recoveryApi = '/admin/api/auth/recuperacao';
+  let generating = false;
+  let revision = 0;
+
+  function clearSecrets() {
+    revision++;
+    for (const id of ['password', 'first-code', 'first-password', 'recovery-code', 'recovery-password', 'recovery-confirm']) {
+      byId(id).value = '';
+    }
+    byId('personal-code').textContent = '';
+    byId('code-expiry').textContent = '';
+  }
+
+  function openRecovery(issue) {
+    generating = issue;
+    show(recovery, issue ? 'Gerar código de reserva' : 'Recuperar senha', issue
+      ? 'Confirme a senha atual para gerar um código de uso único. Ele substitui o anterior.'
+      : 'Use o código pessoal gerado antes de perder a senha. O código da loja serve apenas para o primeiro acesso.');
+    for (const field of ['code-field', 'confirm-field']) byId(field).style.display = issue ? 'none' : 'grid';
+    byId('recovery-label').textContent = issue ? 'Senha atual' : 'Nova senha';
+    byId('recovery-password').autocomplete = issue ? 'current-password' : 'new-password';
+    byId('recovery-password').placeholder = issue ? 'Digite sua senha' : 'No mínimo 12 caracteres';
+    byId('btn-recovery-submit').textContent = issue ? 'Gerar código' : 'Redefinir senha';
+    byId('recovery-hint').style.display = issue ? 'none' : 'block';
+    byId('recovery-mode').textContent = issue ? 'Já tenho um código' : 'Sei minha senha e quero gerar um código';
+  }
+
+  recovery.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (busy) return;
+    const username = byId('recovery-user').value.trim();
+    const password = byId('recovery-password').value;
+    const code = byId('recovery-code').value.trim();
+    if (!username || !password) { inform('Informe o usuário e a senha.'); return; }
+    if (!generating && (!code || password.length < 12 || password !== byId('recovery-confirm').value)) {
+      inform('Informe o código e repita a nova senha com pelo menos 12 caracteres.');
+      return;
+    }
+    const attempt = revision;
+    setBusy(true);
+    try {
+      const response = await post(recoveryApi + (generating ? '/gerar' : ''), generating
+        ? { username, password } : { username, code, new_password: password });
+      if (attempt !== revision) return;
+      byId('username').value = username;
+      if (!generating) {
+        back('Senha redefinida. Entre com a nova senha e gere outro código de reserva.');
+        return;
+      }
+      show(reservation, 'Guarde seu código', 'Salve em local seguro. Você só verá este código uma vez. Não o compartilhe.');
+      byId('personal-code').textContent = response.code;
+      const date = new Date(response.expires_at).toLocaleDateString('pt-BR');
+      byId('code-expiry').textContent = 'Expira em ' + date + '. O código perde a validade se você alterar a senha ou gerar outro.';
+    } catch (failure) {
+      if (attempt !== revision) return;
+      if (failure.message === 'same_password') inform('Escolha uma senha diferente da atual.');
+      else if (!generating && failure.message === 'invalid_credentials') inform('Usuário ou código inválido ou expirado.');
+      else inform(message(failure));
+    } finally { setBusy(false); }
+  });
+
+  byId('btn-recuperar').addEventListener('click', () => {
+    byId('recovery-user').value = byId('username').value.trim();
+    openRecovery(false);
+  });
+  byId('recovery-mode').addEventListener('click', () => openRecovery(!generating));
+  byId('recovery-back').addEventListener('click', () => back());
+  byId('code-done').addEventListener('click', () => back());
+  window.addEventListener?.('pagehide', clearSecrets);
+  window.addEventListener?.('pageshow', event => { if (event.persisted) back(); });
 
   function showActivation() {
     show(activation, 'Primeiro acesso', 'Use o código da sua loja para criar seu usuário e senha.');
@@ -167,5 +250,6 @@
   byId('btn-primeiro').addEventListener('click', showActivation);
   byId('btn-ja-tenho').addEventListener('click', () => back());
   if (params.get('primeiro') === '1') showActivation();
-  else if (params.get('sessao') === 'expirada') error.textContent = 'Sua sessão terminou. Entre novamente.';
+  else if (params.get('senha') === 'alterada') back('Senha alterada. Entre novamente.');
+  else if (params.get('sessao') === 'expirada') inform('Sua sessão terminou. Entre novamente.');
 })();

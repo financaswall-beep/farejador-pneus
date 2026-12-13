@@ -26,7 +26,7 @@ import { PhotoRejectedError, PHOTO_MAX_UPLOAD_BYTES } from './photo-upload.js';
 import { dispatchPhotoToCustomer } from '../atendente-v2/photo-requests.js';
 import { savePartnerOperationPermissions } from './operation-team-permissions.js';
 import { registerPartnerProfileRoutes } from './route-operation-profile.js';
-import { registerParceiroLoginRoute, LOGIN_MAX_ATTEMPTS, LOGIN_WINDOW_MS } from './route-login.js';
+import { retiredLogin, LOGIN_MAX_ATTEMPTS, LOGIN_WINDOW_MS } from './route-login.js';
 import { registerPartnerCoverageRoute } from './route-coverage.js';
 import { registerPartnerStoreHoursRoutes } from './route-store-hours.js';
 import { registerPartnerCreditRoutes } from './route-finance-credit.js';
@@ -247,9 +247,7 @@ const customerIdParamsSchema = paramsSchema.extend({
 });
 
 // Etapa 4c: criar/revogar login de funcionário
-// Login legado continua aceitando 6; toda senha nova exige pelo menos 12.
 const usernameField = z.string().trim().min(3).max(60).regex(/^[a-zA-Z0-9._-]+$/, 'usuario_invalido');
-const loginPasswordField = z.string().min(6).max(200);
 const newPasswordField = z.string().min(12).max(200);
 
 const funcionarioSchema = z.object({
@@ -276,11 +274,6 @@ const comissaoSchema = z.object({
   path: ['value'],
 });
 
-// Login por usuário+senha (público — é a porta de entrada).
-const loginSchema = z.object({
-  username: usernameField,
-  password: loginPasswordField,
-});
 // Primeiro acesso do dono: define o próprio usuário+senha (autenticado pelo token cru).
 const setCredentialsSchema = z.object({
   username: usernameField,
@@ -528,8 +521,7 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
     sendStatic(reply, 'sw.js', 'text/javascript; charset=utf-8'),
   );
 
-  // P1 — Login por usuário+senha (PÚBLICO): handler + throttle em ./route-login.ts.
-  registerParceiroLoginRoute(fastify, { paramsSchema, loginSchema });
+  fastify.post('/parceiro/:slug/api/login', retiredLogin);
 
   fastify.post('/parceiro/:slug/api/set-credentials', { preHandler: requirePartnerAuth }, async (request: PartnerAuthedRequest, reply) => {
     const ctxSlug = (request.params as { slug?: string }).slug ?? '';

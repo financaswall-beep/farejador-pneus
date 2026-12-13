@@ -10,17 +10,6 @@
   };
   const byId = function (id) { return document.getElementById(id); };
   const elements = {
-    form: byId('caixa-login-form'),
-    workplaceChooser: byId('workplace-chooser'),
-    workplaceList: byId('workplace-list'),
-    workplaceError: byId('workplace-error'),
-    workplaceBack: byId('workplace-back'),
-    username: byId('caixa-username'),
-    password: byId('caixa-password'),
-    remember: byId('caixa-remember'),
-    submit: byId('caixa-submit'),
-    error: byId('caixa-login-error'),
-    loginView: byId('login-view'),
     sessionView: byId('session-view'),
     sessionName: byId('session-name'),
     profileUsername: byId('profile-username'),
@@ -41,7 +30,6 @@
     passwordChangeError: byId('password-change-error'),
     passwordChangeSubmit: byId('password-change-submit'),
     logout: byId('caixa-logout'),
-    passwordToggle: byId('password-toggle'),
     app: document.querySelector('.caixa-app'),
     cashPanel: byId('cash-panel'),
     salesPanel: byId('sales-panel'), pickupsPanel: byId('pickups-panel'), catalogPanel: byId('operation-catalog-panel'),
@@ -137,10 +125,10 @@
   }
   function saveSession(payload) {
     clearSession();
-    const storage = elements.remember.checked ? localStorage : sessionStorage;
+    const storage = sessionStorage;
     storage.setItem(keys.token, payload.session_token);
     storage.setItem(keys.name, payload.display_name || 'Operador');
-    storage.setItem(keys.user, payload.username || elements.username.value.trim());
+    storage.setItem(keys.user, payload.username);
     storage.setItem(keys.scope, payload.scope || 'matrix');
     storage.setItem(keys.store, payload.store_name || (payload.scope === 'partner' ? 'Unidade parceira' : 'Matriz'));
     storage.setItem(keys.role, payload.role || 'vendedor');
@@ -179,7 +167,6 @@
     elements.sessionView.dataset.scope = scope();
     if (Caixa.isPartner() && Caixa.partnerHome) Caixa.partnerHome.start(data);
     if (Caixa.bindCheckoutSession) Caixa.bindCheckoutSession(sessionFingerprint());
-    elements.loginView.classList.add('hidden');
     elements.sessionView.classList.remove('hidden');
     elements.app.classList.add('is-authenticated');
     if (Caixa.canModule && !Caixa.canModule('vendas')) {
@@ -195,27 +182,24 @@
     else if (initialTab === 'pickups' && Caixa.loadPickups) void Caixa.loadPickups(); else if (initialTab === 'deliveries' && Caixa.loadDeliveries) void Caixa.loadDeliveries(); else if (initialTab === 'finance' && Caixa.loadFinance) void Caixa.loadFinance();
     else if (initialTab === 'cash') void Caixa.loadCatalog();
   }
-  function showLogin(message) {
-    window.FarejadorUnits?.unmount();
-    if (Caixa.partnerHome) Caixa.partnerHome.reset();
+  let redirecting = false;
+  function showLogin(reason = 'expired') {
+    if (redirecting) return;
+    redirecting = true;
+    Caixa.unitTransition?.show();
     elements.sessionView.classList.add('hidden');
-    elements.loginView.classList.remove('hidden');
-    elements.receiptModal.classList.add('hidden');
-    elements.customerModal.classList.add('hidden');
-    elements.checkoutReviewModal.classList.add('hidden');
-    elements.passwordModal.classList.add('hidden');
-    elements.helpModal.classList.add('hidden');
-    elements.app.classList.remove('is-authenticated');
-    if (Caixa.stopPhotoNotifications) Caixa.stopPhotoNotifications();
-    if (Caixa.stopSystemNotifications) Caixa.stopSystemNotifications();
-    elements.error.textContent = message || '';
-  }
-
-  function errorMessage(code) {
-    if (code === 'too_many_attempts') return 'Muitas tentativas. Aguarde alguns minutos.';
-    if (code === 'invalid_credentials') return 'Usuário ou senha inválidos para a Operação da Loja.';
-    if (code === 'ticket_invalid') return 'A escolha expirou. Entre novamente para continuar.';
-    return 'Não foi possível entrar agora. Tente novamente.';
+    Caixa.stopPhotoNotifications?.();
+    Caixa.stopSystemNotifications?.();
+    const hash = ['#entregas', '#vendas'].includes(window.location.hash) ? window.location.hash : '';
+    const notice = reason === 'expired' ? '&sessao=expirada' : reason === 'password' ? '&senha=alterada' : '';
+    try {
+      for (const key of ['farejador_operation_entry', 'farejador_unified_entry', 'farejador_unit_access', 'farejador_panel_workplace']) {
+        sessionStorage.removeItem(key);
+      }
+      clearSession();
+    } finally {
+      window.location.replace(reason === 'logout' ? '/login' : '/login?operacao=1' + notice + hash);
+    }
   }
 
   async function json(response) {
@@ -223,22 +207,17 @@
   }
 
   async function authenticatedFetch(url, options) {
+    const current = token();
     const headers = Object.assign({}, options && options.headers, {
-      Authorization: 'Bearer ' + token(),
+      Authorization: 'Bearer ' + current,
     });
     const response = await fetch(url, Object.assign({}, options, { headers: headers }));
     if (response.status === 401) {
-      clearSession();
-      showLogin('Sua sessão expirou. Entre novamente.');
-      elements.username.focus({ preventScroll: true });
+      // Uma resposta atrasada da loja anterior não deve apagar a troca em andamento.
+      if (current && current === token()) showLogin();
       throw new Error('invalid_session');
     }
     return response;
-  }
-
-  function setBusy(busy) {
-    elements.submit.disabled = busy;
-    elements.submit.querySelector('span').textContent = busy ? 'ENTRANDO…' : 'ENTRAR NA OPERAÇÃO';
   }
 
   function createSvg(paths, className) {
@@ -280,10 +259,8 @@
     saveSession: saveSession,
     showSession: showSession,
     showLogin: showLogin,
-    errorMessage: errorMessage,
     json: json,
     authenticatedFetch: authenticatedFetch,
-    setBusy: setBusy,
     createSvg: createSvg,
     showToast: showToast,
   });

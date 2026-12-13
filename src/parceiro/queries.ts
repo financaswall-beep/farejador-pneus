@@ -39,6 +39,7 @@ import {
   assertNotFutureBusinessDay, businessDateSaoPaulo, normalizeBusinessFactInstant,
 } from '../shared/business-time.js';
 import { resolvePartnerPermissions, PARTNER_SCREENS, type PartnerContext, type PartnerPermissions } from './auth.js';
+import { canReadStaffPayments, staffCommissionPayables } from './staff-payment-access.js';
 import type { PartnerCommissionConfig } from './commission.js';
 import { savePartnerOperationCommissionRule } from './operation-team.js';
 import { emptyCommissionItemRules } from '../shared/operation-team.js';
@@ -745,16 +746,6 @@ export async function getPartnerProdutos(ctx: PartnerContext): Promise<unknown[]
     );
     return result.rows;
   });
-}
-
-// A vinculação ao fechamento identifica a comissão mesmo após uma alteração
-// da descrição. A categoria employee também cobre despesas comuns da loja.
-const staffCommissionPayables = `SELECT cp.payable_id
-  FROM finance.partner_staff_commission_periods cp
-  WHERE cp.environment=$1 AND cp.unit_id=$2 AND cp.payable_id IS NOT NULL`;
-
-async function canReadStaffPayments(ctx: PartnerContext): Promise<boolean> {
-  return ctx.role === 'owner' || (await resolvePartnerPermissions(ctx)).comissoes_equipe;
 }
 
 export async function getPartnerDespesas(ctx: PartnerContext, opts: PartnerListOpts = {}): Promise<unknown[]> {

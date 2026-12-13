@@ -33,17 +33,12 @@ function parceiroApp() {
     slug,
     tokenKey,
     apiToken: sessionStorage.getItem(tokenKey) || localStorage.getItem(tokenKey) || '',
-    tokenInput: '',              // P1: código de acesso (só no primeiro acesso do dono)
-    loginMode: 'login',          // 'login' (usuário+senha) | 'firstAccess' (dono cola código)
-    loginUsername: '',
-    loginPassword: '',
     authed: false,
     loading: false,
     saving: false,
     nowTick: Date.now(),
     nowTimer: null,
     savingAction: '',
-    loginError: '',
     statusMessage: '',
     statusKind: 'neutral',  // 'success' | 'error' | 'neutral' — define cor do toast
     statusTimer: null,
@@ -289,7 +284,7 @@ function parceiroApp() {
     window.PARCEIRO_MODULES.financeiroContas, // passo 9: conta a PAGAR (criar/editar/quitar/cancelar)
     window.PARCEIRO_MODULES.financeiroReceber, // passo 9: conta a RECEBER (criar/editar/receber/cancelar)
     window.PARCEIRO_MODULES.core, // passo 10: init/api/loadData/navegacao (o encanamento)
-    window.PARCEIRO_MODULES.auth, // passo 10: login/firstAccess/logout/applySession (sessao)
+    window.PARCEIRO_MODULES.auth, // passo 10: logout/applySession (sessao)
     window.PARCEIRO_MODULES.resumo, // passo 10: derivadas do Resumo (vendas concluidas, serie 7d)
     window.PARCEIRO_MODULES.pedidos, // passo 10: aba Pedidos (criacao/filtros) + status de entrega
     window.PARCEIRO_MODULES.entregas, // passo 10: tela Entrega (rota) + tela Retiradas (pickup)

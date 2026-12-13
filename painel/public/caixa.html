@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#064e3b" />
   <title>Operação da Loja — 2W Pneus</title>
-  <script defer blocking="render" src="/operacao/caixa-transition.js?v=20261213-unidade2"></script>
+  <script defer blocking="render" src="/operacao/caixa-transition.js?v=20261213-login-unico"></script>
   <link rel="preload" as="image" href="/operacao/logo-2w.svg" />
   <link rel="preload" as="image" href="/operacao/assets/partner-steel-v3.webp" />
   <link rel="preload" as="font" type="font/woff2" crossorigin href="/operacao/assets/fonts/roboto-condensed-latin-v1.woff2" />
-  <link rel="stylesheet" href="/operacao/caixa.css?v=20261026-alignment1" />
+  <link rel="stylesheet" href="/operacao/caixa.css?v=20261213-login-unico" />
   <link rel="stylesheet" href="/operacao/caixa-checkout.css?v=20261026-metal1" />
   <link rel="stylesheet" href="/operacao/caixa-checkout-metal.css?v=20261026-navigation1" />
   <link rel="stylesheet" href="/operacao/caixa-checkout-metal-sheets.css?v=20261026-sales1" />
@@ -25,8 +25,8 @@
   <link rel="stylesheet" href="/operacao/caixa-chat-customer.css?v=20260923-customer1" />
   <link rel="stylesheet" href="/operacao/chat-channel-alerts.css?v=20260923-2" />
   <script defer src="/operacao/business-time.js?v=20260822-continuity1"></script>
-  <link rel="stylesheet" href="/operacao/caixa-transition.css?v=20261213-unidade2" />
-  <script defer src="/operacao/caixa-core.js?v=20261213-troca1"></script>
+  <link rel="stylesheet" href="/operacao/caixa-transition.css?v=20261213-login-unico" />
+  <script defer src="/operacao/caixa-core.js?v=20261213-login-unico"></script>
   <script defer src="/operacao/stock-origin-view.js?v=20261124"></script>
   <link rel="stylesheet" href="/operacao/stock-origin.css?v=20261124" />
   <script defer src="/operacao/caixa-modules.js?v=20261213-permissoes1"></script>
@@ -49,7 +49,7 @@
   <link rel="stylesheet" href="/operacao/caixa-stock-price.css?v=20261009-price-metal1" />
   <script defer src="/operacao/caixa-catalog.js?v=20261027-stock1"></script>
   <script defer src="/operacao/app.catalogo.photos.js?v=20261025-video1"></script>
-  <script defer src="/operacao/caixa-catalog-photos.js?v=20261026-catalog1"></script>
+  <script defer src="/operacao/caixa-catalog-photos.js?v=20261213-login-unico"></script>
   <script defer src="/operacao/caixa-catalog-view.js?v=20261026-catalog1"></script>
   <script defer src="/operacao/catalog-create-utils.js?v=20260918-catalog3"></script>
   <script defer src="/operacao/caixa-catalog-editor.js?v=20261118-periodos"></script>
@@ -107,7 +107,7 @@
   <script defer src="/operacao/caixa-team-remuneration.js?v=20261027-team1"></script>
   <script defer src="/operacao/caixa-team-commission.js?v=20261027-team1"></script>
   <script defer src="/operacao/caixa-team-permissions.js?v=20261213-vendedor"></script>
-  <script defer src="/operacao/caixa-profile.js?v=20261213-troca1"></script>
+  <script defer src="/operacao/caixa-profile.js?v=20261213-login-unico"></script>
   <script defer src="/operacao/caixa-profile-photo.js?v=20261027-profile1"></script>
   <script defer src="/operacao/caixa-profile-camera.js?v=20261027-profile1"></script>
   <script defer src="/operacao/caixa-alert-sound.js?v=20261007-sound1"></script>
@@ -166,7 +166,7 @@
   <script defer src="/operacao/caixa-partner-buy.js?v=20261014-cart-track1"></script>
   <script defer src="/operacao/caixa-partner-replenishment.js?v=20261006-partner-replenishment1"></script>
   <script defer src="/operacao/caixa-partner-profile-view.js?v=20261211-perfil1"></script>
-  <script defer src="/operacao/caixa-partner-profile.js?v=20261211-perfil1"></script>
+  <script defer src="/operacao/caixa-partner-profile.js?v=20261213-login-unico"></script>
   <script defer src="/operacao/caixa-partner-home.js?v=20261213-troca1"></script>
   <link rel="stylesheet" href="/operacao/caixa-chat-metal.css?v=20261026-navigation1" />
   <link rel="stylesheet" href="/operacao/caixa-chat-metal-sheets.css?v=20261026-chat1" />
@@ -230,7 +230,7 @@
   <script defer src="/operacao/caixa-marketing-reconciliation.js?v=20261027-marketing1"></script>
   <link rel="stylesheet" href="/login-unidades.css?v=20261213-troca1" />
   <script defer src="/login-unidades.js?v=20261213-unidade2"></script>
-  <script defer src="/operacao/caixa.js?v=20261213-unidade2"></script>
+  <script defer src="/operacao/caixa.js?v=20261213-login-unico"></script>
   <link rel="stylesheet" href="/operacao/caixa-partner-operator.css?v=20261213-troca1" />
   <link rel="stylesheet" href="/operacao/caixa-partner-permissions.css?v=20261213-permissoes1" />
   <link rel="stylesheet" href="/operacao/caixa-partner-profile.css?v=20261211-perfil1" />
@@ -247,107 +247,10 @@
   <div id="unit-transition">
     <img src="/operacao/logo-2w.svg" width="92" height="92" alt="2W Pneus" />
     <strong id="unit-transition-label" role="status" aria-live="polite"></strong>
-    <a href="/login">Voltar ao login</a>
+    <a href="/login?operacao=1">Voltar ao login</a>
   </div>
   <main class="caixa-shell" inert>
-    <section class="caixa-app" aria-labelledby="caixa-title">
-      <div class="cashier-photo" aria-hidden="true"></div>
-
-      <header class="brand-header">
-        <img src="/operacao/logo-2w.svg" width="92" height="92" alt="2W Pneus" class="brand-logo" />
-        <h1 id="caixa-title">2W PNEUS</h1>
-        <p class="brand-product">Operação da Loja</p>
-        <p class="brand-unit">Venda, estoque e entregas em um só lugar</p>
-      </header>
-
-      <div class="operation-modules" aria-label="Módulos da Operação da Loja">
-        <span>
-          <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/><path d="M3 4h2l2.4 10.2a2 2 0 0 0 2 1.6h7.8a2 2 0 0 0 2-1.6L21 8H6"/></svg>
-          <strong>Vendas</strong>
-        </span>
-        <i aria-hidden="true"></i>
-        <span>
-          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m4 7 8-4 8 4-8 4-8-4Z"/><path d="M4 7v10l8 4 8-4V7M12 11v10"/></svg>
-          <strong>Estoque</strong>
-        </span>
-        <i aria-hidden="true"></i>
-        <span>
-          <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/><path d="M5 18H3v-5h8l2-5h4l2 5h2v5h-1M9 18h7M8 13l2-5H7M15 8l-1-3"/></svg>
-          <strong>Entregas</strong>
-        </span>
-      </div>
-
-      <section id="login-view">
-        <div class="cash-status" aria-label="Acesso pronto">
-          <span class="cash-status-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24"><circle cx="10" cy="7" r="4"/><path d="M3 20a7 7 0 0 1 11-5.7"/><circle cx="17.5" cy="17.5" r="4.5"/><path d="m15.5 17.5 1.3 1.3 2.7-3"/></svg>
-          </span>
-          <span class="cash-status-copy">
-            <strong>Pronto para começar</strong>
-            <small>Seu acesso e sua unidade serão identificados pelo login</small>
-          </span>
-        </div>
-
-        <article class="login-card" aria-labelledby="login-heading">
-          <h2 id="login-heading" class="sr-only">Entrar na Operação da Loja</h2>
-          <form id="caixa-login-form" novalidate>
-            <div class="field">
-              <label for="caixa-username">Usuário</label>
-              <div class="input-wrap">
-                <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
-                <input id="caixa-username" name="username" autocomplete="username" autocapitalize="none"
-                       spellcheck="false" required maxlength="60" placeholder="Digite seu usuário" />
-              </div>
-            </div>
-
-            <div class="field">
-              <label for="caixa-password">Senha</label>
-              <div class="input-wrap input-wrap--action">
-                <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>
-                <input id="caixa-password" name="password" type="password" autocomplete="current-password"
-                       required maxlength="200" placeholder="Digite sua senha" />
-                <button id="password-toggle" class="password-toggle" type="button" aria-label="Mostrar senha" aria-pressed="false">
-                  <svg class="eye-open" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg>
-                  <svg class="eye-closed" aria-hidden="true" viewBox="0 0 24 24"><path d="m3 3 18 18M10.5 6.2A11.6 11.6 0 0 1 12 6c6.5 0 10 6 10 6a17 17 0 0 1-2.1 2.8M6.7 6.7C3.7 8.5 2 12 2 12s3.5 6 10 6c1.7 0 3.2-.4 4.5-1M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
-                </button>
-              </div>
-            </div>
-
-            <label class="remember-row" for="caixa-remember">
-              <input id="caixa-remember" name="remember" type="checkbox" checked />
-              <span class="checkmark" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg>
-              </span>
-              <span>Manter conectado neste aparelho</span>
-            </label>
-
-            <p id="caixa-login-error" class="login-error" role="alert" aria-live="assertive"></p>
-
-            <button id="caixa-submit" class="primary-button" type="submit">
-              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 17l5-5-5-5M15 12H3"/><path d="M14 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5"/></svg>
-              <span>ENTRAR NA OPERAÇÃO</span>
-            </button>
-          </form>
-
-          <section id="workplace-chooser" class="workplace-chooser hidden" aria-labelledby="workplace-heading">
-            <p class="chooser-kicker">Acesso identificado</p>
-            <h2 id="workplace-heading">Onde você vai trabalhar agora?</h2>
-            <p>Escolha um dos locais vinculados à sua conta.</p>
-            <div id="workplace-list" class="workplace-list"></div>
-            <p id="workplace-error" class="login-error" role="alert" aria-live="assertive"></p>
-            <button id="workplace-back" class="chooser-back" type="button">Voltar para o login</button>
-          </section>
-
-          <div class="secure-row">
-            <span aria-hidden="true"></span>
-            <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
-            <p>Acesso seguro 2W Pneus</p>
-            <span aria-hidden="true"></span>
-          </div>
-          <p class="individual-access">Cada funcionário entra com sua própria conta.</p>
-        </article>
-      </section>
-
+    <section class="caixa-app" aria-label="Operação da Loja 2W Pneus">
       <section id="session-view" class="sales-app hidden" aria-label="Operação de vendas da loja">
         <section id="partner-home-panel" class="app-panel partner-home-panel hidden" aria-label="Operação do parceiro" data-status="loading">
           <header class="ph-header">
@@ -2066,7 +1969,6 @@
         </article>
       </div>
 
-      <footer class="caixa-footer">2W Pneus</footer>
     </section>
   </main>
   <dialog id="matrix-catalog-editor" class="matrix-catalog-dialog" aria-labelledby="matrix-catalog-title">

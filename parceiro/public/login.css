@@ -130,9 +130,16 @@ input:focus { border-color: var(--green-700); box-shadow: 0 0 0 4px rgba(16,185,
 .text-button, .back-button { width: 100%; padding: 3px 8px; border: 0; color: var(--green-700); background: none; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .back-button { margin-top: 12px; color: var(--muted); }
 .text-button:hover, .back-button:hover { color: var(--green-900); }
-#form-primeiro { display: none; }
+#form-primeiro, #form-recuperar, #reservation { display: none; }
+.account-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 6px; }
+.account-actions button { flex: 1 0 auto; padding-inline: 4px; }
+.recovery-note { color: var(--muted); margin: 0; font-size: 14px; line-height: 1.5; }
+#form-recuperar .back-button { margin-top: 0; }
+#personal-code { padding: 16px; border: 1px solid #a7dcca; border-radius: 10px; color: var(--green-900); background: #ecfdf5; text-align: center; font: 700 19px/1.7 monospace; user-select: all; overflow-wrap: anywhere; }
 .erro { min-height: 18px; margin: 13px 0 0; color: #be123c; font-size: 12px; line-height: 1.45; text-align: center; }
 .erro:empty { display: none; }
+.erro[role="status"] { color: var(--green-700); font-weight: 650; }
+.erro:not(:empty) { scroll-margin-block: 24px; }
 #titulo-acesso:focus { outline: none; }
 .text-button, .back-button { min-height: 44px; font-weight: 650; }
 button:disabled { cursor: wait; opacity: .6; }

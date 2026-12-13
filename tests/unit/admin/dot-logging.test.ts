@@ -14,4 +14,9 @@ it('logs HTTP não incluem parâmetros OAuth nem credenciais em objetos',()=>{
   log.info({req:{method:'GET',url:'/admin/login?dot_return=STATE-SECRET'}});
   expect(output).not.toContain('STATE-SECRET');
   expect(JSON.parse(output).req.url).toBe('/admin/login');
+  output='';
+  log.info({req:{method:'GET',url:'/login?dot_return=STATE-SECRET'},
+    payload:{code:'RESERVA-SECRET',password:'SENHA-SECRET',new_password:'NOVA-SECRET'}});
+  expect(output).not.toContain('SECRET');
+  expect(JSON.parse(output).req.url).toBe('/login');
 });

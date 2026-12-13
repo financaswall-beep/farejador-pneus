@@ -8,12 +8,12 @@ const source = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf
 describe('resumo do parceiro no painel único', () => {
   it('usa a flag por unidade e mantém o legado quando ela está desligada', () => {
     const route = source('src/admin/login.route.ts');
-    const login = source('painel/public/login.js');
+    const login = source('parceiro/public/login-unidades.js');
 
     expect(route).toContain('modern_panel_enabled: workplace.modernPanelEnabled');
     expect(login).toContain('payload.modern_panel_enabled === true');
-    expect(login).toContain("? '/admin/painel'");
-    expect(login).toContain('`/parceiro/${encodeURIComponent(payload.slug)}/`');
+    expect(login).toContain("location.replace('/admin/painel')");
+    expect(login).toContain("location.replace('/parceiro/' + encodeURIComponent(slug) + '/')");
   });
 
   it('nunca envia ps_ para /admin/api e aceita recursos apenas sob a unidade autenticada', () => {
