@@ -14,7 +14,7 @@ describe('Relatório da Rede — Postgres real e leitura sem conciliação',()=>
     const f=await createPartnerFixture(db.pool,{initialStockQty:20}),idle=await createPartnerFixture(db.pool);
     await db.pool.query('UPDATE network.partners SET commission_percent=7 WHERE id=$1',[f.partnerId]);
     await db.pool.query("UPDATE network.partner_units SET address_city='São Gonçalo',address_neighborhood='Alcântara' WHERE id=$1",[f.partnerUnitId]);
-    const input={customer_name:'Cliente fictício',customer_phone:null,items:[{partner_stock_id:f.stockId,quantity:1,unit_price:200}],payment_method:'A receber',payment_status:'receivable' as const,fulfillment_mode:'delivery' as const,delivery_address:'Rua de teste, 1',source_tag:'2w' as const,freight_amount:20};
+    const input={customer_name:'Cliente fictício',customer_phone:null,items:[{partner_stock_id:f.stockId,quantity:1,unit_price:200}],payment_method:'A receber',payment_status:'receivable' as const,fulfillment_mode:'delivery' as const,delivery_address:'Rua de teste, 1',source_reason: 'Indicação da Rede no teste', source_tag: '2w' as const,freight_amount:20};
     const sale=await partner.registerPartnerSale(f.ctx,{...input,idempotency_key:randomUUID()},db.pool);
     const pending=await partner.registerPartnerSale(f.ctx,{...input,idempotency_key:randomUUID()},db.pool);
     await partner.updatePartnerDeliveryStatus(f.ctx,sale.order_id,{delivery_status:'delivered',payment_method:'pix',delivery_courier:'Teste'});

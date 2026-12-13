@@ -14,6 +14,8 @@ import { isReceivableCustomerScopeError } from './receivable-customer-scope.js';
 import {
   centMoneySchema, partnerPurchaseSchema, sixDecimalCostSchema,
 } from './purchase-schema.js';
+import { saleErrors } from './sale-attribution.js';
+import { ReceiptConflict } from './partner-order-receipt.js';
 import { partnerSaleSchema } from './sale-schema.js';
 export { partnerSaleSchema } from './sale-schema.js';
 import { rateLimitHit, rateLimitRetryAfterSeconds } from '../shared/rate-limit.js';
@@ -345,6 +347,7 @@ const configAreaSchema = z.object({
 // no corpo, a query (upsertPartnerPermissions) ignora qualquer chave fora da allowlist.
 const configPermissoesSchema = z.object({
   vendas: z.boolean().optional(),
+  atribuir_vendas: z.boolean().optional(),
   estoque: z.boolean().optional(),
   pedidos: z.boolean().optional(),
   clientes: z.boolean().optional(),
@@ -1273,8 +1276,10 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
     try {
       return reply.status(200).send(await registerPartnerSale(getPartnerContext(request), parsed.data));
     } catch (err) {
-      // Fix pos-Codex (#2): valor insuficiente para o numero de parcelas pedido
-      // vira 400 com mensagem clara, nao 500.
+      if (err instanceof Error) {
+        const status = saleErrors.get(err.message);
+        if (status) return reply.status(status).send({ error: err.message });
+      }
       if (err instanceof InstallmentsTooSmallError) {
         return reply.status(400).send({
           error: err.code,
@@ -1284,10 +1289,7 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
         });
       }
       if (err instanceof InstallmentsNotAllowedError) {
-        return reply.status(400).send({
-          error: err.code,
-          message: 'Venda parcelada nao e suportada.',
-        });
+        return reply.status(400).send({ error: err.code, message: 'Venda parcelada nao e suportada.' });
       }
       if (err instanceof Error && [
         'partner_sale_price_missing', 'partner_sale_price_changed',
@@ -1339,7 +1341,7 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
     try {
       return reply.status(200).send(await updatePartnerDeliveryStatus(getPartnerContext(request), params.data.orderId, parsed.data));
     } catch (err) {
-      if (err instanceof DeliveryReturnRequiredError) {
+      if (err instanceof DeliveryReturnRequiredError || err instanceof ReceiptConflict) {
         return reply.status(409).send({ error: err.code, message: err.message });
       }
       if (err instanceof DeliveryAlreadyFinalizedError) {
@@ -1394,9 +1396,8 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
     try {
       return reply.status(200).send(await markPartnerPickupRetrieved(getPartnerContext(request), params.data.orderId, parsed.data));
     } catch (err) {
-      if (err instanceof PickupAlreadyRetrievedError) {
-        return reply.status(409).send({ error: err.code, message: 'Esta retirada ja foi finalizada.' });
-      }
+      if (err instanceof ReceiptConflict) return reply.status(409).send({ error: err.code, message: err.message });
+      if (err instanceof PickupAlreadyRetrievedError) return reply.status(409).send({ error: err.code, message: 'Esta retirada ja foi finalizada.' });
       if (err instanceof Error && err.message === 'pickup_not_found') {
         return reply.status(404).send({ error: 'pickup_not_found' });
       }

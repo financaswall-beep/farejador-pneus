@@ -218,7 +218,7 @@ describe('Etapa 8 — fluxo financeiro central ponta a ponta', () => {
       payment_status: 'receivable',
       fulfillment_mode: 'delivery',
       delivery_address: 'Rua E2E, 10',
-      source_tag: '2w',
+      source_reason: 'Indicação da Rede no teste', source_tag: '2w',
       idempotency_key: randomUUID(),
     }, db.pool);
     await partner.updatePartnerDeliveryStatus(network.ctx, partnerSale.order_id, {

@@ -1,4 +1,6 @@
 import { partnerActor } from './actor.js';
+import { auditAttribution, replaySale, saleRequestHash, validateAttribution } from './sale-attribution.js';
+import { recordOrderReceipt } from './partner-order-receipt.js';
 import { readStoredTirePhoto, type StoredTirePhoto } from '../photos/storage.js';
 /**
  * Queries do Portal Parceiro — V2 da Etapa 5 (pos-Codex).
@@ -109,6 +111,8 @@ export interface PartnerOrderItemInput {
 }
 
 export interface RegisterPartnerSaleInput {
+  source_reason?: string;
+  seller_token_id?: string;
   customer_id?: string | null;
   customer_name?: string | null;
   customer_phone?: string | null;
@@ -888,9 +892,13 @@ export async function registerPartnerSale(
     throw new InstallmentsNotAllowedError();
   }
   validatePartnerSaleFinancialInput(input);
+  validateAttribution(ctx, input);
+  const hash = saleRequestHash(ctx, input);
   return withPartnerContext(ctx.partnerUnitId, async (client) => {
     try {
       await lockPartnerSaleIdempotency(client, ctx, input.idempotency_key);
+      const previous = await replaySale(client, ctx, input.idempotency_key, hash);
+      if (previous) return { order_id: previous };
       await lockAndValidatePartnerSalePrices(client, ctx, input.items);
 
       const normalizedPhone = normalizeBrazilianPhone(input.customer_phone);
@@ -941,18 +949,16 @@ export async function registerPartnerSale(
       );
       const orderId = result.rows[0]!.order_id;
 
-      // Carimba o OPERADOR (quem finalizou a venda no balcão) = base da comissão por
-      // pessoa (Bloco 2, migration 0099). ctx.tokenId é o login = vínculo pessoa↔loja.
-      // Só quando ainda está NULL: re-submit idempotente (mesma idempotency_key) devolve
-      // o pedido existente e NÃO reescreve o finalizador original. Mesma transação da
-      // venda (withPartnerContext = BEGIN/COMMIT) → carimbo e venda commitam juntos.
-      await client.query(
+      // Um único UPDATE após os itens. O gatilho valida os vínculos e credita o vendedor.
+      const assigned = await client.query(
         `UPDATE commerce.partner_orders
-            SET operator_token_id = $4
+            SET operator_token_id = $4, seller_token_id = $5, sale_request_hash = $6
           WHERE id = $1 AND environment = $2 AND unit_id = $3
-            AND operator_token_id IS NULL`,
-        [orderId, ctx.environment, ctx.unitId, ctx.tokenId],
+            AND operator_token_id IS NULL AND created_at = transaction_timestamp()`,
+        [orderId, ctx.environment, ctx.unitId, ctx.tokenId, input.seller_token_id ?? null, hash],
       );
+      if (assigned.rowCount !== 1) throw new Error('partner_sale_conflict');
+      await auditAttribution(client, ctx, input, orderId);
 
       const normalizedNotes = normalizeText(input.notes);
       const receivedAmount = input.payment_status === 'receivable'
@@ -1150,10 +1156,10 @@ export async function updatePartnerDeliveryStatus(
     const courier = normalizeText(input.delivery_courier);
 
     const existing = await client.query<{
-      status: string; delivery_status: string;
+      status: string; delivery_status: string; source_tag: string | null;
       total_amount: string; customer_id: string | null; customer_name: string | null;
     }>(
-      `SELECT status, delivery_status, total_amount, customer_id, customer_name
+      `SELECT status, delivery_status, total_amount, customer_id, customer_name, source_tag
        FROM commerce.partner_orders
        WHERE id = $1 AND environment = $2 AND unit_id = $3
          AND fulfillment_mode = 'delivery' AND deleted_at IS NULL
@@ -1258,32 +1264,9 @@ export async function updatePartnerDeliveryStatus(
 
     if (result.rowCount !== 1) throw new Error('delivery_not_found');
 
-    // Finalizada: AQUI o dinheiro entra no caixa — cria a conta a receber já 'received'
-    // (não existe mais 'open' no nascimento; espelha o "marcar retirado" da retirada).
-    // ON CONFLICT cobre o pedido LEGADO que ainda tinha 'open' (flipa pra received, sem
-    // duplicar) — mesma idempotency_key da venda.
     if (input.delivery_status === 'delivered') {
-      const od = current;
-      await client.query(
-        `INSERT INTO finance.partner_receivables (
-           environment, unit_id, customer_id, customer_name, description, source_tag, amount,
-           due_date, status, received_at, payment_method, notes, created_by, idempotency_key, source_order_id
-         ) VALUES ($1, $2, $3, $4, $5, '2w', $6, NULL, 'received', now(), $7, $8, $9, $10, $11)
-         ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL
-         DO UPDATE SET status = 'received', received_at = now(), deleted_at = NULL,
-                       deleted_by = NULL,
-                       payment_method = COALESCE(EXCLUDED.payment_method,
-                         finance.partner_receivables.payment_method)
-         WHERE finance.partner_receivables.status = 'open'
-           AND finance.partner_receivables.deleted_at IS NULL`,
-        [
-          ctx.environment, ctx.unitId, od.customer_id, od.customer_name,
-          `Entrega ${orderId.slice(0, 8)}`, od.total_amount,
-          normalizeText(input.payment_method),
-          `Entrega paga no recebimento — pedido ${orderId.slice(0, 8)}`,
-          partnerActor(ctx), `order:${orderId}:receivable`, orderId,
-        ],
-      );
+      await recordOrderReceipt(client, ctx, orderId, current, 'delivery',
+        current.total_amount, normalizeText(input.payment_method));
     }
 
     await client.query(
@@ -3388,7 +3371,8 @@ export async function upsertPartnerTokenPermissions(
   tokenId: string,
   input: PartnerPermissionsInput,
   db: AdminQueryable = pool,
-): Promise<PartnerPermissions> {
+): Promise<PartnerPermissions & { atribuir_vendas: boolean }> {
+  if (ctx.role !== 'owner') throw new Error('partner_forbidden_owner_only');
   await assertUnitFuncionario(ctx, tokenId, db);
   const resolved: PartnerPermissions = {
     vendas: false, estoque: false, pedidos: false, clientes: false,
@@ -3399,14 +3383,18 @@ export async function upsertPartnerTokenPermissions(
     const v = input[screen];
     if (typeof v === 'boolean') resolved[screen] = v;
   }
-  await db.query(
-    `INSERT INTO network.partner_token_permissions
+  // Clientes antigos omitem esta ação. Preservar o que o dono concedeu,
+  // mas desligar também a delegação quando o acesso a vendas for retirado.
+  const assignment = typeof input.atribuir_vendas === 'boolean' ? input.atribuir_vendas : null;
+  const saved = await db.query<{ allow_atribuir_vendas: boolean }>(
+    `INSERT INTO network.partner_token_permissions AS current_profile
        (token_id, environment, partner_unit_id,
         allow_vendas, allow_estoque, allow_pedidos, allow_clientes,
         allow_entregas, allow_retiradas, allow_batepapo, allow_resumo, allow_financeiro,
-        allow_compras, allow_colaboradores, allow_catalogo, updated_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+        allow_compras, allow_colaboradores, allow_catalogo, updated_by, allow_atribuir_vendas)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$4 AND COALESCE($17::boolean,false))
      ON CONFLICT (token_id) DO UPDATE SET
+        allow_atribuir_vendas = EXCLUDED.allow_vendas AND COALESCE($17::boolean,current_profile.allow_atribuir_vendas),
         allow_vendas     = EXCLUDED.allow_vendas,
         allow_estoque    = EXCLUDED.allow_estoque,
         allow_pedidos    = EXCLUDED.allow_pedidos,
@@ -3420,16 +3408,17 @@ export async function upsertPartnerTokenPermissions(
         allow_colaboradores = EXCLUDED.allow_colaboradores,
         allow_catalogo   = EXCLUDED.allow_catalogo,
         updated_at       = now(),
-        updated_by       = EXCLUDED.updated_by`,
+        updated_by       = EXCLUDED.updated_by
+      RETURNING allow_atribuir_vendas`,
     [
       tokenId, ctx.environment, ctx.partnerUnitId,
       resolved.vendas, resolved.estoque, resolved.pedidos, resolved.clientes,
       resolved.entregas, resolved.retiradas, resolved.batepapo, resolved.resumo, resolved.financeiro,
       resolved.compras, resolved.colaboradores, resolved.catalogo,
-      `owner:${ctx.slug}`,
+      `owner:${ctx.slug}`, assignment,
     ],
   );
-  return resolved;
+  return { ...resolved, atribuir_vendas: saved.rows[0]?.allow_atribuir_vendas === true };
 }
 
 /**
@@ -3438,29 +3427,32 @@ export async function upsertPartnerTokenPermissions(
  */
 export async function getPartnerTokenPermissions(
   ctx: PartnerContext, tokenId: string, db: AdminQueryable = pool,
-): Promise<PartnerPermissions> {
+): Promise<PartnerPermissions & { atribuir_vendas: boolean }> {
   await assertUnitFuncionario(ctx, tokenId, db);
-  const cols = `allow_vendas, allow_estoque, allow_pedidos, allow_clientes,
+  const cols = `allow_vendas, allow_atribuir_vendas, allow_estoque, allow_pedidos, allow_clientes,
                 allow_entregas, allow_retiradas, allow_batepapo, allow_resumo, allow_financeiro,
                 allow_compras, allow_colaboradores, allow_catalogo`;
   type Row = {
+    allow_atribuir_vendas: boolean;
     allow_vendas: boolean; allow_estoque: boolean; allow_pedidos: boolean;
     allow_clientes: boolean; allow_entregas: boolean; allow_retiradas: boolean;
     allow_batepapo: boolean; allow_resumo: boolean; allow_financeiro: boolean;
     allow_compras: boolean; allow_colaboradores: boolean; allow_catalogo: boolean;
   };
-  const mapRow = (r: Row): PartnerPermissions => ({
+  const mapRow = (r: Row) => ({
+    atribuir_vendas: r.allow_vendas && r.allow_atribuir_vendas === true,
     vendas: r.allow_vendas, estoque: r.allow_estoque, pedidos: r.allow_pedidos,
     clientes: r.allow_clientes, entregas: r.allow_entregas, retiradas: r.allow_retiradas,
     batepapo: r.allow_batepapo, resumo: r.allow_resumo, financeiro: r.allow_financeiro,
     compras: r.allow_compras, colaboradores: r.allow_colaboradores, catalogo: r.allow_catalogo,
   });
   const perToken = await db.query<Row>(
-    `SELECT ${cols} FROM network.partner_token_permissions WHERE token_id = $1 AND environment = $2`,
-    [tokenId, ctx.environment],
+    `SELECT ${cols} FROM network.partner_token_permissions WHERE token_id = $1 AND environment = $2 AND partner_unit_id = $3`,
+    [tokenId, ctx.environment, ctx.partnerUnitId],
   );
   if (perToken.rows[0]) return mapRow(perToken.rows[0]);
   return {
+    atribuir_vendas: false,
     vendas: false, estoque: false, pedidos: false, clientes: false,
     entregas: false, retiradas: false, batepapo: false, resumo: false, financeiro: false,
     compras: false, colaboradores: false, catalogo: false,

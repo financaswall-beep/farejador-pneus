@@ -175,6 +175,7 @@ window.PARCEIRO_MODULES.core = () => ({
         };
 
         const [produtos, vendas, retiradas, estoque, clientes] = await Promise.all([
+          // A atribuição é opcional e falha fechada mesmo se os demais dados carregarem.
           safeRows('produtos'),
           this.canSee('vendas') ? safeRows('vendas') : Promise.resolve([]),
           // Tela Retiradas tem feed próprio (guard requireScreen('retiradas')): o balconista
@@ -182,6 +183,7 @@ window.PARCEIRO_MODULES.core = () => ({
           this.canSee('retiradas') ? safeRows('retiradas') : Promise.resolve([]),
           this.canSee('estoque') ? safeRows('estoque') : Promise.resolve([]),
           this.canSee('clientes') ? safeRows('clientes') : Promise.resolve([]),
+          this.saleForm.loadSellers(this, () => this.api('vendas/vendedores')),
         ]);
         this.produtos = produtos;
         this.vendas = vendas;

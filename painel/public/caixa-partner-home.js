@@ -41,18 +41,21 @@
     page.children[0].appendChild(C.partnerUI.node('p', 'Nova venda', 'ph-counter-subtitle'));
     const cashPanel = C.elements.cashPanel;
     const bar = document.querySelector('.co-checkout-bar');
-    cashSlots = [cashPanel, bar].map(element => {
+    const seller = document.getElementById('checkout-seller-field');
+    cashSlots = [cashPanel, bar, seller].map(element => {
       const slot = document.createComment('caixa');
       element.before(slot);
-      page.appendChild(element);
+      (element === seller ? page.children[0] : page).appendChild(element);
       return { slot, element };
     });
     cashPanel.classList.remove('hidden');
     C.partnerUI.mount(page, 'partner-cash');
     C.partnerUI.root.scrollTop = 0;
+    void C.checkoutSellers?.open();
   }
   function leaveCash() {
     if (!cashSlots) return;
+    C.checkoutSellers?.close();
     cashSlots.forEach(({ slot, element }) => slot.replaceWith(element));
     cashSlots = null;
     C.elements.cashPanel.classList.add('hidden');

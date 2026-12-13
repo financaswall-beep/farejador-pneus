@@ -30,7 +30,7 @@ describe('Etapa 6 — livro causal de comissão 2W', () => {
       customer_name: 'Cliente 2W', customer_phone: null,
       items: [{ partner_stock_id: f.stockId, quantity: 1, unit_price: 200 }],
       payment_method: 'A receber', payment_status: 'receivable', fulfillment_mode: 'delivery',
-      delivery_address: 'Rua Teste, 1', source_tag: '2w',
+      delivery_address: 'Rua Teste, 1', source_reason: 'Indicação da Rede no teste', source_tag: '2w',
       idempotency_key: `commission-sale-${randomUUID()}`,
     }, db.pool);
     let count = await db.pool.query<{ n: number }>(

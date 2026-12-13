@@ -1,7 +1,7 @@
 {
   "geradoEm": "2026-08-26T05:18:48.968Z",
   "commitBase": "c0d7913",
-  "total": 95,
+  "total": 96,
   "itens": [
     "call:fetch('/api/network/municipalities', { credentials: 'same-origin' })",
     "call:fetch(`/parceiro/${this.slug}/api/${path}`, { ...options, headers: { ...this.apiHeaders(hasBody), ...(options.headers || {}) }, })",
@@ -42,6 +42,7 @@
     "call:this.api('vendas', { method: 'POST', body: JSON.stringify(body) })",
     "call:this.api('vendas', { method: 'POST', body: JSON.stringify(body), })",
     "call:this.api('vendas', { method: 'POST', body: JSON.stringify(body), })",
+    "call:this.api('vendas/vendedores')",
     "call:this.api(`catalogo/busca?q=${encodeURIComponent(q)}`, { method: 'GET' })",
     "call:this.api(`chat/conversations/${conv.id}/send`, { method: 'POST', body: JSON.stringify({ content: text, client_token: clientToken }), })",
     "call:this.api(`chat/conversations/${id}/customer`)",

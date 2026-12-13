@@ -66,7 +66,7 @@ describe('auditoria: permissoes do parceiro pela API', () => {
       items: [{ partner_stock_id: shop.stockId, quantity: 2, unit_price: 150 }],
       fulfillment_mode: 'delivery', delivery_address: 'Endereço de teste',
       payment_method: 'A receber', payment_status: 'receivable',
-      source_tag: '2w', idempotency_key: randomUUID(),
+      source_reason: 'Indicação da Rede no teste', source_tag: '2w', idempotency_key: randomUUID(),
     });
     return {
       cancel: () => call('DELETE', shop.slug, '/vendas/' + id, shop.tokenPlain, { reason: 'Desistência' }),

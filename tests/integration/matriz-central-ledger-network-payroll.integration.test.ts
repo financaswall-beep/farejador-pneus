@@ -46,7 +46,7 @@ describe('Etapa 5 — Rede e colaboradores no livro central', () => {
       customer_name: 'Cliente comissão central', customer_phone: null,
       items: [{ partner_stock_id: fixture.stockId, quantity: 1, unit_price: 200 }],
       payment_method: 'A receber', payment_status: 'receivable', fulfillment_mode: 'delivery',
-      delivery_address: 'Rua Etapa 5, 10', source_tag: '2w',
+      delivery_address: 'Rua Etapa 5, 10', source_reason: 'Indicação da Rede no teste', source_tag: '2w',
       idempotency_key: randomUUID(),
     }, db.pool);
     await partner.updatePartnerDeliveryStatus(fixture.ctx, sale.order_id, {

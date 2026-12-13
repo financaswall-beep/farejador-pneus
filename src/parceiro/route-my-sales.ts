@@ -8,6 +8,7 @@ import {
 } from './auth.js';
 import { getPartnerMyPerformance } from './commission-ledger.js';
 import { getPartnerMySaleDetail, getPartnerMySales } from './my-sales.js';
+import { withPartnerContext } from './db.js';
 
 const weekQuerySchema = z.object({
   week: z.coerce.number().int().min(-52).max(0).default(0),
@@ -15,6 +16,21 @@ const weekQuerySchema = z.object({
 const orderParamsSchema = z.object({ orderId: z.string().uuid() });
 
 export function registerPartnerMySalesRoutes(fastify: FastifyInstance): void {
+  fastify.get('/parceiro/:slug/api/vendas/vendedores', {
+    preHandler: [requirePartnerAuth, requireScreen('vendas')],
+  }, async (request: PartnerAuthedRequest, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const ctx = getPartnerContext(request);
+    const sellers = await withPartnerContext(ctx.partnerUnitId, async client => {
+      const result = await client.query<{ id: string; name: string }>(
+        'SELECT id,name FROM network.partner_sale_sellers($1::text,$2::uuid)',
+        [ctx.environment, ctx.tokenId],
+      );
+      return result.rows;
+    });
+    return { can_assign: sellers.length > 0, sellers };
+  });
+
   fastify.get('/parceiro/:slug/api/meu-desempenho', {
     preHandler: requirePartnerAuth,
   }, async (request: PartnerAuthedRequest, reply) => {

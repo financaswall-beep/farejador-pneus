@@ -7,6 +7,7 @@
 
   const definitions = {
     vendas: ['Caixa', 'Frente de caixa, catálogo e as próprias vendas', 'C'],
+    atribuir_vendas: ['Atribuir vendas', 'Registrar no balcão uma venda feita por outro colaborador da loja', 'V'],
     estoque: ['Estoque', 'Consultar produtos, fazer contagem e recebimento', 'E'],
     entregas: ['Entregas', 'Ver pedidos, rotas e registrar a entrega', 'R'],
     pedidos: ['Pedidos', 'Consultar e acompanhar pedidos da unidade', 'P'],
@@ -66,7 +67,18 @@
     document.getElementById('team-permissions-name').textContent = person.name;
     document.getElementById('team-permissions-role').textContent = person.role;
     document.getElementById('team-permissions-status').textContent = person.active ? 'Ativo' : 'Inativo';
-    renderGroup('team-permissions-operation', groups.operation);
+    renderGroup('team-permissions-operation', Caixa.isPartner()
+      ? ['vendas', 'atribuir_vendas', 'estoque', 'entregas'] : groups.operation);
+    const assignment = document.querySelector('[data-permission="atribuir_vendas"]');
+    if (assignment && Caixa.isPartner()) {
+      const sales = document.querySelector('[data-permission="vendas"]');
+      const sync = () => {
+        assignment.disabled = payload.locked || !sales?.checked;
+        if (!sales?.checked) assignment.checked = false;
+      };
+      sales?.addEventListener('change', sync);
+      sync();
+    }
     const portalCount = renderGroup('team-permissions-portal', groups.portal);
     document.getElementById('team-permissions-portal-section').classList.toggle('hidden', portalCount === 0);
     renderGroup('team-permissions-management', groups.management);

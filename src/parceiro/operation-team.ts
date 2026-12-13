@@ -34,7 +34,7 @@ type PartnerMemberRow = {
   permissions: Partial<Record<
     'vendas' | 'estoque' | 'pedidos' | 'clientes' | 'entregas'
     | 'retiradas' | 'batepapo' | 'resumo' | 'financeiro'
-    | 'compras' | 'colaboradores' | 'catalogo', boolean
+    | 'compras' | 'colaboradores' | 'catalogo' | 'atribuir_vendas', boolean
   >>;
 };
 
@@ -80,6 +80,7 @@ async function rows(ctx: PartnerContext, db: Queryable): Promise<PartnerMemberRo
               COALESCE(facts.commission_amount,0)::text commission_amount,
               jsonb_build_object(
               'vendas',COALESCE(perms.allow_vendas,false),
+              'atribuir_vendas',COALESCE(perms.allow_vendas AND perms.allow_atribuir_vendas,false),
               'estoque',COALESCE(perms.allow_estoque,false),
               'pedidos',COALESCE(perms.allow_pedidos,false),
               'clientes',COALESCE(perms.allow_clientes,false),

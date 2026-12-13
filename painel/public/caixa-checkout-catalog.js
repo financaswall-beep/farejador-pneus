@@ -275,6 +275,7 @@
       discount_amount: 0,
       freight_amount: 0,
       source_tag: 'walkin_balcao',
+      ...(checkout.seller ? { seller_token_id: checkout.seller.id } : {}),
       idempotency_key: checkout.idempotencyKey,
     };
   };

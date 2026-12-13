@@ -7,7 +7,8 @@
   let rows = [];
   let request = 0;
   const modules = [
-    ['vendas', 'Vendas e pedidos de foto'], ['estoque', 'Meus pneus'], ['retiradas', 'Retiradas'],
+    ['vendas', 'Vendas e pedidos de foto'], ['atribuir_vendas', 'Atribuir vendas'],
+    ['estoque', 'Meus pneus'], ['retiradas', 'Retiradas'],
     ['entregas', 'Entregas'], ['financeiro', 'Financeiro'], ['pedidos', 'Consulta de pedidos'],
     ['clientes', 'Clientes'], ['batepapo', 'Bate-papo'], ['resumo', 'Resumo'],
     ['compras', 'Compras'], ['colaboradores', 'Consulta da equipe'], ['catalogo', 'Catálogo'],
@@ -89,10 +90,18 @@
       const form = U.node('form'); const content = S().plate(); content.classList.add('ps-store-fields');
       content.appendChild(U.node('p', 'O que ele pode acessar?', 'ps-store-help'));
       const fields = modules.map(([key, title]) => [key, F().toggle(content, title, data.permissions?.[key] === true)]);
+      const access = Object.fromEntries(fields);
+      function syncAssignment() {
+        access.atribuir_vendas.disabled = !access.vendas.checked;
+        if (access.atribuir_vendas.disabled) access.atribuir_vendas.checked = false;
+      }
+      access.vendas.addEventListener('change', syncAssignment);
+      syncAssignment();
       const save = S().action('SALVAR ACESSOS', () => {}, 'primary', 'check'); save.type = 'submit';
       form.append(content, save); page.appendChild(form);
       form.addEventListener('submit', event => {
         event.preventDefault();
+        syncAssignment();
         void S().run(page, () => C.partnerData.api(path(row) + '/permissoes', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(Object.fromEntries(fields.map(([key, input]) => [key, input.checked]))),
         }), () => { C.showToast('Acessos salvos.'); list(); }, error);

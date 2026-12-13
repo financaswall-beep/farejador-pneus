@@ -101,6 +101,7 @@
   }
 
   function renderCart() {
+    Caixa.checkoutSellers?.sync();
     const totals = cartTotals();
     ui.cartCount.textContent = String(totals.quantity);
     ui.cartCount.classList.toggle('hidden', totals.quantity === 0);
@@ -160,7 +161,12 @@
     meta.className = 'checkout-review-meta';
     const reviewCustomer = checkout.customerName === 'Cliente Balcão'
       ? 'Balcão' : checkout.customerName;
-    [['Cliente', reviewCustomer], ['Pagamento', paymentLabel(checkout.payment)]].forEach(function (pair) {
+    const details = [['Cliente', reviewCustomer], ['Pagamento', paymentLabel(checkout.payment)]];
+    if (Caixa.isPartner() && (checkout.seller || !byId('checkout-seller-field').hidden)) {
+      const operator = Caixa.checkoutSellers.operatorName();
+      details.push(['Vendedor', checkout.seller?.name || operator], ['Operador', operator]);
+    }
+    details.forEach(function (pair) {
       const row = document.createElement('div');
       const term = document.createElement('dt');
       term.textContent = pair[0];
@@ -208,6 +214,9 @@
   }
 
   function submitErrorMessage(code) {
+    if (code === 'partner_sale_seller_forbidden') return 'Seu acesso para atribuir vendas mudou. Confira o vendedor.';
+    if (code === 'partner_sale_seller_ineligible') return 'Este vendedor está indisponível. Escolha outro no balcão.';
+    if (code === 'partner_sale_seller_immutable' || code === 'partner_sale_conflict') return 'Esta tentativa já foi registrada com outros dados. Confira o histórico.';
     if (code === 'caixa_finance_not_ready') return 'Financeiro central indisponível. Nada foi vendido e o estoque não foi alterado.';
     if (code === 'walkin_stock_insufficient') return 'O estoque mudou e não há quantidade suficiente. Revise o carrinho.';
     if (code === 'catalog_price_changed') return 'O preço mudou. Atualizamos o catálogo para você revisar.';

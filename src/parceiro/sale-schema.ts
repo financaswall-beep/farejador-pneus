@@ -31,6 +31,8 @@ export const partnerSaleSchema = z.object({
   discount_amount: centMoneySchema.nullable().optional(),
   freight_amount: centMoneySchema.nullable().optional(),
   source_tag: z.enum(['porta', '2w', 'walkin_balcao', 'walkin_telefone', 'outro']).optional(),
+  source_reason: z.string().trim().max(240).optional(),
+  seller_token_id: z.string().uuid().optional(),
   idempotency_key: z.string().min(8),
 }).refine(
   (data) => data.fulfillment_mode !== 'delivery'

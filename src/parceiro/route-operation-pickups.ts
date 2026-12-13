@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getPartnerContext, requirePartnerAuth, requireScreen, type PartnerAuthedRequest } from './auth.js';
 import { getPartnerPickupPhoto } from './operation-pickup-photo.js';
+import { ReceiptConflict } from './partner-order-receipt.js';
 import { markPartnerPickupRetrieved, PickupAlreadyRetrievedError } from './pickup-queries.js';
 
 const paramsSchema = z.object({ orderId: z.string().uuid() });
@@ -31,6 +32,7 @@ export function registerPartnerOperationPickupRoutes(fastify: FastifyInstance): 
     try {
       return await markPartnerPickupRetrieved(getPartnerContext(request), params.data.orderId, {});
     } catch (error) {
+      if (error instanceof ReceiptConflict) return reply.status(409).send({ error: error.code, message: error.message });
       if (error instanceof PickupAlreadyRetrievedError) return reply.status(409).send({ error: error.code });
       if (error instanceof Error && error.message === 'pickup_not_found') return reply.status(404).send({ error: error.message });
       if (error instanceof Error && error.message.includes('Reserva insuficiente')) {
