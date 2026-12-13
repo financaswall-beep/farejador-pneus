@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#064e3b" />
   <title>Operação da Loja — 2W Pneus</title>
+  <script defer blocking="render" src="/operacao/caixa-transition.js?v=20261213-unidade2"></script>
+  <link rel="preload" as="image" href="/operacao/logo-2w.svg" />
+  <link rel="preload" as="image" href="/operacao/assets/partner-steel-v3.webp" />
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/operacao/assets/fonts/roboto-condensed-latin-v1.woff2" />
   <link rel="stylesheet" href="/operacao/caixa.css?v=20261026-alignment1" />
   <link rel="stylesheet" href="/operacao/caixa-checkout.css?v=20261026-metal1" />
   <link rel="stylesheet" href="/operacao/caixa-checkout-metal.css?v=20261026-navigation1" />
@@ -21,6 +25,7 @@
   <link rel="stylesheet" href="/operacao/caixa-chat-customer.css?v=20260923-customer1" />
   <link rel="stylesheet" href="/operacao/chat-channel-alerts.css?v=20260923-2" />
   <script defer src="/operacao/business-time.js?v=20260822-continuity1"></script>
+  <link rel="stylesheet" href="/operacao/caixa-transition.css?v=20261213-unidade2" />
   <script defer src="/operacao/caixa-core.js?v=20261213-troca1"></script>
   <script defer src="/operacao/stock-origin-view.js?v=20261124"></script>
   <link rel="stylesheet" href="/operacao/stock-origin.css?v=20261124" />
@@ -224,8 +229,8 @@
   <script defer src="/operacao/caixa-marketing-history.js?v=20261027-marketing1"></script>
   <script defer src="/operacao/caixa-marketing-reconciliation.js?v=20261027-marketing1"></script>
   <link rel="stylesheet" href="/login-unidades.css?v=20261213-troca1" />
-  <script defer src="/login-unidades.js?v=20261213-troca1"></script>
-  <script defer src="/operacao/caixa.js?v=20261213-troca1"></script>
+  <script defer src="/login-unidades.js?v=20261213-unidade2"></script>
+  <script defer src="/operacao/caixa.js?v=20261213-unidade2"></script>
   <link rel="stylesheet" href="/operacao/caixa-partner-operator.css?v=20261213-troca1" />
   <link rel="stylesheet" href="/operacao/caixa-partner-permissions.css?v=20261213-permissoes1" />
   <link rel="stylesheet" href="/operacao/caixa-partner-profile.css?v=20261211-perfil1" />
@@ -239,7 +244,12 @@
   <link rel="stylesheet" href="/operacao/caixa-partner-review.css?v=20261213-vendedor" />
 </head>
 <body>
-  <main class="caixa-shell">
+  <div id="unit-transition">
+    <img src="/operacao/logo-2w.svg" width="92" height="92" alt="2W Pneus" />
+    <strong id="unit-transition-label" role="status" aria-live="polite"></strong>
+    <a href="/login">Voltar ao login</a>
+  </div>
+  <main class="caixa-shell" inert>
     <section class="caixa-app" aria-labelledby="caixa-title">
       <div class="cashier-photo" aria-hidden="true"></div>
 

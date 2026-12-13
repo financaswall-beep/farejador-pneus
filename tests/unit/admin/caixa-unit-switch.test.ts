@@ -7,7 +7,7 @@ const scripts = ['caixa-core.js', 'caixa-profile.js', 'caixa.js']
 const entryKey = 'farejador_unified_entry';
 const accessKey = 'farejador_unit_access';
 
-type Switcher = { id: string; anchor: Element; channel: string; token: string; canSwitch(): string | true; clear(): void };
+type Switcher = { id: string; anchor: Element; channel: string; token: string; canSwitch(): string | true; clear(next?: { store_name: string }): void };
 class Element {
   listeners: Record<string, () => void> = {};
   classList = { add: vi.fn(), remove: vi.fn(), toggle: vi.fn() };
@@ -57,6 +57,7 @@ async function boot(partner = true, unified = true) {
   const Caixa = {
     initialOperationTab: () => 'profile', showTab: vi.fn(), checkoutRuntime: { state: sale },
     partnerBuy: { state: { cart: new Map() } },
+    unitTransition: { show: vi.fn(), finish: vi.fn() },
     partnerHome: { start: vi.fn(), reset: vi.fn(), busy: vi.fn(() => false) },
     stopPhotoNotifications: vi.fn(), stopSystemNotifications: vi.fn(),
   };
@@ -81,6 +82,7 @@ describe('Troca de unidade dentro da Operação', () => {
     expect(sessionStorage.getItem(accessKey)).toBe('troca-ativa');
     api.unmount.mockClear();
     menu.clear();
+    expect(Caixa.unitTransition.show).toHaveBeenCalledOnce();
     expect(api.unmount).toHaveBeenCalledOnce();
     expect(Caixa.stopPhotoNotifications).toHaveBeenCalledOnce();
     expect(Caixa.stopSystemNotifications).toHaveBeenCalledOnce();
@@ -88,6 +90,21 @@ describe('Troca de unidade dentro da Operação', () => {
     expect(sessionStorage.getItem(accessKey)).toBe('troca-ativa');
     expect(sessionStorage.getItem(entryKey)).toBe('1');
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('cobre a tela com o nome do destino confirmado antes de desmontar a loja anterior', async () => {
+    const { api, menu, Caixa, sessionStorage } = await boot();
+    const { show } = Caixa.unitTransition;
+    api.unmount.mockClear();
+    Caixa.partnerHome.reset.mockClear();
+    expect(menu.canSwitch()).toBe(true);
+    expect(show).not.toHaveBeenCalled();
+    menu.clear({ store_name: 'Tijuca' });
+    expect(show).toHaveBeenCalledOnce();
+    expect(show).toHaveBeenCalledWith('Tijuca');
+    expect(show).toHaveBeenCalledBefore(api.unmount);
+    expect(show).toHaveBeenCalledBefore(Caixa.partnerHome.reset);
+    expect(sessionStorage.getItem('2w_caixa_token')).toBeNull();
   });
 
   it('protege o rascunho, o envio e a conferência de uma venda sem apagar a sessão', async () => {
@@ -119,10 +136,11 @@ describe('Troca de unidade dentro da Operação', () => {
   });
 
   it('não limpa a nova conta se o menu anterior ficou aberto', async () => {
-    const { menu, sessionStorage } = await boot();
+    const { menu, sessionStorage, Caixa } = await boot();
     sessionStorage.setItem('2w_caixa_token', 'nova-sessao');
     expect(menu.canSwitch()).toMatch(/conta mudou/);
-    menu.clear();
+    menu.clear({ store_name: 'Tijuca' });
+    expect(Caixa.unitTransition.show).not.toHaveBeenCalled();
     expect(sessionStorage.getItem('2w_caixa_token')).toBe('nova-sessao');
   });
 

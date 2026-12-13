@@ -23,6 +23,8 @@ export function registerCaixaStaticRoutes(fastify: FastifyInstance, flagGate: Fl
 
   text('/operacao', 'caixa.html', 'text/html; charset=utf-8');
   text('/operacao/', 'caixa.html', 'text/html; charset=utf-8');
+  text('/operacao/caixa-transition.css', 'caixa-transition.css', 'text/css; charset=utf-8');
+  text('/operacao/caixa-transition.js', 'caixa-transition.js', 'text/javascript; charset=utf-8');
   text('/operacao/catalog-photos.css','catalog-photos.css','text/css; charset=utf-8');
   text('/operacao/app.catalogo.photos.js','app.catalogo.photos.js','text/javascript; charset=utf-8');
   text('/operacao/caixa-catalog-photos.js','caixa-catalog-photos.js','text/javascript; charset=utf-8');
