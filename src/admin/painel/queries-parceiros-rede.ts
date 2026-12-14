@@ -11,6 +11,7 @@
  * tem grant de escrita em partner_units — a 0165 prova isso dentro da migration.
  */
 import type { Pool } from 'pg';
+import { readUnitCoverage, sameUnitCoverage, type UnitCoverage } from '../../network/unit-coverage.js';
 import { readBranches } from '../../network/partner-branch-read.js';
 import { pool as defaultPool } from '../../persistence/db.js';
 import {
@@ -204,7 +205,7 @@ export async function getPartnerPanelCanaryHealth(
 export interface SetPartnerCoverageResult {
   updated: boolean;
   changed?: boolean;
-  reason?: 'not_found';
+  reason?: 'not_found' | 'coverage_changed';
   municipios?: string[];
 }
 
@@ -219,6 +220,7 @@ export async function setPartnerUnitCoverage(
   municipalities: readonly string[],
   actorLabel: string,
   dbPool: Pool = defaultPool,
+  expected?: UnitCoverage,
 ): Promise<SetPartnerCoverageResult> {
   const desiredKeys = [...new Set(municipalities.map(normalizeMunicipalityKey))].sort();
   const desiredNames = desiredKeys.map((key) => resolveNetworkMunicipality(key)?.name ?? key);
@@ -237,14 +239,12 @@ export async function setPartnerUnitCoverage(
       return { updated: false, reason: 'not_found' };
     }
 
-    const current = await client.query<{ municipio: string }>(
-      `SELECT DISTINCT municipio
-         FROM network.unit_coverage
-        WHERE environment=$1 AND unit_id=$2
-        ORDER BY municipio`,
-      [environment, unit.rows[0]!.unit_id],
-    );
-    const previousKeys = current.rows.map((row) => row.municipio);
+    const current = await readUnitCoverage(client, environment, unit.rows[0]!.unit_id);
+    if (expected !== undefined && !sameUnitCoverage(current, expected)) {
+      await client.query('ROLLBACK');
+      return { updated: false, reason: 'coverage_changed' };
+    }
+    const previousKeys = current.map(row => row.municipio);
     const unchanged = previousKeys.length === desiredKeys.length
       && previousKeys.every((value, index) => value === desiredKeys[index]);
     if (unchanged) {

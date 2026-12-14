@@ -1,4 +1,6 @@
 import { partnerActor } from './actor.js';
+import { readUnitCoverage } from '../network/unit-coverage.js';
+import { saveStoreService, type StoreCoordinates } from './store-coordinates.js';
 import { checkPayrollPayer } from './payroll-payer.js';
 import { auditAttribution, replaySale, saleRequestHash, validateAttribution } from './sale-attribution.js';
 import { recordOrderReceipt } from './partner-order-receipt.js';
@@ -53,7 +55,7 @@ import {
   type TireCondition,
 } from '../shared/tire-condition.js';
 import { moneyCents } from '../shared/catalog-pricing.js';
-import { lockAndValidatePartnerSalePrices } from './partner-sale-pricing.js';
+import { lockAndValidatePartnerSalePrices, requirePartnerSaleAction } from './partner-sale-pricing.js';
 import {
   assertPositiveCentMoney, lockPartnerSaleIdempotency, normalizePartnerCpf as normalizeCpf,
   normalizePartnerText as normalizeText, validatePartnerSaleFinancialInput,
@@ -785,6 +787,8 @@ export async function getPartnerDespesas(ctx: PartnerContext, opts: PartnerListO
 }
 
 export async function getPartnerCompras(ctx: PartnerContext, opts: PartnerListOpts = {}): Promise<unknown[]> {
+  const permissions = await resolvePartnerPermissions(ctx);
+  if (!permissions.compras && !permissions.financeiro) return [];
   return withPartnerContext(ctx.partnerUnitId, async (client) => {
     const result = await client.query(
       `SELECT pp.id, pp.supplier_name, pp.purchased_at, pp.total_amount,
@@ -797,7 +801,7 @@ export async function getPartnerCompras(ctx: PartnerContext, opts: PartnerListOp
                    AND pending_matrix_item.purchase_id=pp.id
                    AND pending_matrix_item.confirmed_quantity IS NULL
               ) END AS matrix_arrival_settled,
-              COALESCE(jsonb_agg(jsonb_build_object(
+              CASE WHEN $4 THEN COALESCE(jsonb_agg(jsonb_build_object(
                 'item_id', ppi.id,
                 'item_name', ppi.item_name,
                 'quantity', ppi.quantity,
@@ -808,7 +812,7 @@ export async function getPartnerCompras(ctx: PartnerContext, opts: PartnerListOp
                 'brand', ppi.brand,
                 'tire_condition', ppi.tire_condition,
                 'subtotal', (COALESCE(ppi.confirmed_quantity,ppi.quantity) * ppi.unit_cost)
-              ) ORDER BY ppi.created_at) FILTER (WHERE ppi.id IS NOT NULL), '[]'::jsonb) AS items
+              ) ORDER BY ppi.created_at) FILTER (WHERE ppi.id IS NOT NULL), '[]'::jsonb) ELSE '[]'::jsonb END AS items
        FROM commerce.partner_purchases pp
        LEFT JOIN commerce.partner_purchase_items ppi
          ON ppi.purchase_id = pp.id AND ppi.environment = pp.environment
@@ -820,7 +824,7 @@ export async function getPartnerCompras(ctx: PartnerContext, opts: PartnerListOp
        GROUP BY pp.id
        ORDER BY pp.purchased_at DESC, pp.created_at DESC
        LIMIT 100`,
-      [ctx.environment, ctx.unitId, opts.includeArchived === true],
+      [ctx.environment, ctx.unitId, opts.includeArchived === true, permissions.compras],
     );
     return result.rows;
   });
@@ -939,7 +943,7 @@ export async function registerPartnerSale(
       await lockPartnerSaleIdempotency(client, ctx, input.idempotency_key);
       const previous = await replaySale(client, ctx, input.idempotency_key, hash);
       if (previous) return { order_id: previous };
-      await lockAndValidatePartnerSalePrices(client, ctx, input.items);
+      await lockAndValidatePartnerSalePrices(client, ctx, input.items, input.discount_amount ?? 0);
 
       const normalizedPhone = normalizeBrazilianPhone(input.customer_phone);
       const normalizedCpf = normalizeCpf(input.customer_cpf);
@@ -1139,6 +1143,7 @@ export async function cancelPartnerSale(
   reason?: string | null,
 ): Promise<{ order_id: string; cancelled: boolean }> {
   return withPartnerContext(ctx.partnerUnitId, async (client) => {
+    await requirePartnerSaleAction(client,ctx,'cancelar_vendas');
     // A saída e o cancelamento disputam a mesma linha. Reavaliar o estado sob a trava.
     const { rows } = await client.query<{ fulfillment_mode: string; delivery_status: string | null }>(
       `SELECT fulfillment_mode, delivery_status
@@ -3189,16 +3194,24 @@ export async function upsertPartnerTokenPermissions(
   // pela simples presença de vendas, resumo ou financeiro.
   const grant = (key: string) => typeof input[key] === 'boolean' ? input[key] : null;
   const saved = await db.query<{ allow_atribuir_vendas: boolean; allow_minhas_vendas: boolean;
-    allow_faturamento: boolean; allow_comissoes_equipe: boolean }>(
+    allow_faturamento: boolean; allow_comissoes_equipe: boolean;
+    allow_negociar_preco: boolean; allow_cancelar_vendas: boolean; allow_ver_margem: boolean }>(
     `INSERT INTO network.partner_token_permissions AS current_profile
        (token_id, environment, partner_unit_id,
         allow_vendas, allow_estoque, allow_pedidos, allow_clientes,
         allow_entregas, allow_retiradas, allow_batepapo, allow_resumo, allow_financeiro,
         allow_compras, allow_colaboradores, allow_catalogo, updated_by, allow_atribuir_vendas,
-        allow_minhas_vendas, allow_faturamento, allow_comissoes_equipe)
+        allow_minhas_vendas, allow_faturamento, allow_comissoes_equipe,
+        allow_negociar_preco, allow_cancelar_vendas, allow_ver_margem)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$4 AND COALESCE($17::boolean,false),
-             $18::boolean, COALESCE($19::boolean,false), COALESCE($20::boolean,false))
+             $18::boolean, COALESCE($19::boolean,false), COALESCE($20::boolean,false),
+             $4 AND COALESCE($21::boolean,false), $4 AND COALESCE($22::boolean,false),
+             $11 AND COALESCE($19::boolean,false) AND COALESCE($23::boolean,false))
      ON CONFLICT (token_id) DO UPDATE SET
+        allow_negociar_preco = EXCLUDED.allow_vendas AND COALESCE($21::boolean,current_profile.allow_negociar_preco),
+        allow_cancelar_vendas = EXCLUDED.allow_vendas AND COALESCE($22::boolean,current_profile.allow_cancelar_vendas),
+        allow_ver_margem = EXCLUDED.allow_resumo AND COALESCE($19::boolean,current_profile.allow_faturamento)
+          AND COALESCE($23::boolean,current_profile.allow_ver_margem),
         allow_minhas_vendas = COALESCE($18::boolean,current_profile.allow_minhas_vendas),
         allow_faturamento = COALESCE($19::boolean,current_profile.allow_faturamento),
         allow_comissoes_equipe = COALESCE($20::boolean,current_profile.allow_comissoes_equipe),
@@ -3218,17 +3231,20 @@ export async function upsertPartnerTokenPermissions(
         updated_at       = now(),
         updated_by       = EXCLUDED.updated_by
       RETURNING allow_atribuir_vendas, COALESCE(allow_minhas_vendas,allow_vendas) allow_minhas_vendas,
-                allow_faturamento, allow_comissoes_equipe`,
+                allow_faturamento, allow_comissoes_equipe, allow_negociar_preco, allow_cancelar_vendas, allow_ver_margem`,
     [
       tokenId, ctx.environment, ctx.partnerUnitId,
       resolved.vendas, resolved.estoque, resolved.pedidos, resolved.clientes,
       resolved.entregas, resolved.retiradas, resolved.batepapo, resolved.resumo, resolved.financeiro,
       resolved.compras, resolved.colaboradores, resolved.catalogo,
       `owner:${ctx.slug}`, assignment, grant('minhas_vendas'), grant('faturamento'), grant('comissoes_equipe'),
+      grant('negociar_preco'), grant('cancelar_vendas'), grant('ver_margem'),
     ],
   );
   const row = saved.rows[0];
   return { ...resolved, atribuir_vendas: row?.allow_atribuir_vendas === true,
+    negociar_preco: row?.allow_negociar_preco === true, cancelar_vendas: row?.allow_cancelar_vendas === true,
+    ver_margem: row?.allow_ver_margem === true,
     minhas_vendas: row?.allow_minhas_vendas ?? resolved.vendas,
     faturamento: row?.allow_faturamento === true, comissoes_equipe: row?.allow_comissoes_equipe === true };
 }
@@ -3242,11 +3258,13 @@ export async function getPartnerTokenPermissions(
 ): Promise<PartnerPermissions & { atribuir_vendas: boolean }> {
   await assertUnitFuncionario(ctx, tokenId, db);
   const cols = `allow_minhas_vendas, allow_faturamento, allow_comissoes_equipe,
+                allow_negociar_preco, allow_cancelar_vendas, allow_ver_margem,
                 allow_vendas, allow_atribuir_vendas, allow_estoque, allow_pedidos, allow_clientes,
                 allow_entregas, allow_retiradas, allow_batepapo, allow_resumo, allow_financeiro,
                 allow_compras, allow_colaboradores, allow_catalogo`;
   type Row = {
     allow_atribuir_vendas: boolean; allow_minhas_vendas: boolean | null;
+    allow_negociar_preco: boolean; allow_cancelar_vendas: boolean; allow_ver_margem: boolean;
     allow_faturamento: boolean; allow_comissoes_equipe: boolean;
     allow_vendas: boolean; allow_estoque: boolean; allow_pedidos: boolean;
     allow_clientes: boolean; allow_entregas: boolean; allow_retiradas: boolean;
@@ -3257,6 +3275,9 @@ export async function getPartnerTokenPermissions(
     minhas_vendas: r.allow_minhas_vendas ?? r.allow_vendas,
     faturamento: r.allow_faturamento, comissoes_equipe: r.allow_comissoes_equipe,
     atribuir_vendas: r.allow_vendas && r.allow_atribuir_vendas === true,
+    negociar_preco: r.allow_vendas && r.allow_negociar_preco === true,
+    cancelar_vendas: r.allow_vendas && r.allow_cancelar_vendas === true,
+    ver_margem: r.allow_resumo && r.allow_faturamento && r.allow_ver_margem === true,
     vendas: r.allow_vendas, estoque: r.allow_estoque, pedidos: r.allow_pedidos,
     clientes: r.allow_clientes, entregas: r.allow_entregas, retiradas: r.allow_retiradas,
     batepapo: r.allow_batepapo, resumo: r.allow_resumo, financeiro: r.allow_financeiro,
@@ -3269,6 +3290,7 @@ export async function getPartnerTokenPermissions(
   if (perToken.rows[0]) return mapRow(perToken.rows[0]);
   return {
     atribuir_vendas: false, minhas_vendas: false, faturamento: false, comissoes_equipe: false,
+    negociar_preco: false, cancelar_vendas: false, ver_margem: false,
     vendas: false, estoque: false, pedidos: false, clientes: false,
     entregas: false, retiradas: false, batepapo: false, resumo: false, financeiro: false,
     compras: false, colaboradores: false, catalogo: false,
@@ -3564,6 +3586,8 @@ export interface PartnerConfiguracoes {
     cep: string | null;
     opening_hours_text: string | null;
     maps_url: string | null;
+    latitude: number | null;
+    longitude: number | null;
     address_confirmed_at: string | null;
     service_mode: PartnerServiceMode;
     // Derivados do enum pra a UI dos 2 checkboxes (arbitragem B).
@@ -3605,13 +3629,15 @@ export async function getPartnerConfiguracoes(ctx: PartnerContext): Promise<Part
     cep: string | null;
     opening_hours_text: string | null;
     maps_url: string | null;
+    latitude: number | null;
+    longitude: number | null;
     address_confirmed_at: string | null;
     service_mode: string;
     delivery_radius_km: string | null;
   }>(
     `SELECT display_name, address_street, address_number, address_neighborhood,
             address_city, address_complement, cep, opening_hours_text, maps_url,
-            address_confirmed_at, service_mode, delivery_radius_km
+            address_confirmed_at, service_mode, delivery_radius_km, latitude::float8, longitude::float8
        FROM network.partner_units
       WHERE id = $1 AND environment = $2`,
     [ctx.partnerUnitId, ctx.environment],
@@ -3633,6 +3659,7 @@ export async function getPartnerConfiguracoes(ctx: PartnerContext): Promise<Part
         cep: u.cep,
         opening_hours_text: u.opening_hours_text,
         maps_url: u.maps_url,
+        latitude: u.latitude, longitude: u.longitude,
         address_confirmed_at: u.address_confirmed_at,
         service_mode: serviceMode,
         faz_entrega: serviceMode === 'delivery' || serviceMode === 'both',
@@ -3642,38 +3669,12 @@ export async function getPartnerConfiguracoes(ctx: PartnerContext): Promise<Part
       }
     : null;
 
-  // Cobertura: chaveada por unit_id (= core.units.id). Agrupa por município.
-  const covRes = await pool.query<{
-    municipio: string;
-    neighborhood_canonical: string | null;
-    coverage_kind: string;
-  }>(
-    `SELECT municipio, neighborhood_canonical, coverage_kind
-       FROM network.unit_coverage
-      WHERE unit_id = $1 AND environment = $2
-      ORDER BY municipio, neighborhood_canonical NULLS FIRST`,
-    [ctx.unitId, ctx.environment],
-  );
-
-  const byMunicipio = new Map<string, { municipio: string; city_wide: boolean; neighborhoods: string[] }>();
-  for (const row of covRes.rows) {
-    let entry = byMunicipio.get(row.municipio);
-    if (!entry) {
-      entry = { municipio: row.municipio, city_wide: false, neighborhoods: [] };
-      byMunicipio.set(row.municipio, entry);
-    }
-    if (row.coverage_kind === 'city' || row.neighborhood_canonical === null) {
-      entry.city_wide = true;
-    } else {
-      entry.neighborhoods.push(row.neighborhood_canonical);
-    }
-  }
-
+  const coverage = await readUnitCoverage(pool, ctx.environment, ctx.unitId);
   const permissions = await resolvePartnerPermissions(ctx);
 
   return {
     loja,
-    coverage: Array.from(byMunicipio.values()),
+    coverage,
     permissions,
   };
 }
@@ -3702,7 +3703,7 @@ export async function updatePartnerLoja(
             address_city          = $7,
             address_complement    = $8,
             cep                   = $9,
-            opening_hours_text    = $10,
+            opening_hours_text    = CASE WHEN $12 THEN $10 ELSE opening_hours_text END,
             maps_url              = $11,
             address_confirmed_at  = now()
       WHERE id = $1 AND environment = $2`,
@@ -3718,34 +3719,20 @@ export async function updatePartnerLoja(
       clean(input.cep),
       clean(input.opening_hours_text),
       clean(input.maps_url),
+      input.opening_hours_text !== undefined,
     ],
   );
   return { updated: (res.rowCount ?? 0) > 0 };
 }
 
-/**
- * Atualiza o MODO de atendimento (enum service_mode) + o raio de ENTREGA. A UI
- * manda 2 checkboxes (faz_entrega / tem_retirada) + o raio em km; o ROUTE mapeia
- * pro enum, valida "pelo menos um" e ZERA o raio quando não faz entrega (raio só
- * existe quando entrega). Aqui recebemos o enum e o raio já resolvidos.
- * Escopado por ctx.partnerUnitId + environment.
- *
- * deliveryRadiusKm: km máximo de entrega (proximidade-primeiro Fase 3). NULL =
- * não preenchido = fora da entrega quando a flag ligar. A retirada nunca usa raio.
- */
+/** Atendimento do dono. Omitir um campo opcional preserva o dado. Retirada sem entrega zera o raio. */
 export async function updatePartnerAtendimento(
   ctx: PartnerContext,
   serviceMode: PartnerServiceMode,
-  deliveryRadiusKm: number | null,
-): Promise<{ updated: boolean }> {
-  const res = await pool.query(
-    `UPDATE network.partner_units
-        SET service_mode       = $3,
-            delivery_radius_km = $4
-      WHERE id = $1 AND environment = $2`,
-    [ctx.partnerUnitId, ctx.environment, serviceMode, deliveryRadiusKm],
-  );
-  return { updated: (res.rowCount ?? 0) > 0 };
+  deliveryRadiusKm: number | null | undefined,
+  point?: StoreCoordinates,
+) {
+  return saveStoreService(pool, ctx, serviceMode, deliveryRadiusKm, point);
 }
 
 /**
@@ -3783,6 +3770,14 @@ export async function updatePartnerArea(
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    // A mesma trava da alteração de municípios evita uma troca de bairros
+    // entre a comparação do estado esperado e a gravação da lista.
+    const unit = await client.query(
+      `SELECT 1 FROM network.partner_units WHERE id=$1 AND environment=$2
+        AND unit_id=$3 AND partner_id=$4 AND deleted_at IS NULL FOR UPDATE`,
+      [ctx.partnerUnitId, ctx.environment, ctx.unitId, ctx.partnerId],
+    );
+    if (!unit.rowCount) throw Object.assign(new Error('partner_not_found'), { statusCode: 404 });
     // Apaga TODA a cobertura atual daquele município (cidade + bairros) e regrava
     // do zero — simples e idempotente. Escopo: unit_id + environment + municipio.
     await client.query(

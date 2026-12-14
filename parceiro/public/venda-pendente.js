@@ -120,8 +120,9 @@
     } catch (error) {
       if (!current()) return;
       const messages = {
-        partner_sale_price_changed: 'O preço oficial mudou. Atualize os produtos e revise a venda.',
-        partner_sale_price_missing: 'O preço oficial mudou. Atualize os produtos e revise a venda.',
+        partner_sale_price_forbidden: 'Seu acesso não permite negociar preços ou descontos. Refaça a venda pelo preço da loja.',
+        partner_sale_price_changed: 'O preço da loja mudou. Remova o item e adicione de novo para revisar.',
+        partner_sale_price_missing: 'Um item ficou sem preço oficial e não pode ser vendido.',
         partner_sale_seller_ineligible: 'Selecione um vendedor autorizado desta loja ou escolha seu próprio nome.',
         partner_sale_seller_forbidden: 'Seu acesso não permite atribuir esta venda.',
         partner_sale_seller_immutable: 'Esta venda já tem vendedor. Confira o histórico antes de tentar de novo.',
@@ -134,6 +135,7 @@
         form.idempotency_key = null;
         form.open = true;
         form.error = messages[error.code] || 'A loja recusou o registro. Confira os dados da venda.';
+        if (['partner_sale_price_changed', 'partner_sale_price_missing'].includes(error.code)) await app.loadPartnerVendas();
       } else if (store.refresh()) {
         form.open = false;
         store.error = messages[error?.code] || (checking && !posting

@@ -11,7 +11,7 @@ export function receiptSource(source: string | null): string {
 }
 
 export const saleErrors: ReadonlyMap<string, number> = new Map([
-  ['partner_sale_source_forbidden', 403], ['partner_sale_source_reason_required', 400],
+  ['partner_sale_price_forbidden', 403], ['partner_sale_source_forbidden', 403], ['partner_sale_source_reason_required', 400],
   ['partner_sale_seller_forbidden', 403], ['partner_sale_seller_ineligible', 400],
   ['partner_sale_seller_immutable', 409], ['partner_sale_conflict', 409],
 ]);

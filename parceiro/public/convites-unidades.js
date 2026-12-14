@@ -6,10 +6,12 @@
     atribuir_vendas: 'Atribuir vendas', clientes: 'Clientes', compras: 'Compras',
     retiradas: 'Retiradas', entregas: 'Entregas', catalogo: 'Catálogo',
     faturamento: 'Faturamento', resumo: 'Resumo', colaboradores: 'Equipe', financeiro: 'Financeiro',
-    comissoes_equipe: 'Comissões da equipe',
+    comissoes_equipe: 'Comissões da equipe', negociar_preco: 'Negociar preço',
+    cancelar_vendas: 'Cancelar vendas', ver_margem: 'Custos e margem',
   };
   const roles = { vendedor: 'Vendedor', estoque: 'Estoque', entregador: 'Entregador', colaborador: 'Colaborador', gerente: 'Gerente' };
-  const requires = { atribuir_vendas: 'vendas', resumo: 'faturamento' };
+  const requires = { atribuir_vendas: 'vendas', negociar_preco: 'vendas', cancelar_vendas: 'vendas',
+    resumo: 'faturamento', ver_margem: 'resumo' };
   let active = null;
   function close() {
     const dialog = active;

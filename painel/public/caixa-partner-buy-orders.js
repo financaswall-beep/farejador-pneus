@@ -3,7 +3,7 @@
   const C = window.Caixa, U = C.partnerUI, V = C.partnerBuyUI;
   let rows = [], loaded = false, loading = false, opened = false, sending = false, error = '', generation = 0, mount = null;
   const receipts = new Map();
-  const allowed = () => C.isPartner() && C.token() && C.canModule('estoque');
+  const allowed = () => C.isPartner() && C.token() && C.canModule('partnerBuy');
   const canReceive = () => allowed() && (C.stored(C.keys.role) === 'owner' || C.canModule('compras'));
   function status(row) {
     if (row.receipt_status === 'received') return row.payment_status === 'paid' ? 'Recebido · pago' : 'Recebido · pagamento pendente';
@@ -26,8 +26,9 @@
   }
   function render(target) {
     mount = target;
-    if (!target || !allowed()) return;
+    if (!target) return;
     target.replaceChildren();
+    if (!allowed()) { reset(); return; }
     const toggle = V.control(opened ? 'FECHAR MEUS PEDIDOS' : 'MEUS PEDIDOS', () => {
       if (sending) return;
       opened = !opened; render(target); if (opened) load();

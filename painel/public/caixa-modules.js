@@ -17,6 +17,10 @@
     if (name === 'purchases') return Caixa.scope() === 'matrix' && Caixa.stored(Caixa.keys.role) === 'owner' && modules().estoque === true;
     if (name === 'team') return Caixa.stored(Caixa.keys.role) === 'owner';
     if (name === 'profile') return true;
+    if (name === 'partnerBuy') {
+      return Caixa.isPartner() && canModule('estoque')
+        && (Caixa.stored(Caixa.keys.role) === 'owner' || canModule('compras'));
+    }
     if (name === 'partnerOwner') {
       return Caixa.isPartner() && Boolean(Caixa.token()) && Caixa.stored(Caixa.keys.role) === 'owner'
         && canModule('resumo') && canModule('faturamento');
@@ -83,8 +87,8 @@
         'partner-customers': 'clientes' })[mapped];
       if (ownerPermission) return canModule('partnerOwner') && canModule(ownerPermission) ? mapped : 'partner-home';
       const permission = ({ 'partner-cash': 'vendas', 'partner-sales': 'partnerSales', 'partner-stock': 'estoque',
-        'partner-replenishment': 'estoque',
-        'partner-buy': 'estoque', 'partner-cart': 'estoque',
+        'partner-replenishment': 'partnerBuy',
+        'partner-buy': 'partnerBuy', 'partner-cart': 'partnerBuy',
         'partner-photos': 'vendas', 'partner-photo': 'vendas', 'partner-waiting': 'vendas', 'partner-pickups': 'retiradas',
         'partner-pickup': 'retiradas', 'partner-deliveries': 'entregas', 'partner-delivery': 'entregas' })[mapped];
       return ['partner-home', 'partner-profile', 'partner-account'].includes(mapped) || (permission && canModule(permission)) ? mapped : 'partner-home';
@@ -106,6 +110,10 @@
     const effective = data.modules || (data.permissions ? {
       vendas: !!data.permissions.vendas, estoque: !!data.permissions.estoque,
       minhas_vendas: data.permissions.minhas_vendas,
+      negociar_preco: data.permissions.negociar_preco === true,
+      cancelar_vendas: data.permissions.cancelar_vendas === true,
+      ver_margem: data.permissions.ver_margem === true,
+      compras: data.permissions.compras === true,
       resumo: data.permissions.resumo === true, clientes: data.permissions.clientes === true,
       colaboradores: data.permissions.colaboradores === true,
       faturamento: data.permissions.faturamento === true,

@@ -5,6 +5,10 @@ import { listAuthorizedStores } from '../../parceiro/login-stores.js';
 import { authenticatePersonCredentials } from '../../parceiro/people.js';
 
 export interface OperationModules {
+  negociar_preco?: boolean;
+  cancelar_vendas?: boolean;
+  ver_margem?: boolean;
+  compras?: boolean;
   minhas_vendas?: boolean;
   faturamento?: boolean;
   comissoes_equipe?: boolean;
@@ -139,7 +143,11 @@ export async function listOperationWorkplaces(
       modernPanelEnabled: row.modern_panel_enabled === true,
     };
     offer('panel', { ...partner, modules: row.permissions });
-    if (Object.values(modules).some(Boolean)) offer('operation', { ...partner, modules });
+    // As ações acompanham uma entrada já autorizada, nunca criam um novo acesso.
+    const { negociar_preco, cancelar_vendas, ver_margem, compras } = row.permissions;
+    if (Object.values(modules).some(Boolean)) offer('operation', {
+      ...partner, modules: { ...modules, negociar_preco, cancelar_vendas, ver_margem, compras },
+    });
   }
   return workplaces;
 }

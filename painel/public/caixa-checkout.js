@@ -220,7 +220,8 @@
     if (code === 'caixa_finance_not_ready') return 'Financeiro central indisponível. Nada foi vendido e o estoque não foi alterado.';
     if (code === 'walkin_stock_insufficient') return 'O estoque mudou e não há quantidade suficiente. Revise o carrinho.';
     if (code === 'catalog_price_changed') return 'O preço mudou. Atualizamos o catálogo para você revisar.';
-    if (code === 'partner_sale_price_changed') return 'O preço oficial mudou. Atualizamos os produtos para você revisar.';
+    if (code === 'partner_sale_price_forbidden') return 'Seu acesso não permite negociar preços. Remova o item alterado e adicione de novo pelo preço da loja.';
+    if (code === 'partner_sale_price_changed') return 'O preço da loja mudou. Remova o item e adicione de novo para revisar.';
     if (code === 'partner_sale_price_missing') return 'Um item ficou sem preço oficial e não pode ser vendido.';
     if (code === 'catalog_price_missing') return 'Um item ficou sem preço e não pode ser vendido.';
     if (code === 'walkin_cost_missing') return 'O custo deste pneu ainda não foi apurado no estoque.';

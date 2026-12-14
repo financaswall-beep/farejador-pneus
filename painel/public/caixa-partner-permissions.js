@@ -5,6 +5,9 @@
   const icons = {
     vendas: 'M7 9V3h10v6M5 9h14l3 9v3H2v-3ZM8 12h.1m3.9 0h.1m3.9 0h.1M7 15h.1m3.9 0h.1m3.9 0h.1M9 18h6M10 6h4',
     atribuir_vendas: 'M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM2 21v-2a7 7 0 0 1 14 0v2ZM16 10h6m-3-3 3 3-3 3',
+    negociar_preco: 'M3 3h9l9 9-9 9-9-9ZM8 7h.01',
+    cancelar_vendas: 'M4 3h16v18l-4-2-4 2-4-2-4 2ZM9 8l6 6m0-6-6 6',
+    ver_margem: 'M3 3v18h18M7 16l5-6 4 3 5-8M15 5h6v6',
     minhas_vendas: 'M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21ZM8.5 7h7m-7 4h7m-7 4H12',
     faturamento: 'M4 21v-6h2v6ZM11 21V9h2v12ZM18 21V3h2v18Z',
     comissoes_equipe: 'M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM2 21v-2a7 7 0 0 1 14 0v2ZM16 3a4 4 0 0 1 0 8m2 2c3 1 4 3 4 6v2h-3',
@@ -12,11 +15,14 @@
   const counter = [
     ['vendas', 'Registrar vendas'],
     ['atribuir_vendas', 'Atribuir vendas'],
+    ['negociar_preco', 'Negociar preço', 'Editar valores e aplicar descontos'],
+    ['cancelar_vendas', 'Cancelar vendas', 'Vendas concluídas da unidade'],
   ];
   const reports = [
     ['minhas_vendas', 'Próprias vendas', 'Ver suas vendas e comissões'],
     ['faturamento', 'Faturamento da loja', 'Ver vendas e total da unidade'],
     ['comissoes_equipe', 'Comissões da equipe', 'Ver comissões de outros vendedores'],
+    ['ver_margem', 'Custos e margem', 'Requer Resumo e Faturamento da loja'],
   ];
   const extras = [
     ['estoque', 'Meus pneus'], ['retiradas', 'Retiradas'], ['entregas', 'Entregas'],
@@ -115,7 +121,8 @@
     button.type = 'submit';
     form.appendChild(button);
     function syncDependencies() {
-      for (const [child, parent] of [['atribuir_vendas', 'vendas'], ['resumo', 'faturamento']]) {
+      for (const [child, parent] of [['atribuir_vendas', 'vendas'], ['negociar_preco', 'vendas'],
+        ['cancelar_vendas', 'vendas'], ['resumo', 'faturamento'], ['ver_margem', 'resumo']]) {
         fields[child].disabled = !fields[parent].checked;
         if (fields[child].disabled) fields[child].checked = false;
       }

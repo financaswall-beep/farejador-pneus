@@ -17,7 +17,7 @@
       b.disabled = Boolean(checkout.busy || checkout.pendingAttempt || checkout.recoveryBlocked); b.addEventListener('click', action); return b;
     }
     function editPrice(line) {
-      if (checkout.busy || checkout.pendingAttempt || checkout.recoveryBlocked) return;
+      if (!pricing.canNegotiate() || checkout.busy || checkout.pendingAttempt || checkout.recoveryBlocked) return;
       sourceLine = line;
       const partner = C.isPartner();
       priceLine = partner ? { ...line } : line;
@@ -88,7 +88,9 @@
           { d: 'm13.5 15.3 6.6-6.6 2.3 2.3-6.6 6.6-3.3 1Z', fill: 'currentColor', 'stroke-width': '1' },
         ]));
         price.title = 'Editar preço'; remove.title = 'Remover item';
-        const actions = node('div', '', 'pc-line-actions'); actions.append(price, remove);
+        const actions = node('div', '', 'pc-line-actions');
+        if (pricing.canNegotiate()) actions.appendChild(price);
+        actions.appendChild(remove);
         const unitPrice = node('span', '', 'pc-unit-price');
         unitPrice.append(node('small', 'Preço unitário'), node('b', unit));
         rate = node('div', '', 'pc-line-rate'); rate.append(unitPrice, actions);
@@ -143,7 +145,7 @@
     ['checkout-picker-close', 'checkout-picker-done'].forEach(id => el(id).addEventListener('click', () => picker.close()));
     picker.addEventListener('click', event => { if (event.target === picker) picker.close(); });
     el('checkout-price-done').addEventListener('click', function () {
-      if (!C.isPartner()) { priceDialog.close(); return; }
+      if (!C.isPartner() || !pricing.canNegotiate()) { priceDialog.close(); return; }
       if (!sourceLine || !priceLine || !(priceLine.negotiatedPrice > 0) || checkout.busy || checkout.pendingAttempt || checkout.recoveryBlocked) return;
       if (checkout.cart.get(sourceLine.product.product_id) !== sourceLine) { priceDialog.close(); return; }
       if (sourceLine.negotiatedPrice !== priceLine.negotiatedPrice) {

@@ -77,6 +77,10 @@
     const today = days?.at?.(-1);
     card.append(metric('Vendas de hoje', currency(valid ? today.total : null), valid && sales(today.orders)),
       metric('Vendas do mês', currency(row.sales_month), Number.isInteger(row.orders_month) && sales(row.orders_month)));
+    if (!C.canModule('financeiro')) {
+      if (!valid) card.appendChild(U.node('p', 'Gráfico indisponível. Atualize o resumo.', 'ps-error'));
+      return valid ? [card, chart(days)] : [card];
+    }
     const cash = box('Caixa do mês');
     cash.append(line('Entradas', currency(row.cash_in_month)), line('Saídas', currency(row.cash_out_month)),
       line('Movimento líquido', currency(row.cash_net_month)));

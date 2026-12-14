@@ -36,9 +36,7 @@ window.PARCEIRO_MODULES.pedidos = () => ({
 
     onOrderItemChange() {
       const item = this.produtos.find((p) => p.stock_id === this.orderItemForm.partner_stock_id);
-      if (item && item.sale_price !== null && item.sale_price !== undefined) {
-        this.orderItemForm.unit_price = Number(item.sale_price);
-      }
+      this.orderItemForm.unit_price = this.num(item?.sale_price);
     },
     addOrderItem() {
       const id = this.orderItemForm.partner_stock_id;
@@ -52,9 +50,12 @@ window.PARCEIRO_MODULES.pedidos = () => ({
         this.flash('Quantidade maior que o estoque disponível.');
         return;
       }
-      const price = this.num(this.orderItemForm.unit_price) || this.num(prod.sale_price) || 0;
-      if (existing) { existing.quantity += qty; existing.unit_price = price; }
-      else this.orderCart.push({ partner_stock_id: id, item_name: prod.item_name, tire_size: prod.tire_size, quantity: qty, unit_price: price });
+      const official = this.num(prod.sale_price);
+      if (!(official > 0)) return this.flash('Item sem preço oficial. Confira o cadastro na loja.', 'error');
+      const price = this.canSee('negociar_preco') ? this.num(this.orderItemForm.unit_price) || official : official;
+      if (existing) Object.assign(existing, { quantity: existing.quantity + qty, unit_price: price, reference_unit_price: official });
+      else this.orderCart.push({ partner_stock_id: id, item_name: prod.item_name, tire_size: prod.tire_size,
+        quantity: qty, unit_price: price, reference_unit_price: official });
       this.orderItemForm = { partner_stock_id: '', quantity: 1, unit_price: 0 };
     },
     removeOrderItem(idx) { this.orderCart.splice(idx, 1); },
@@ -112,11 +113,7 @@ window.PARCEIRO_MODULES.pedidos = () => ({
           customer_id: this.orderForm.customer_id || null,
           customer_name: this.orderForm.customer_name.trim() || null,
           customer_phone: this.toE164Phone(this.orderForm.customer_phone),
-          items: this.orderCart.map((it) => ({
-            partner_stock_id: it.partner_stock_id,
-            quantity: this.num(it.quantity) || 1,
-            unit_price: this.num(it.unit_price) || 0,
-          })),
+          items: this.saleForm.pricedItems(this, this.orderCart),
           payment_method: 'A receber',
           payment_status: 'receivable',
           receivable_due_date: null,

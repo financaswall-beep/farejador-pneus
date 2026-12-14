@@ -3,14 +3,17 @@ import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
 import type { PartnerContext } from './auth.js';
 import { PARTNER_JOB_ROLES } from './job-role.js';
-import { PARTNER_SCREENS } from './permissions.js';
+import { PARTNER_ACTIONS, PARTNER_SCREENS } from './permissions.js';
 import { withTeamTransaction } from './team-transaction.js';
 
-const choices = [...PARTNER_SCREENS, 'atribuir_vendas'] as const;
+const choices = [...PARTNER_SCREENS, ...PARTNER_ACTIONS, 'atribuir_vendas'] as const;
 const jobRole = z.enum(PARTNER_JOB_ROLES);
 const grants = z.array(z.enum(choices)).min(1).max(choices.length).refine(keys =>
   new Set(keys).size === keys.length && !keys.includes('batepapo')
   && (!keys.includes('atribuir_vendas') || keys.includes('vendas'))
+  && (!keys.includes('negociar_preco') || keys.includes('vendas'))
+  && (!keys.includes('cancelar_vendas') || keys.includes('vendas'))
+  && (!keys.includes('ver_margem') || keys.includes('resumo'))
   && (!keys.includes('resumo') || keys.includes('faturamento')));
 export const invitationSchema = z.object({
   slug: z.string().min(1).max(100), job_role: jobRole, permissions: grants,

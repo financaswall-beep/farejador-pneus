@@ -41,8 +41,9 @@ window.PARCEIRO_MODULES.chartsPdv = () => ({
 
     renderFinanceRevenuePosChart() {
       const ctx = document.getElementById('chartFinanceRevenuePos');
-      if (!ctx) return;
-      if (window._financeRevenuePosChart) window._financeRevenuePosChart.destroy();
+      window._financeRevenuePosChart?.destroy();
+      window._financeRevenuePosChart = null;
+      if (!ctx || !window.partnerSummaryCards(this).revenueChart) return;
 
       const series = this.financeRevenueSeries30d;
       const light = this.theme === 'light';
@@ -90,8 +91,9 @@ window.PARCEIRO_MODULES.chartsPdv = () => ({
 
     renderFinanceCostsPosChart() {
       const ctx = document.getElementById('chartFinanceCostsPos');
-      if (!ctx) return;
-      if (window._financeCostsPosChart) window._financeCostsPosChart.destroy();
+      window._financeCostsPosChart?.destroy();
+      window._financeCostsPosChart = null;
+      if (!ctx || !window.partnerSummaryCards(this).costs) return;
 
       const split = this.financeCostSplit;
       const totalCostsLabel = this.money(this.totalCusts);

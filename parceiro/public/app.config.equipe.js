@@ -26,7 +26,7 @@ window.PARCEIRO_MODULES.configEquipe = () => ({
   },
 
   get funcPermCount() {
-    const keys = ['vendas', 'atribuir_vendas', 'minhas_vendas', 'faturamento', 'comissoes_equipe', 'estoque', 'pedidos', 'clientes', 'entregas', 'retiradas', 'batepapo', 'resumo', 'financeiro'];
+    const keys = ['vendas', 'atribuir_vendas', 'negociar_preco', 'cancelar_vendas', 'ver_margem', 'minhas_vendas', 'faturamento', 'comissoes_equipe', 'estoque', 'pedidos', 'clientes', 'entregas', 'retiradas', 'batepapo', 'resumo', 'financeiro'];
     return keys.reduce((n, k) => n + (this.funcPermForm && this.funcPermForm[k] ? 1 : 0), 0);
   },
 
@@ -61,6 +61,7 @@ window.PARCEIRO_MODULES.configEquipe = () => ({
       }
       const p = perm.permissions;
       this.funcPermForm = {
+        negociar_preco: !!p.negociar_preco, cancelar_vendas: !!p.cancelar_vendas, ver_margem: !!p.ver_margem,
         atribuir_vendas: !!p.atribuir_vendas, minhas_vendas: p.minhas_vendas ?? !!p.vendas,
         faturamento: !!p.faturamento, comissoes_equipe: !!p.comissoes_equipe,
         compras: !!p.compras, catalogo: !!p.catalogo, colaboradores: !!p.colaboradores,
@@ -118,6 +119,9 @@ window.PARCEIRO_MODULES.configEquipe = () => ({
       job_role: this.funcJobRole || 'colaborador',
       permissions: {
         ...this.funcPermForm,
+        negociar_preco: !!this.funcPermForm.vendas && !!this.funcPermForm.negociar_preco,
+        cancelar_vendas: !!this.funcPermForm.vendas && !!this.funcPermForm.cancelar_vendas,
+        ver_margem: !!this.funcPermForm.faturamento && !!this.funcPermForm.resumo && !!this.funcPermForm.ver_margem,
         atribuir_vendas: !!this.funcPermForm.vendas && !!this.funcPermForm.atribuir_vendas,
         vendas: !!this.funcPermForm.vendas, estoque: !!this.funcPermForm.estoque,
         pedidos: !!this.funcPermForm.pedidos, clientes: !!this.funcPermForm.clientes,

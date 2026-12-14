@@ -14,6 +14,7 @@ const available = [
   'vendas', 'estoque', 'pedidos', 'clientes', 'entregas',
   'retiradas', 'batepapo', 'resumo', 'financeiro',
   'compras', 'colaboradores', 'catalogo', 'atribuir_vendas', 'minhas_vendas', 'faturamento', 'comissoes_equipe',
+  'negociar_preco', 'cancelar_vendas', 'ver_margem',
 ] as const;
 
 type Queryable = Pick<Pool, 'query'>;

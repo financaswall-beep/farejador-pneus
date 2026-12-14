@@ -164,6 +164,23 @@ describe('Caixa: confirmação incerta', () => {
       expect(b.storage.size).toBe(1);
     }
   });
+  it.each([[403, 'partner_sale_price_forbidden'], [409, 'partner_sale_price_changed'],
+    [409, 'partner_sale_price_missing']] as const)('libera o carrinho após consulta negativa e recusa %i %s', async (status, error) => {
+    const { C, state, storage, partner } = browser();
+    partner();
+    C.authenticatedFetch.mockRejectedValueOnce(new TypeError('offline'));
+    await C.confirmCheckoutSale();
+    expect(storage.size).toBe(1);
+    const body = C.authenticatedFetch.mock.calls[0][1].body;
+    C.authenticatedFetch.mockResolvedValueOnce({ ok: true, payload: { found: false } })
+      .mockResolvedValueOnce({ ok: false, status, payload: { error } });
+    await C.confirmCheckoutSale();
+    expect(C.authenticatedFetch.mock.calls[2][1].body).toBe(body);
+    expect(state.pendingAttempt).toBeNull();
+    expect(storage.size).toBe(0);
+    expect(state.cart.size).toBe(1);
+    expect(C.loadCatalog).toHaveBeenCalledOnce();
+  });
   it('só libera para rever o vendedor após consulta sem pedido e recusa explícita da loja', async () => {
     const { C, state, storage, partner } = browser();
     partner();

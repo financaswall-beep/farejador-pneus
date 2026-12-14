@@ -14,12 +14,17 @@ async function conferirValor(campo, esperado) {
   assert.equal((await campo.innerText()).replace(/\s+/g, ' ').trim(), 'R$ ' + esperado);
 }
 
-async function exercitarCarrinho(page) {
+async function exercitarCarrinho(page, podeNegociar = true) {
   let reservedPirelli = 2;
   let envios = 0;
   await page.route('**/*', async route => {
     const req = route.request(), url = new URL(req.url());
     if (url.origin !== base) return route.abort();
+    if (req.method() === 'GET' && url.pathname === '/parceiro/meier/api/me') {
+      const response = await route.fetch();
+      const { modules, ...identity } = await response.json();
+      return route.fulfill({response, json: { ...identity, permissions: { ...modules, negociar_preco: podeNegociar } }});
+    }
     if (req.method() === 'GET' && url.pathname === '/parceiro/meier/api/produtos') {
       const response = await route.fetch();
       const catalog = await response.json();
@@ -61,6 +66,20 @@ async function exercitarCarrinho(page) {
   assert(await saldo.getByText('Disponíveis na loja', {exact:true}).isVisible());
   assert(await saldo.getByText('12 un.', {exact:true}).isVisible());
   assert.match(await segundo.locator('.pc-line-stock').innerText(), /Sem controle de estoque/);
+  if (!podeNegociar) {
+    assert.equal(await itens.locator('.co-line-price').count(), 0);
+    await checarBotaoDeIcone(excluir);
+    await excluir.click();
+    await conferirValor(total, '110,00');
+    await revisar.click();
+    const modal = page.locator('#checkout-review-modal');
+    assert.equal(await modal.locator('input').count(), 0);
+    assert(await modal.locator('#checkout-confirm-button').isEnabled());
+    await conferirValor(modal.locator('[data-checkout-review-total]'), '110,00');
+    assert(await modal.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    assert.equal(envios, 0);
+    return;
+  }
   await checarBotaoDeIcone(editar);
   await checarBotaoDeIcone(excluir);
   assert(await itens.evaluateAll(nodes => nodes.every(el => el.scrollWidth <= el.clientWidth + 1)));
@@ -137,6 +156,12 @@ async function exercitarCarrinho(page) {
 test('editar o preço e excluir itens do Balcão afetam apenas o item escolhido e atualizam a revisão', async t => {
   const browser = await chromium.launch({ channel: process.env.FAREJADOR_BROWSER_CHANNEL || 'msedge', headless:true });
   try {
+    for (const [width, height] of [[390,844], [820,1180]]) {
+      await t.test('Preço da loja sem negociação em ' + width + ' × ' + height, async () => {
+        const page = await browser.newPage({ viewport:{ width, height }, hasTouch:true, locale:'pt-BR', serviceWorkers:'block' });
+        try { await exercitarCarrinho(page, false); } finally { await page.close(); }
+      });
+    }
     for (const [width, height, hasTouch] of [[320,640,true], [390,844,true], [820,1180,true], [1440,900,false]]) {
       await t.test(width + ' × ' + height, async () => {
         const page = await browser.newPage({ viewport:{ width, height }, hasTouch, locale:'pt-BR', serviceWorkers:'block' });

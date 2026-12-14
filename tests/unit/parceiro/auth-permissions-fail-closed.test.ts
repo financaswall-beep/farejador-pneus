@@ -21,6 +21,7 @@ describe('permissões do parceiro falham fechadas', () => {
     query.mockResolvedValue({ rows: [] });
     expect(await resolvePartnerPermissions(employee)).toEqual({
       minhas_vendas: false, faturamento: false, comissoes_equipe: false,
+      negociar_preco: false, cancelar_vendas: false, ver_margem: false,
       vendas: false, estoque: false, pedidos: false, clientes: false,
       entregas: false, retiradas: false, batepapo: false, resumo: false, financeiro: false,
       compras: false, colaboradores: false, catalogo: false,

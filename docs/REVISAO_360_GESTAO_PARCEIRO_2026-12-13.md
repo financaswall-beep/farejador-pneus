@@ -1,5 +1,26 @@
 # Farejador | Gestão de lojas e login único
 
+## Revisão 17 · 14 de dezembro de 2026
+
+**Regra para todas as próximas tarefas** — conferir o código, as telas, as migrações e os testes antes de implementar. Reproduzir com dados fictícios. Se já estiver correto, registrar e manter. Se estiver incompleto, melhorar a solução existente primeiro. Reusar os componentes do painel moderno e o padrão 2W em metal e verde no app. Conferir celular, tablet em pé e deitado e computador.
+
+| Etapa | O que foi conferido | Pendência de validação |
+| --- | --- | --- |
+| 1. Comissões e privacidade | #187 no ar em b67535f. A saída da pessoa limita o salário da Matriz à vigência correta. Abertura de conversas do bot ou da Milly segue bloqueada para o parceiro. | Próxima entrada natural e resposta do WhatsApp. |
+| 2. Login | Entrada comum e troca de loja com revalidação. #188 acrescentou suspensão temporária e último acesso. #189 acrescentou convites e o cargo de gerente. | Entrada em aparelho físico, fotos privadas com conta de teste e conexão lenta. |
+| 3. Equipe | Folha optativa da mesma empresa no #190. Contrato e pagamento não dependem de suspender o acesso. | Conferir vínculos antigos caso a caso. Manter a regra de pagamento integral atual até decisão sobre proporcionalidade. |
+| 4. Loja | Gestão do proprietário no app e na web. Revisão de preço, cancelamento e margem por vínculo, sem elevação automática por cargo. | Piloto com gerente e vendedor da loja. |
+| 5. Várias lojas | Resumo autorizado com aviso de falha parcial, recuperação de venda na origem. | Conferir o piloto com duas unidades em aparelhos reais. |
+| 6. Rede | #190 introduziu análise e aprovação de filiais pela Matriz. O moderno completa o cadastro com endereço, atendimento, horários e cobertura. | Primeira filial real deve ser revisada pelo dono e aprovada pela Matriz. |
+
+As versões [#188](https://github.com/financaswall-beep/farejador-pneus/pull/188), [#189](https://github.com/financaswall-beep/farejador-pneus/pull/189) e [#190](https://github.com/financaswall-beep/farejador-pneus/pull/190) passaram nos testes e foram integradas até 56dd304b. Banco 0317 conferido por leitura independente. Confirmar a publicação em /readyz. Os estados descritos nas revisões anteriores correspondem ao momento de cada registro.
+
+**Configurações e permissões** — o moderno reutiliza as APIs da loja. Editar o endereço preserva o horário semanal. Duas gravações simultâneas da mesma cobertura produzem um sucesso e um conflito. A revisão também cobre coordenadas, preservação de bairros, limites de acesso no caixa, recuperação da venda, cancelamento e visibilidade dos custos no Resumo e no Financeiro. Sem autorização para compras, a consulta de estoque não libera o catálogo de aquisição da Matriz.
+
+A 0318 preserva as ações de negociar e cancelar de quem já vendia, sujeitas à revisão do proprietário. Novos vínculos começam sem essas ações. Margens de funcionário exigem autorização nova, Resumo e Faturamento. Resultado líquido exige também Financeiro. No teste, faturamento de R$ 275 e custo de R$ 160 geraram resultado bruto de R$ 115. Custo pendente continua sem resultado confirmado. Passaram localmente 4.275 testes, compilação, tipos e paridade. A publicação dessa revisão depende da validação do GitHub e da 0318.
+
+**Antes de retirar o clássico** — concluir e homologar equivalência de clientes, relatórios por período, filas e edição de estoque, envio de fotos, comissões por tipo de item e atribuição de indicação 2W. Lite e Premium ficam após o piloto. Nenhuma atualização cria contratos reais, aprova uma filial ou faz pagamentos automaticamente.
+
 ## Revisão 16 · Contratos e filiais · 14 de dezembro de 2026
 
 - Antes da implementação, conferimos as proteções de remuneração da 0312, o ciclo de comissões da 0310, a cobrança por empresa e a chave de recebimento de pedidos da Rede. O que faltava era uma adesão explícita à folha compartilhada e um pedido de filial com análise pela Matriz.

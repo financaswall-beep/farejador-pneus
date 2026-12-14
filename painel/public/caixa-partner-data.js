@@ -24,7 +24,7 @@
       ['pickups', 'retiradas', 'retiradas'],
       ['deliveries', 'operacao/entregas', 'entregas'],
       ['waiting', 'operacao/confirmacoes-estoque', 'vendas'],
-      ['replenishment', 'operacao/reposicao', 'estoque'],
+      ['replenishment', 'operacao/reposicao', 'partnerBuy'],
     ].filter(([, , permission]) => C.canModule(permission));
     const results = await Promise.allSettled(resources.map(([, resource]) => api(resource, { signal: controller.signal })));
     if (current !== generation || session !== C.sessionFingerprint()) return;

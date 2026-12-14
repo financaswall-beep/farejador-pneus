@@ -18,7 +18,7 @@
     const brand = String(row.brand || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
     return JSON.stringify([measureKey(row.measure), brand === 'semmarca' ? '' : brand, row.tire_condition]);
   }
-  const allowed = () => C.isPartner() && C.token() && C.canModule('estoque');
+  const allowed = () => C.isPartner() && C.token() && C.canModule('partnerBuy');
   function canSend() { return state.checkoutEnabled && (C.stored(C.keys.role) === 'owner' || C.canModule('compras')); }
   function checkAccount() {
     const next = C.sessionFingerprint();
@@ -191,7 +191,12 @@
     }
   }
   function render(mode) {
-    if (!allowed() || !mode) return;
+    if (!allowed()) {
+      if (page && U.root.dataset.view === 'buy-' + mountedMode) page.replaceChildren();
+      reset();
+      return;
+    }
+    if (!mode) return;
     checkAccount(); if (!page || mountedMode !== mode || U.root.dataset.view !== 'buy-' + mode) setup(mode);
     draw(mode);
     if (mode === 'catalog' && C.partnerBuyOrders) {

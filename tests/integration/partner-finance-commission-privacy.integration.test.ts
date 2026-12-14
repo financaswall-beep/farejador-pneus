@@ -99,8 +99,16 @@ it('restringe contas, baixas e despesas das comissões sem alterar o caixa ou es
   const reference = hidden.id.slice(0, 8);
   expect(ownerSummary.recent_events).toContainEqual(expect.objectContaining({ kind: 'expense', reference }));
   const restricted = await summary(await profile(false, true));
+  const visible = { ...ownerSummary };
+  for (const field of ['stock_items','low_stock_items','cogs_month','known_cogs_month',
+    'pending_cost_items_month','pending_cost_revenue_month','has_pending_cost_month','confirmed_result_month',
+    'estimated_result_month','result_competencia_month','gross_result_month']) {
+    expect(ownerSummary).toHaveProperty(field);
+    expect(restricted).not.toHaveProperty(field);
+    delete visible[field];
+  }
   expect(restricted).toEqual({
-    ...ownerSummary,
+    ...visible,
     recent_events: [expect.objectContaining({ kind: 'expense', description: 'Reembolso' })],
   });
   const manager = await profile(true, true);

@@ -78,6 +78,12 @@ describe('aba de permissões dos colaboradores', () => {
       vendas: true, minhas_vendas: true, atribuir_vendas: true, faturamento: true,
       comissoes_equipe: true, resumo: true, financeiro: false, batepapo: false,
     });
+    expect(state.detail.permissions).toMatchObject({ negociar_preco: false, cancelar_vendas: false, ver_margem: false });
+    Object.assign(state.detail.permissions, { negociar_preco: true, cancelar_vendas: true, ver_margem: true });
+    state.detail.permissions.resumo = false;
+    app.partnerPermissionChange('resumo', false);
+    expect(state.detail.permissions.ver_margem).toBe(false);
+    expect(app.partnerPermissionDisabled('ver_margem')).toBe(true);
     state.detail.permissions.vendas = false;
     app.partnerPermissionChange('vendas', false);
     state.detail.permissions.faturamento = false;
@@ -86,6 +92,10 @@ describe('aba de permissões dos colaboradores', () => {
       atribuir_vendas: false, resumo: false, minhas_vendas: true, comissoes_equipe: true,
     });
     expect(app.partnerPermissionDisabled('atribuir_vendas')).toBe(true);
+    for (const key of ['negociar_preco', 'cancelar_vendas']) {
+      expect(app.partnerPermissionDisabled(key)).toBe(true);
+      expect(state.detail.permissions[key]).toBe(false);
+    }
     expect(state.permissionModel).toBe('custom');
     expect(Array.from(app.partnerColaboradoresPermissionMeta('batepapo')).slice(0, 2))
       .toEqual(['Avisos', 'Pedidos de foto da unidade']);
@@ -115,7 +125,8 @@ describe('aba de permissões dos colaboradores', () => {
       'painel/public/app.partner-colaboradores.permissions.js', 'partnerColaboradoresPermissions',
     ), {});
     expect(Array.from(app.partnerColaboradoresVisiblePermissionKeys())).toEqual([
-      'vendas', 'atribuir_vendas', 'minhas_vendas', 'faturamento', 'comissoes_equipe',
+      'vendas', 'atribuir_vendas', 'negociar_preco', 'cancelar_vendas',
+      'minhas_vendas', 'faturamento', 'comissoes_equipe', 'ver_margem',
       'resumo', 'estoque', 'pedidos', 'clientes', 'entregas', 'retiradas',
       'batepapo', 'financeiro', 'compras', 'colaboradores', 'catalogo',
     ]);

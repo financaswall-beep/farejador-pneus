@@ -137,6 +137,10 @@ window.PARCEIRO_MODULES.labels = () => ({
       const map = {
         personal_password_required: 'Esta senha é pessoal. A própria pessoa deve alterá-la no perfil com a senha atual.',
         payroll_payer_conflict: 'Já existe remuneração em outra unidade neste período. Confira a folha antes de reativar.',
+        partner_sale_price_forbidden: 'Seu acesso não permite negociar preços ou descontos. Refaça a venda pelo preço da loja.',
+        partner_sale_cancel_forbidden: 'Seu acesso não permite cancelar vendas nesta loja.',
+        partner_sale_price_missing: 'Um item ficou sem preço oficial e não pode ser vendido.',
+        partner_sale_price_changed: 'O preço da loja mudou. Atualize os produtos e refaça o carrinho.',
         partner_sale_seller_forbidden: 'Seu acesso não permite atribuir esta venda.',
         partner_sale_seller_ineligible: 'Selecione um vendedor autorizado desta loja ou escolha seu próprio nome.',
         partner_sale_seller_immutable: 'Esta venda já tem vendedor. Confira o histórico antes de tentar de novo.',
@@ -163,6 +167,7 @@ window.PARCEIRO_MODULES.labels = () => ({
 
     inferStatusKind(msg) {
       const text = String(msg || '').toLowerCase();
+      if (text.includes('seu acesso não permite') || text.includes('preço da loja mudou') || text.includes('sem preço oficial')) return 'error';
       if (text.includes('insuficiente') || text.includes('erro') || text.includes('inválido')
           || text.includes('invalida') || text.includes('falha') || text.includes('not found')
           || text.includes('inativ') || text.includes('preencha') || text.includes('selecione')) {

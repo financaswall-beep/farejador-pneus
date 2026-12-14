@@ -15,14 +15,20 @@
   }
 
   Caixa.createCheckoutPricing = function (checkout, ui, productTitle, renderCart, catalogView) {
+    function canNegotiate() {
+      return !Caixa.isPartner() || Caixa.stored(Caixa.keys.role) === 'owner'
+        || Caixa.canModule('negociar_preco') === true;
+    }
+
     function cartTotals() {
+      const fixedPrice = !checkout.pendingAttempt && !canNegotiate();
       let quantity = 0;
       let total = 0;
       let valid = true;
       checkout.cart.forEach(function (line) {
         quantity += line.quantity;
         const price = Number(line.negotiatedPrice);
-        if (!Number.isFinite(price) || price <= 0) valid = false;
+        if (!Number.isFinite(price) || price <= 0 || (fixedPrice && price !== Number(line.referencePrice))) valid = false;
         else total += price * line.quantity;
       });
       return { quantity: quantity, total: Math.round(total * 100) / 100, valid: valid };
@@ -77,6 +83,12 @@
       const editor = document.createElement('label'); editor.className = 'checkout-negotiated-price';
       const label = document.createElement('span'); label.className = 'checkout-negotiated-label'; label.textContent = 'Preço nesta venda';
       const field = document.createElement('span'); field.className = 'checkout-negotiated-field';
+      if (!canNegotiate()) {
+        const price = document.createElement('b');
+        price.textContent = Caixa.currency.format(Number(line.negotiatedPrice));
+        field.appendChild(price); editor.append(label, field);
+        return editor;
+      }
       const currency = document.createElement('b'); currency.textContent = 'R$';
       const input = document.createElement('input');
       input.disabled = Boolean(checkout.busy || checkout.pendingAttempt || checkout.recoveryBlocked);
@@ -87,7 +99,7 @@
       field.append(currency, input); editor.append(label, field);
       if (!Caixa.isPartner() && Caixa.createSvg) field.appendChild(Caixa.createSvg([{ d: 'm15 4 5 5M4 20l5-1L21 7l-5-5L4 14v6Z' }]));
       input.addEventListener('input', function () {
-        if (checkout.busy || checkout.pendingAttempt || checkout.recoveryBlocked) return;
+        if (!canNegotiate() || checkout.busy || checkout.pendingAttempt || checkout.recoveryBlocked) return;
         const price = parseNegotiatedPrice(input.value);
         line.negotiatedPrice = price;
         if (!draft) checkout.idempotencyKey = null;
@@ -101,6 +113,6 @@
       return editor;
     }
 
-    return { cartTotals: cartTotals, reviewRow: reviewRow, priceEditor: priceEditor, updateReviewSummary: updateReviewSummary };
+    return { canNegotiate, cartTotals: cartTotals, reviewRow: reviewRow, priceEditor: priceEditor, updateReviewSummary: updateReviewSummary };
   };
 }());
