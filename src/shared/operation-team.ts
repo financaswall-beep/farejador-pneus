@@ -25,6 +25,8 @@ export interface OperationTeamMember {
   role: string;
   work_area: string;
   active: boolean;
+  access_suspended_at?: string | null;
+  last_used_at?: string | null;
   base_salary: number;
   salary_frequency: OperationSalaryPaymentFrequency;
   benefits_total: number;

@@ -1,6 +1,56 @@
 // Resumo simples da unidade. Totais financeiros chegam prontos do servidor;
 // o navegador apenas apresenta cards, alertas, série diária e atalhos permitidos.
 window.PAINEL_MODULES = window.PAINEL_MODULES || {};
+// O diálogo tem ciclo de vida próprio. A saída da página limpa o resultado pendente.
+window.partnerUnitComparison = function () {
+  return {
+    init() {
+      this.$watch('panelPartnerToken', () => this.partnerUnitsClose());
+      this.$watch('currentPage', () => this.partnerUnitsClose());
+    },
+    partnerUnits: { open: false, loading: false, data: null, error: '', version: 0 },
+    partnerCanCompare() {
+      if (!this.isPartnerPanel() || !this.hasPanelModule('resumo') || !this.hasPanelModule('faturamento')) return false;
+      try { return !!sessionStorage.getItem('farejador_unit_access'); } catch (_) { return false; }
+    },
+    partnerUnitsClose() {
+      const state = this.partnerUnits;
+      state.version++;
+      state.data = null;
+      state.open = state.loading = false;
+      state.error = '';
+    },
+    async partnerCompareUnits() {
+      if (!this.partnerCanCompare()) return;
+      const state = this.partnerUnits;
+      const version = ++state.version, token = this.panelPartnerToken;
+      state.open = state.loading = true;
+      state.data = null;
+      state.error = '';
+      try {
+        const headers = { 'X-Unit-Access': sessionStorage.getItem('farejador_unit_access') };
+        const response = await this.partnerApiFetch('resumo-unidades', { headers });
+        const data = await response.json();
+        if (state.version !== version || token !== this.panelPartnerToken) return;
+        if (!Array.isArray(data.rows) || !data.totals) throw new Error('incomplete');
+        state.data = data;
+      } catch (error) {
+        if (version !== state.version || token !== this.panelPartnerToken) return;
+        state.error = error?.status === 403
+          ? 'Seu acesso atual não permite comparar unidades.'
+          : 'Não foi possível consultar as unidades. Tente novamente.';
+      } finally {
+        if (version === state.version) state.loading = false;
+      }
+    },
+    partnerUnitsValue(row, key) {
+      const value = row?.[key];
+      if (value == null || !Number.isFinite(Number(value))) return '—';
+      return ['stock_items', 'low_stock_items', 'orders_month'].includes(key)
+        ? Number(value).toLocaleString('pt-BR') : this.formatCurrency(Number(value));
+    },
+  };
+};
 window.PAINEL_MODULES.partnerResumo = function () {
   let movementChart = null;
   const periods = new Set(['today', '7d', 'month']);

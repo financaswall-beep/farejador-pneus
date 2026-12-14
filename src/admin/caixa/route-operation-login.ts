@@ -32,6 +32,7 @@ export async function issueOperationSession(
     };
   }
   const session = await mintPartnerSession(environment, workplace.tokenId, client, until);
+  if (!session) return null;
   return {
     mode: 'direct' as const,
     scope: 'partner' as const,

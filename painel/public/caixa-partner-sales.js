@@ -18,7 +18,7 @@
   ];
 
   function permitted(report) {
-    return C.isPartner() && C.stored(C.keys.role) === 'funcionario' && C.canModule(report.key);
+    return C.isPartner() && (C.stored(C.keys.role) === 'funcionario' || C.canModule('partnerOwner')) && C.canModule(report.key);
   }
 
   function monthlySection() {
@@ -33,6 +33,9 @@
       section.append(row, extra);
       return { ...report, value, extra };
     });
+    if (C.partnerUnits?.allowed() && !C.canModule('partnerOwner')) {
+      section.appendChild(U.button('Todas as unidades', () => C.partnerHome.open('partner-units'), 'secondary'));
+    }
     return section;
   }
 

@@ -88,7 +88,8 @@
     id('badge').classList.toggle('hidden', total === 0);
     id('notifications').setAttribute('aria-label', total ? 'Ver avisos: ' + total : 'Ver avisos');
     panel.setAttribute('aria-busy', String(!C.partnerData.state.ready));
-    if (tab === 'partner-home') C.partnerOrders.home();
+    if (C.partnerOwner?.handles(tab)) C.partnerOwner.render(tab);
+    else if (tab === 'partner-home') C.partnerOrders.home();
     else if (tab === 'partner-waiting') C.partnerWaiting.render();
     else if (tab === 'partner-photos') C.partnerPhoto.list();
     else if (tab === 'partner-photo') C.partnerPhoto.render();
@@ -131,6 +132,9 @@
       paintAvatar(data.avatar_url);
     }
     C.partnerProfile?.start(data);
+    const owner = C.canModule('partnerOwner');
+    ['summary', 'management'].forEach(name => { id(name).hidden = !owner; });
+    ['stock', 'buy'].forEach(name => { id(name).hidden = owner; });
     ['stock', 'cash', 'sales', 'buy'].forEach(name => {
       const allowed = C.canModule(name === 'cash' ? 'vendas' : name === 'sales' ? 'partnerSales' : 'estoque');
       id(name).disabled = !allowed;
@@ -151,15 +155,23 @@
     if (account) id('profile').setAttribute('aria-current', 'page');
     else id('profile').removeAttribute('aria-current');
     tab = next;
-    const current = next === 'partner-sales' ? 'sales' : next === 'partner-cash' ? 'cash' : next === 'partner-stock' ? 'stock' : ['partner-profile', 'partner-account'].includes(next) ? '' : ['partner-buy', 'partner-cart', 'partner-replenishment'].includes(next) ? 'buy' : 'orders';
+    const ownerView = active && C.partnerOwner?.handles(next);
+    if (!ownerView) C.partnerOwner?.leave();
+    const managed = active && C.canModule('partnerOwner') && (ownerView
+      || ['partner-stock', 'partner-profile', 'partner-buy', 'partner-cart', 'partner-replenishment'].includes(next));
+    const current = next === 'partner-units' && !managed ? 'sales'
+      : next === 'partner-summary' ? 'summary' : managed ? 'management'
+      : next === 'partner-sales' ? 'sales' : next === 'partner-cash' ? 'cash' : next === 'partner-stock' ? 'stock'
+        : ['partner-profile', 'partner-account'].includes(next) ? ''
+          : ['partner-buy', 'partner-cart', 'partner-replenishment'].includes(next) ? 'buy' : 'orders';
     const orders = active && current === 'orders';
     const cash = active && next === 'partner-cash' && C.canModule('vendas');
     if (!cash) leaveCash();
     C.elements.app.classList.toggle('is-partner-checkout', cash);
-    const commerce = cash || (active && current === 'sales');
+    const commerce = cash || (active && next === 'partner-sales');
     C.elements.app.classList.toggle('is-partner-commerce', commerce);
     C.elements.app.classList.toggle('is-partner-orders', orders);
-    C.elements.app.classList.toggle('is-partner-operator', commerce || orders || account);
+    C.elements.app.classList.toggle('is-partner-operator', Boolean(commerce || orders || account || ownerView));
     C.elements.app.classList.toggle('is-partner-account', account);
     if (!active || next !== 'partner-sales') C.partnerSales.leave();
     if (next !== 'partner-stock') C.partnerStockForm.reset();
@@ -168,7 +180,7 @@
     syncViewport(active);
     panel.classList.toggle('hidden', !active);
     if (!active) return;
-    ['orders', 'cash', 'sales', 'stock', 'buy'].forEach(name => {
+    ['summary', 'orders', 'cash', 'sales', 'stock', 'buy', 'management'].forEach(name => {
       if (name === current) id(name).setAttribute('aria-current', 'page');
       else id(name).removeAttribute('aria-current');
     });
@@ -184,6 +196,7 @@
     C.elements.app.classList.remove('is-partner-checkout');
     C.elements.app.classList.remove('is-partner-commerce', 'is-partner-orders', 'is-partner-operator', 'is-partner-account');
     C.partnerProfile?.reset();
+    C.partnerOwner?.leave();
     id('profile').removeAttribute('aria-current');
     delete id('operator').dataset.operationRole;
     id('operator').textContent = '';
@@ -201,7 +214,8 @@
     id('profile').setAttribute('aria-label', 'Meu perfil');
     C.partnerUI.root.replaceChildren();
   }
-  const hashes = { 'partner-home': '#pedidos', 'partner-cash': '#balcao', 'partner-sales': '#vendas', 'partner-stock': '#meus-pneus', 'partner-pickups': '#retiradas', 'partner-deliveries': '#entregas', 'partner-profile': '#minha-loja', 'partner-account': '#meu-perfil', 'partner-photos': '#fotos', 'partner-replenishment': '#reposicao', 'partner-buy': '#comprar', 'partner-cart': '#carrinho' };
+  const hashes = { 'partner-summary': '#resumo', 'partner-management': '#gestao', 'partner-units': '#unidades', 'partner-finance': '#financeiro',
+    'partner-performance': '#desempenho', 'partner-customers': '#clientes', 'partner-home': '#pedidos', 'partner-cash': '#balcao', 'partner-sales': '#vendas', 'partner-stock': '#meus-pneus', 'partner-pickups': '#retiradas', 'partner-deliveries': '#entregas', 'partner-profile': '#minha-loja', 'partner-account': '#meu-perfil', 'partner-photos': '#fotos', 'partner-replenishment': '#reposicao', 'partner-buy': '#comprar', 'partner-cart': '#carrinho' };
   function open(next, afterSave) {
     if (!C.isPartner() || !C.token()) return;
     if (next === 'partner-cash' && !C.canModule('vendas')) return;
@@ -212,6 +226,8 @@
   async function refresh() {
     await Promise.allSettled([C.partnerData.load(), C.canModule('vendas') ? C.loadPhotoRequests() : Promise.resolve()]);
   }
+  id('summary').addEventListener('click', () => open('partner-summary'));
+  id('management').addEventListener('click', () => open('partner-management'));
   id('orders').addEventListener('click', () => open('partner-home'));
   id('cash').addEventListener('click', () => open('partner-cash'));
   id('sales').addEventListener('click', () => open('partner-sales'));

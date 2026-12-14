@@ -1,6 +1,42 @@
 // Encanamento compartilhado das telas modernas do parceiro. O token ps_ nunca
 // entra em apiGet/admin: ele só é anexado a URLs /parceiro/:slug/api/*.
 window.PAINEL_MODULES = window.PAINEL_MODULES || {};
+window.PAINEL_MODULES.partnerColaboradoresAccess = function () {
+  return {
+    async partnerStaffAccess(action) {
+      const state = this.partnerColaboradores;
+      const row = state.selected;
+      if (!row?.id || !this.partnerColaboradoresOwner() || state.saving || state.detailLoading) return;
+      const name = row.name || row.label || row.username || 'este funcionário';
+      const unit = state.unitName || 'esta unidade';
+      if (!row.active) {
+        if (action === 'hire' && window.confirm('Iniciar um novo período de trabalho para ' + name + ' em ' + unit + '?')) {
+          await this.partnerColaboradoresSetActive(row, true);
+        }
+        return;
+      }
+      if (action === 'end') {
+        if (window.confirm('Desligar ' + name + ' de ' + unit + '? Isso encerra o período de trabalho e o acesso nesta loja. Para uma pausa, use Suspender acesso.')) {
+          await this.partnerColaboradoresSetActive(row, false);
+        }
+        return;
+      }
+      if (action !== 'pause') return;
+      const suspended = !row.access_suspended_at;
+      if (!window.confirm((suspended ? 'Suspender' : 'Liberar') + ' o acesso de ' + name + ' em ' + unit + '? O contrato, a remuneração e as outras lojas serão preservados.')) return;
+      state.saving = true;
+      state.detailError = null;
+      try {
+        await this.partnerApiWrite('funcionarios/' + encodeURIComponent(row.id) + '/acesso', 'PUT', { suspended });
+        state.notice = suspended ? 'Acesso suspenso só nesta loja. Contrato mantido.' : 'Acesso liberado com as mesmas permissões.';
+        await this.loadPartnerColaboradores();
+      } catch (_) {
+        state.detailError = 'Não foi possível alterar o acesso. Atualize os dados e tente novamente.';
+      } finally { state.saving = false; }
+    },
+  };
+};
+
 window.PAINEL_MODULES.partnerApi = function () {
   let writes = 0;
   function clearPartnerSession(app, slug) {

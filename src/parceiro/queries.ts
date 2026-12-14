@@ -34,7 +34,9 @@ import { hashPassword, verifyPassword, fakeVerify, newSessionToken, hashSessionT
 import { invalidatePendingLogins, lockLocalPerson, revokeLocalSessions } from './local-credentials.js';
 import { PERMISSION_COLUMNS, permissionsForRole, type PermissionRow } from './permissions.js';
 import { pool } from '../persistence/db.js';
+import { changeStaffAccess } from './staff-access.js';
 import { createOperationProfile } from './operation-profile.js';
+import { withTeamTransaction } from './team-transaction.js';
 import { normalizeBrazilianPhone } from '../shared/phone.js';
 import {
   assertNotFutureBusinessDay, businessDateSaoPaulo, normalizeBusinessFactInstant,
@@ -59,7 +61,7 @@ import { partnerPurchaseTotalCents } from './purchase-schema.js';
 import { DeliveryAlreadyFinalizedError, DeliveryReturnRequiredError } from './delivery-return.js';
 import { normalizeMunicipalityKey } from '../network/municipality-catalog.js';
 import {
-  assertStrongNewPassword, isUsernameConflict, PartnerUsernameConflictError,
+  assertStrongNewPassword, isUsernameConflict, PartnerUsernameConflictError, PARTNER_LAST_ACCESS,
   type CreatedFuncionario, type PartnerTokenRow,
 } from './partner-staff-account.js';
 import {
@@ -2986,10 +2988,15 @@ export async function resetPartnerFuncionarioPassword(
 }
 
 /** Lista os logins de funcionário da unidade do dono (com o usuário; sem hash de senha). */
+export function setStaffAccessSuspension(ctx: PartnerContext, tokenId: string, suspended: boolean) {
+  return changeStaffAccess(pool, ctx, tokenId, suspended);
+}
+
 export async function listPartnerFuncionarios(ctx: PartnerContext): Promise<PartnerTokenRow[]> {
   const res = await pool.query<PartnerTokenRow>(
-    `SELECT id, label, login_username AS username, role,job_role, created_at, last_used_at, revoked_at
-       FROM network.partner_access_tokens
+    `SELECT id, label, login_username AS username, role,job_role, created_at, revoked_at,
+            access_suspended_at, ${PARTNER_LAST_ACCESS}
+       FROM network.partner_access_tokens pat
       WHERE environment = $1 AND partner_unit_id = $2 AND role = 'funcionario'
       ORDER BY revoked_at IS NOT NULL, created_at DESC`,
     [ctx.environment, ctx.partnerUnitId],
@@ -3002,18 +3009,17 @@ export async function endPartnerFuncionarioSessions(
   ctx: PartnerContext,
   tokenId: string,
 ): Promise<{ ended: boolean }> {
-  const target = await pool.query(
-    `SELECT id FROM network.partner_access_tokens
-      WHERE id=$1 AND environment=$2 AND partner_unit_id=$3 AND role='funcionario'`,
-    [tokenId, ctx.environment, ctx.partnerUnitId],
-  );
-  if ((target.rowCount ?? 0) !== 1) return { ended: false };
-  await pool.query(
-    `UPDATE network.partner_sessions SET revoked_at=now()
-      WHERE environment=$1 AND token_id=$2 AND revoked_at IS NULL`,
-    [ctx.environment, tokenId],
-  );
-  return { ended: true };
+  return withTeamTransaction(pool, async db => {
+    const target = await db.query(
+      `SELECT id FROM network.partner_access_tokens
+        WHERE id=$1 AND environment=$2 AND partner_unit_id=$3 AND role='funcionario'
+        FOR UPDATE`,
+      [tokenId, ctx.environment, ctx.partnerUnitId],
+    );
+    if (!target.rowCount) return { ended: false };
+    await revokeLocalSessions(db, ctx.environment, tokenId);
+    return { ended: true };
+  });
 }
 
 /** Revoga (desativa) um login de funcionário da própria unidade. */
@@ -3026,7 +3032,7 @@ export async function revokePartnerFuncionario(
     await client.query('BEGIN');
     const res = await client.query<{ person_id: string | null }>(
       `UPDATE network.partner_access_tokens
-          SET revoked_at = now()
+          SET revoked_at = now(), access_suspended_at = NULL
         WHERE id = $1 AND environment = $2 AND partner_unit_id = $3
           AND role = 'funcionario' AND revoked_at IS NULL
         RETURNING person_id`,
@@ -3097,7 +3103,7 @@ export async function reactivatePartnerFuncionario(
       );
     }
     const result = await client.query(
-      `UPDATE network.partner_access_tokens SET revoked_at = NULL
+      `UPDATE network.partner_access_tokens SET revoked_at = NULL, access_suspended_at = NULL
         WHERE id = $1 AND environment = $2 AND partner_unit_id = $3
           AND role = 'funcionario' AND revoked_at IS NOT NULL`,
       [tokenId, ctx.environment, ctx.partnerUnitId],
@@ -3351,14 +3357,19 @@ export interface PartnerSessionResult {
 
 /** Emite uma sessão pra um login (token_id). Guarda só o hash; devolve o texto uma vez.
  *  Exportada pra porta única (0095): /api/login global emite sessão do vínculo escolhido. */
-export async function mintPartnerSession(environment: string, tokenId: string, db: Pick<Pool, 'query'> = pool, until = Infinity): Promise<PartnerSessionResult> {
+export async function mintPartnerSession(environment: string, tokenId: string, db: Pick<Pool, 'query'> = pool, until = Infinity): Promise<PartnerSessionResult | null> {
   const { token, hash } = newSessionToken();
   const expiresAt = new Date(Math.min(until, Date.now() + SESSION_TTL_DAYS * 86_400_000)).toISOString();
-  await db.query(
+  // Revalidar na emissão. Se a suspensão ganhou a corrida, nenhum token sai.
+  // Se a sessão entrou antes, o bloqueio força a suspensão a encerrá-la também.
+  const session = await db.query(
     `INSERT INTO network.partner_sessions (environment, token_id, session_hash, expires_at)
-     VALUES ($1, $2, $3, $4)`,
+     SELECT environment, id, $3, $4 FROM network.partner_access_tokens
+      WHERE environment=$1 AND id=$2 AND revoked_at IS NULL AND access_suspended_at IS NULL
+      FOR SHARE`,
     [environment, tokenId, hash, expiresAt],
   );
+  if (session.rowCount !== 1) return null;
   return { session_token: token, expires_at: expiresAt };
 }
 
@@ -3389,7 +3400,7 @@ export async function authenticatePartnerLogin(
       WHERE pat.environment = $1
         AND pu.slug = $2
         AND lower(CASE WHEN pat.person_id IS NULL THEN pat.login_username ELSE pp.username END) = lower($3)
-        AND pat.revoked_at IS NULL
+        AND pat.revoked_at IS NULL AND pat.access_suspended_at IS NULL
         AND pu.status = 'active' AND p.status = 'active'
         AND pu.deleted_at IS NULL AND p.deleted_at IS NULL
       ORDER BY (pat.person_id IS NULL)
@@ -3436,7 +3447,7 @@ export async function setOwnPartnerCredentials(
               recovery_token_consumed_at=CASE WHEN recovery_token_hash IS NULL
                 THEN recovery_token_consumed_at ELSE COALESCE(recovery_token_consumed_at,now()) END
         WHERE id = $1 AND environment = $2 AND partner_unit_id = $3
-          AND revoked_at IS NULL
+          AND revoked_at IS NULL AND access_suspended_at IS NULL
           AND person_id IS NOT DISTINCT FROM $7
           AND ($6 OR login_password_hash IS NULL)
           AND ($8::text IS NULL OR (raw_access_consumed_at IS NULL AND token_hash=$8)
@@ -3470,6 +3481,7 @@ export async function setOwnPartnerCredentials(
 
     await revokeLocalSessions(client, ctx.environment, ctx.tokenId);
     const session = await mintPartnerSession(ctx.environment, ctx.tokenId, client);
+    if (!session) throw new PartnerCredentialsAlreadySetError();
     await client.query('COMMIT');
     invalidatePendingLogins(ctx.environment, personId);
     return session;

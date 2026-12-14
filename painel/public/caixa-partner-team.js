@@ -15,7 +15,7 @@
     const avatar = U.node('span', name(row).trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase(), 'ps-team-avatar');
     const copy = U.node('span', null, 'ps-store-copy');
     copy.append(U.node('strong', name(row)), U.node('span', 'Login: ' + (row.username || 'Não definido')));
-    const status = U.node('span', row.revoked_at ? 'Inativo' : 'Ativo', 'ps-team-status'); status.dataset.active = String(!row.revoked_at);
+    const status = U.node('span', row.revoked_at ? 'Desligado' : row.access_suspended_at ? 'Suspenso' : 'Ativo', 'ps-team-status'); status.dataset.active = String(!row.revoked_at && !row.access_suspended_at);
     const head = U.node('span', null, 'ps-team-head'); head.append(avatar, copy, status);
     const footer = U.node('span', null, 'ps-team-footer'); footer.append(U.node('span', 'Ajustar acesso'), S().icon('arrow'));
     el.append(head, footer); el.addEventListener('click', () => detail(row)); return el;
@@ -93,7 +93,14 @@
       });
       const more = form.querySelector('details');
       more.appendChild(S().action('Redefinir senha', () => resetPassword(row), 'secondary'));
-      more.appendChild(S().action('Desativar acesso', () => confirmDeactivate(row), 'secondary'));
+      const last = row.last_used_at && new Date(row.last_used_at);
+      const date = last && Number.isFinite(last.getTime()) ? last.toLocaleString('pt-BR', {
+        timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short',
+      }) : 'Nenhum registro';
+      more.appendChild(U.node('p', 'Último acesso · ' + date, 'ps-store-help'));
+      more.appendChild(S().action('Encerrar sessões', () => confirmAccess(row, 'sessions'), 'secondary'));
+      more.appendChild(S().action(row.access_suspended_at ? 'Liberar acesso' : 'Suspender acesso', () => confirmAccess(row, 'access'), 'secondary'));
+      more.appendChild(S().action('Desligar da unidade', () => confirmAccess(row, 'end'), 'secondary'));
       page.appendChild(form);
     } catch (_) {
       if (current === request && version === S().generation() && session === C.sessionFingerprint()) {
@@ -115,21 +122,30 @@
     });
     S().show('team-password', page);
   }
-  function confirmDeactivate(row) {
-    const page = S().screen('Desativar acesso?', () => detail(row));
-    page.appendChild(U.node('p', name(row) + ' não poderá entrar. O histórico será preservado.', 'ps-store-help'));
+  function confirmAccess(row, action) {
+    const suspended = !row.access_suspended_at;
+    const [label, help, suffix, options] = {
+      sessions: ['Encerrar sessões', 'Será necessário entrar novamente. As permissões ficam iguais.', '/encerrar-sessoes', { method: 'POST' }],
+      access: [suspended ? 'Suspender acesso' : 'Liberar acesso', 'Só o acesso nesta loja muda. Contrato e salário ficam iguais.',
+        '/acesso', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ suspended }) }],
+      end: ['Desligar da unidade', 'Encerra o período de trabalho e o acesso nesta loja. Para uma pausa, escolha Suspender acesso.', '', { method: 'DELETE' }],
+    }[action];
+    const page = S().screen(label + '?', () => detail(row));
+    page.appendChild(U.node('h4', name(row)));
+    page.appendChild(U.node('p', help, 'ps-store-help'));
     const error = notice(page);
-    page.appendChild(S().action('SIM, DESATIVAR', () => S().run(page, () => C.partnerData.api(path(row), { method: 'DELETE' }),
-      async () => { C.showToast('Acesso desativado.'); await open(); }, error), 'secondary'));
-    page.appendChild(S().action('MANTER ACESSO', () => detail(row)));
+    page.appendChild(S().action(label, () => S().run(page, () => C.partnerData.api(path(row) + suffix, options),
+      async () => { C.showToast('Alteração concluída nesta loja.'); await open(); }, error), 'secondary'));
+    page.appendChild(S().action('Cancelar', () => detail(row)));
     S().show('team-confirm', page);
   }
   function inactive(row) {
     const page = S().screen('Funcionário inativo', list);
     page.appendChild(U.node('h4', name(row))); page.appendChild(U.node('p', 'Login: ' + (row.username || 'Não definido'), 'ps-store-help'));
     const error = notice(page);
-    page.appendChild(S().action('REATIVAR ACESSO', () => S().run(page, () => C.partnerData.api(path(row) + '/reativar', { method: 'POST' }),
-      async () => { C.showToast('Acesso reativado.'); await open(); }, error)));
+    page.appendChild(U.node('p', 'Recontratar cria um novo período de trabalho e libera o acesso à unidade.', 'ps-store-help'));
+    page.appendChild(S().action('RECONTRATAR', () => S().run(page, () => C.partnerData.api(path(row) + '/reativar', { method: 'POST' }),
+      async () => { C.showToast('Novo período de trabalho iniciado.'); await open(); }, error)));
     S().show('team-inactive', page);
   }
   C.partnerTeam = { open, reset: () => { request += 1; rows = []; } };

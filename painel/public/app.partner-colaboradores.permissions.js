@@ -27,16 +27,17 @@ window.PAINEL_MODULES.partnerColaboradoresPermissions = function () {
     },
     partnerColaboradoresPermissionRows() { return this.partnerColaboradoresFiltered(); },
     partnerColaboradoresPermissionCountLabel(row) {
+      if (row?.access_suspended_at && row.active) return 'Acesso suspenso';
       const allowed = new Set(keys);
       return `${Object.entries(row?.permissions || {})
         .filter(([key, enabled]) => allowed.has(key) && enabled).length} módulos`;
     },
     partnerColaboradoresWithoutPanelAccess() {
-      return this.partnerColaboradores.rows.filter((row) => !row.active).length;
+      return this.partnerColaboradores.rows.filter((row) => !row.active || row.access_suspended_at).length;
     },
     partnerColaboradoresUnusedAccessCount() {
       const limit = Date.now() - (30 * 24 * 60 * 60 * 1000);
-      return this.partnerColaboradores.rows.filter((row) => row.active && row.last_used_at
+      return this.partnerColaboradores.rows.filter((row) => row.active && !row.access_suspended_at && row.last_used_at
         && new Date(row.last_used_at).getTime() < limit).length;
     },
     partnerColaboradoresLastAccess(row) {

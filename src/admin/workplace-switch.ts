@@ -5,6 +5,9 @@ import { z } from 'zod';
 import { pool } from '../persistence/db.js';
 import { env } from '../shared/config/env.js';
 import { hashSessionToken } from '../parceiro/password.js';
+import type { PartnerContext } from '../parceiro/auth.js';
+import { registerPartnerUnitSummaryRoute } from '../parceiro/route-unit-summary.js';
+import { managedUnits } from '../parceiro/unit-summary.js';
 import { extractAdminSessionCookie } from './auth.js';
 import {
   listOperationWorkplaces, publicOperationWorkplace, selectUnitChannels,
@@ -85,7 +88,7 @@ async function resolveOrigin(db: PoolClient, token: string, data: z.infer<typeof
   const result = await db.query<Origin>(
     `SELECT p.id AS person_id, p.username, s.expires_at, ${partner ? 'a.id' : 'NULL'} AS token_id
        FROM ${table} s
-       ${partner ? 'JOIN network.partner_access_tokens a ON a.id=s.token_id AND a.environment=s.environment AND a.revoked_at IS NULL' : ''}
+       ${partner ? 'JOIN network.partner_access_tokens a ON a.id=s.token_id AND a.environment=s.environment AND a.revoked_at IS NULL AND a.access_suspended_at IS NULL' : ''}
        JOIN network.partner_people p ON p.id=${partner ? 'a' : 's'}.person_id AND p.environment=s.environment
       WHERE s.environment=$1 AND s.session_hash=$2 AND s.revoked_at IS NULL AND s.expires_at>now()
         AND p.revoked_at IS NULL AND p.password_hash IS NOT NULL
@@ -104,6 +107,24 @@ async function resolveOrigin(db: PoolClient, token: string, data: z.infer<typeof
   return { account, current, table, hash, preferred: preferred as Channel, until: Math.min(until, row.expires_at.getTime()) };
 }
 
+/** Valida a prova da entrada comum e limita as lojas pelo mesmo cliente do seletor. */
+async function readManagedUnits(request: FastifyRequest, ctx: PartnerContext) {
+  const parsed = source.safeParse({
+    current_id: 'partner:' + ctx.slug, unit_access: request.headers['x-unit-access'],
+  });
+  const token = parsed.success && credential(request, parsed.data.current_id);
+  if (!parsed.success || !token) return [];
+  const db = await pool.connect();
+  try {
+    const origin = await resolveOrigin(db, token, parsed.data, false);
+    if (origin?.current.kind !== 'partner') return [];
+    return await managedUnits(db, ctx, {
+      personId: origin.account.personId,
+      tokenIds: origin.account.workplaces.flatMap(place => place.kind === 'partner' ? [place.tokenId] : []),
+    });
+  } finally { db.release(); }
+}
+
 function reject(reply: FastifyReply, status: 401 | 403) {
   return reply.status(status).send({ error: status === 401 ? 'session_invalid' : 'unit_denied' });
 }
@@ -117,6 +138,7 @@ function sameOrigin(req: FastifyRequest) {
 export function registerUnitRoutes<S extends { credential: string }>(
   app: FastifyInstance, prepare: Prepare<S>, publish: Publish<S>,
 ) {
+  registerPartnerUnitSummaryRoute(app, readManagedUnits);
   app.post(unitPath, async (req, reply) => {
     reply.header('Cache-Control', 'no-store');
     if (!sameOrigin(req)) return reject(reply, 403);

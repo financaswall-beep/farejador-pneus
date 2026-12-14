@@ -17,9 +17,13 @@
     if (name === 'purchases') return Caixa.scope() === 'matrix' && Caixa.stored(Caixa.keys.role) === 'owner' && modules().estoque === true;
     if (name === 'team') return Caixa.stored(Caixa.keys.role) === 'owner';
     if (name === 'profile') return true;
+    if (name === 'partnerOwner') {
+      return Caixa.isPartner() && Boolean(Caixa.token()) && Caixa.stored(Caixa.keys.role) === 'owner'
+        && canModule('resumo') && canModule('faturamento');
+    }
     if (name === 'partnerSales') {
       return Caixa.isPartner() && (canModule('minhas_vendas') ||
-        (Caixa.stored(Caixa.keys.role) === 'funcionario' && (canModule('faturamento') || canModule('comissoes_equipe'))));
+        ((canModule('partnerOwner') || Caixa.stored(Caixa.keys.role) === 'funcionario') && (canModule('faturamento') || canModule('comissoes_equipe'))));
     }
     if (name === 'minhas_vendas' && Caixa.isPartner()) {
       // Sessões anteriores à separação traziam somente vendas. Respeita o bloqueio explícito.
@@ -73,6 +77,11 @@
       const mapped = ({ sales: 'partner-sales', stock: 'partner-stock', catalog: 'partner-stock',
         pickups: 'partner-pickups', deliveries: 'partner-deliveries', profile: 'partner-profile',
         notifications: 'partner-home' })[tab] || tab;
+      if (mapped === 'partner-units') return Caixa.partnerUnits?.allowed() ? mapped : 'partner-home';
+      const ownerPermission = ({ 'partner-summary': 'resumo', 'partner-management': 'resumo',
+        'partner-finance': 'financeiro', 'partner-performance': 'comissoes_equipe',
+        'partner-customers': 'clientes' })[mapped];
+      if (ownerPermission) return canModule('partnerOwner') && canModule(ownerPermission) ? mapped : 'partner-home';
       const permission = ({ 'partner-cash': 'vendas', 'partner-sales': 'partnerSales', 'partner-stock': 'estoque',
         'partner-replenishment': 'estoque',
         'partner-buy': 'estoque', 'partner-cart': 'estoque',
@@ -97,6 +106,8 @@
     const effective = data.modules || (data.permissions ? {
       vendas: !!data.permissions.vendas, estoque: !!data.permissions.estoque,
       minhas_vendas: data.permissions.minhas_vendas,
+      resumo: data.permissions.resumo === true, clientes: data.permissions.clientes === true,
+      colaboradores: data.permissions.colaboradores === true,
       faturamento: data.permissions.faturamento === true,
       comissoes_equipe: data.permissions.comissoes_equipe === true,
       entregas: !!data.permissions.entregas, financeiro: !!data.permissions.financeiro,
@@ -135,9 +146,11 @@
 
   function initialOperationTab() {
     if (Caixa.isPartner()) {
-      const tab = ({ '#balcao': 'partner-cash', '#nova-venda': 'partner-cash', '#vendas': 'sales', '#catalogo': 'stock', '#meus-pneus': 'stock',
+      const tab = ({ '#resumo': 'partner-summary', '#gestao': 'partner-management', '#unidades': 'partner-units', '#pedidos': 'partner-home',
+        '#financeiro': 'partner-finance', '#desempenho': 'partner-performance', '#clientes': 'partner-customers',
+        '#balcao': 'partner-cash', '#nova-venda': 'partner-cash', '#vendas': 'sales', '#catalogo': 'stock', '#meus-pneus': 'stock',
         '#retiradas': 'pickups', '#entregas': 'deliveries', '#minha-loja': 'profile', '#meu-perfil': 'partner-account',
-        '#fotos': 'partner-photos', '#reposicao': 'partner-replenishment', '#comprar': 'partner-buy', '#carrinho': 'partner-cart' })[window.location.hash] || 'partner-home';
+        '#fotos': 'partner-photos', '#reposicao': 'partner-replenishment', '#comprar': 'partner-buy', '#carrinho': 'partner-cart' })[window.location.hash] || (canModule('partnerOwner') ? 'partner-summary' : 'partner-home');
       return authorizedOperationTab(tab);
     }
     if (window.location.hash === '#lista-de-espera') return authorizedOperationTab('waitlist');

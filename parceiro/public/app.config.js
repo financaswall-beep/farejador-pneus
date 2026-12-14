@@ -107,8 +107,7 @@ window.PARCEIRO_MODULES.config = () => ({
       }
     },
 
-    // Bloco 1: desativa o login. A confirmação é inline no painel (revokeConfirmId),
-    // sem o confirm() do navegador. Re-aponta o funcionário aberto pro estado novo.
+    // Desligar encerra o período de trabalho. A suspensão temporária é feita no app.
     async doRevoke(f) {
       this.saving = true; this.savingAction = 'funcionario';
       try {
@@ -116,7 +115,7 @@ window.PARCEIRO_MODULES.config = () => ({
         await this.loadFuncionarios();
         this.revokeConfirmId = null;
         this.selectedFuncionario = null;
-        this.flash('Login desativado.', 'success');
+        this.flash('Vínculo encerrado nesta unidade.', 'success');
       } catch (err) {
         this.flash(this.errMessage(err));
       } finally {
@@ -125,6 +124,7 @@ window.PARCEIRO_MODULES.config = () => ({
     },
 
     async reactivateFuncionario(f) {
+      if (this.saving || !window.confirm('Iniciar novo período de trabalho para ' + (f.label || f.username) + ' nesta unidade?')) return;
       this.saving = true; this.savingAction = 'funcionario';
       try {
         await this.api(`funcionarios/${f.id}/reativar`, { method: 'POST' });

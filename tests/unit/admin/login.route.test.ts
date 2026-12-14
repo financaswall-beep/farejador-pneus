@@ -10,7 +10,7 @@ const listWorkplaces = vi.fn();
 async function app() {
   vi.resetModules();
   Object.assign(process.env, {
-    NODE_ENV: 'test', FAREJADOR_ENV: 'prod', DATABASE_URL: 'postgres://test',
+    NODE_ENV: 'test', FAREJADOR_ENV: 'prod', DATABASE_URL: 'postgres://test', PARTNER_DATABASE_URL: 'postgres://partner-test',
     CHATWOOT_HMAC_SECRET: 'test-secret', ADMIN_AUTH_TOKEN: 'emergency-token',
     ADMIN_BEARER_FALLBACK_ENABLED: 'true',
   });

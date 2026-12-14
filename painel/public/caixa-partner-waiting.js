@@ -102,7 +102,7 @@
     });
     if (request?.id === first.id && request.revision === first.revision) return;
     C.playPartnerAlert?.();
-    const home = ['partner-home', 'partner-sales', 'partner-stock'].includes(C.partnerHome.currentTab());
+    const home = ['partner-home', 'partner-summary', 'partner-management', 'partner-sales', 'partner-stock'].includes(C.partnerHome.currentTab());
     if (home) open(first, handler);
     else { stop(); request = first; respond = handler; interval = window.setInterval(tick, 1000); }
   }
