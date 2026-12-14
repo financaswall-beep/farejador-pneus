@@ -1,5 +1,14 @@
 # Farejador | Gestão de lojas e login único
 
+## Revisão 16 · Contratos e filiais · 14 de dezembro de 2026
+
+- Antes da implementação, conferimos as proteções de remuneração da 0312, o ciclo de comissões da 0310, a cobrança por empresa e a chave de recebimento de pedidos da Rede. O que faltava era uma adesão explícita à folha compartilhada e um pedido de filial com análise pela Matriz.
+- No painel moderno, o proprietário com vínculo nas unidades pode abrir **Colaboradores → Contratos**. Ele escolhe uma pessoa já vinculada e uma pagadora. O acordo fixa o salário e os benefícios mensais aprovados até o encerramento. Para reajustar, encerrar e iniciar o acordo seguinte. Contratos semanais e comissões semanais continuam no fluxo local. Não agrupar cadastros por nome.
+- **Desligar da unidade** encerra o período de trabalho local. **Suspender acesso** bloqueia a entrada local. A folha compartilhada continua até encerramento específico na aba Contratos. O mês posterior ao fim volta a usar as condições locais. Uma transferência de loja para outro empregador exige conferência do acordo. A regra atual de semana inicial e mês parcial foi preservada.
+- No Resumo, **Minhas filiais** cria uma loja local da mesma empresa e bloqueia pedidos da Rede até decisão da Matriz. Após entrar de novo, selecionar a unidade e completar o cadastro, a área, os horários e o estoque. Em **Rede → Parceiros → Analisar filiais**, o proprietário da Matriz pode devolver com motivo ou aprovar quando as verificações passarem. Reavaliar os requisitos antes de reativar uma filial pausada.
+- Provas em banco descartável com três lojas, salário, benefícios e comissões identificadas pela origem. Um título de R$ 5.300, saldo R$ 4.800 após R$ 500, sem duplicação em repetição e fechamento concorrente. Venda local da filial pendente liberada. Pedido da Rede impedido antes da aprovação e uma cobrança por empresa. Na versão local, 4.245 testes unitários, tipos, compilação, paridade das 642 rotas e testes visuais em navegador passaram.
+- As migrações 0316 e 0317 dependem das 0313 a 0315. Conferir as assinaturas e o estado do banco antes e depois. A criação dessas estruturas não cadastra contratos nem ativa filiais. Preservar as telas antigas enquanto houver função sem equivalente e até a conferência do piloto.
+
 ## Revisão 15 · Provas e publicação de 14 de dezembro de 2026
 
 A conferência do existente continua obrigatória em cada entrega. Os resultados abaixo separam o que já entrou em produção das mudanças da branch.
@@ -94,7 +103,7 @@ Revisão 10, 13 de dezembro de 2026. A versão online de referência antes da pu
 | C1. Início | Corrigido | Uma regra futura só gera crédito a partir da vigência. |
 | C2. Término | Corrigido | O crédito continua até a suspensão e volta na reativação agendada. |
 
-## Seis frentes do plano atual
+## Histórico das seis frentes na revisão 10
 
 1. **Operação e privacidade.** Publicar as duas correções e acompanhar a próxima entrada real do Chatwoot. Às 20h24 de 13/12, Chatwoot e Farejador registravam quatro entradas em 07/12 e nenhuma posterior. Os 26 eventos do período estavam sem pendências ou falhas. O último evento chegou em 07/12 às 18h28, horário de Brasília. O aviso de inatividade continua. Não houve envio de mensagem de teste para clientes.
 2. **Login único.** Publicar a versão após a migração e testar entrada, troca, expiração, ativação, recuperação, saída, atalhos e retorno Dot online.

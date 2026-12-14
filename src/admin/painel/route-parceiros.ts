@@ -89,6 +89,9 @@ export async function registerPainelParceiros(fastify: FastifyInstance): Promise
       const result = await setPartnerUnitNetworkOrders(
         env.FAREJADOR_ENV, params.data.partnerUnitId, body.data.accepts_network_orders, operatorLabel(request),
       );
+      if (result.reason === 'branch_approval_required' || result.reason === 'branch_not_ready') {
+        return reply.status(409).send({ error:result.reason, blockers:result.blockers });
+      }
       if (!result.updated) return reply.status(404).send({ error: 'partner_not_found' });
       return reply.status(200).send({
         updated: true,

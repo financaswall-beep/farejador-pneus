@@ -36,6 +36,7 @@ export function mapWriteError(err: unknown): { status: number; error: string } {
     return { status: 500, error: 'internal_server_error' };
   }
 
+  if (err.message === 'branch_approval_required') return { status: 409, error: err.message };
   if (['sale_plan_invalid','sale_plan_dates_invalid','sale_plan_total_mismatch'].includes(err.message))
     return { status: 400, error: err.message };
   if (['sale_plan_finance_required','sale_plan_in_transit','sale_installment_changed'].includes(err.message))

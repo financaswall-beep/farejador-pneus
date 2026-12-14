@@ -115,6 +115,11 @@ export async function registerManualOrder(
         [input.unit_id, environment],
       );
       if (!unit.rows[0]) throw new Error('manual_order_unit_not_found');
+      const branch = await client.query(
+        `SELECT pu.accepts_network_orders AND b.status='approved' AND b.partner_id=pu.partner_id AS enabled FROM network.partner_units pu
+           JOIN network.partner_branch_requests b ON b.environment=pu.environment AND b.partner_unit_id=pu.id
+          WHERE pu.environment=$1 AND pu.unit_id=$2 FOR SHARE OF pu`, [environment,input.unit_id]);
+      if (branch.rows[0]?.enabled === false) throw new Error('branch_approval_required');
     }
     const result = await client.query<{ order_id: string }>(
       `SELECT commerce.register_manual_order(

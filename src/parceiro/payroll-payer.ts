@@ -1,8 +1,8 @@
 import type { PoolClient } from 'pg';
 import type { PartnerContext } from './auth.js';
 
-// Até haver um contrato independente do acesso, uma segunda remuneração fixa
-// simultânea dentro da mesma empresa é ambígua. Recusar a gravação, sem escolher
+// Um contrato compartilhado continua reservando a pagadora mesmo sem login.
+// Fixos concorrentes na mesma empresa são ambíguos. Recusar a gravação, sem escolher
 // uma pagadora, expor dados de outra unidade ou reescrever folhas já fechadas.
 export async function checkPayrollPayer(client: PoolClient, ctx: PartnerContext, tokenId: string) {
   const identity = await client.query<{ person_id: string; partner_id: string }>(
@@ -54,6 +54,11 @@ export async function checkPayrollPayer(client: PoolClient, ctx: PartnerContext,
            t.environment,t.partner_unit_id,t.id,month_start) comp
         WHERE (t.revoked_at AT TIME ZONE 'America/Sao_Paulo')::date>=month_start
           AND (comp.monthly_salary>0 OR comp.benefit_amount>0)
+       UNION ALL
+       SELECT c.payer_token_id,daterange(c.starts_on,c.ends_on,'[]')
+         FROM network.partner_staff_contracts c CROSS JOIN calendar
+        WHERE c.environment=$1 AND c.person_id=$2 AND c.partner_id=$3
+          AND c.cancelled_at IS NULL AND (c.ends_on IS NULL OR c.ends_on>=month_start)
        UNION ALL
        SELECT t.id,daterange(p.competence_month,(p.competence_month+interval '1 month')::date,'[)')
          FROM members t CROSS JOIN calendar

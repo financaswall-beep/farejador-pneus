@@ -25,6 +25,7 @@ import { registerAdminLoginRoute } from '../admin/login.route.js';
 import { registerDotRoutes } from '../admin/dot/route.js';
 import { registerPublicLegalRoutes } from '../public/legal.route.js';
 import { registerGoogleContactRoutes } from '../public/google-contact.route.js';
+import { registerPartnerBranchRoutes } from '../network/partner-branches.route.js';
 import { registerMunicipalityCatalogRoute } from '../network/municipality-catalog.route.js';
 
 export async function registerRoutes(fastify: FastifyInstance): Promise<void> {
@@ -38,6 +39,7 @@ export async function registerRoutes(fastify: FastifyInstance): Promise<void> {
   await registerPublicLegalRoutes(fastify);
   await registerGoogleContactRoutes(fastify);
   await registerMunicipalityCatalogRoute(fastify);
+  registerPartnerBranchRoutes(fastify);
   await registerPainelRoute(fastify);
   await registerParceiroRoute(fastify);
   registerPartnerOperationStockRoutes(fastify);

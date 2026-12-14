@@ -129,7 +129,7 @@
       sessions: ['Encerrar sessões', 'Será necessário entrar novamente. As permissões ficam iguais.', '/encerrar-sessoes', { method: 'POST' }],
       access: [suspended ? 'Suspender acesso' : 'Liberar acesso', 'Só o acesso nesta loja muda. Contrato e salário ficam iguais.',
         '/acesso', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ suspended }) }],
-      end: ['Desligar da unidade', 'Encerra o período de trabalho e o acesso nesta loja. Para uma pausa, escolha Suspender acesso.', '', { method: 'DELETE' }],
+      end: ['Desligar da unidade', 'Encerra o período de trabalho e o acesso nesta loja. Para uma pausa, escolha Suspender acesso. Se houver contrato compartilhado, a folha continua até o dono encerrá-lo na aba Contratos do painel moderno.', '', { method: 'DELETE' }],
     }[action];
     const page = S().screen(label + '?', () => detail(row));
     page.appendChild(U.node('h4', name(row)));
