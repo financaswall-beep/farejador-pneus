@@ -52,7 +52,7 @@ export async function registerRoutes(fastify: FastifyInstance): Promise<void> {
   registerPartnerOperationTeamRoutes(fastify);
   registerPartnerOperationNotificationRoutes(fastify);
   registerPartnerStockConfirmationRoutes(fastify);
-  // Porta única de login (/login) — 0095. Aditiva: o login por slug continua.
+  // A autenticação por senha começa em /login para todos os perfis.
   await registerLoginGlobalRoute(fastify);
   // Operação da Loja (/operacao) — Matriz e parceiros; URLs antigas redirecionam.
   await registerCaixaRoute(fastify);

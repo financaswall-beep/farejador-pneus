@@ -2,6 +2,7 @@ import type { Pool } from 'pg';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   authenticatePanelAccess,
+  selectUnitChannels,
   authenticateOperation,
   listOperationWorkplaces,
   publicOperationWorkplace,
@@ -224,5 +225,20 @@ describe('resolução segura do local da Operação da Loja', () => {
 
     expect(result?.workplaces.map((workplace) => workplace.id))
       .toEqual(['partner:rio-do-ouro']);
+  });
+});
+
+describe('compatibilidade da entrada única com o caixa exclusivo da Matriz', () => {
+  it.each(['vendedor', 'entregador', 'colaborador'])('preserva a regra para %s sem abrir a operação das lojas', async job => {
+    const query = vi.fn()
+      .mockResolvedValueOnce({ rows: [{ collaborator_id: 'c1', job, work_area: 'sales', allow_entregas: true }] })
+      .mockResolvedValueOnce({ rows: [{
+        token_id: 't1', slug: 'loja', store_name: 'Loja', role: 'owner', display_name: 'Dono',
+      }] });
+    const workplaces = await listOperationWorkplaces('test', 'p1', { query } as unknown as Pool, 'unified');
+    const access = selectUnitChannels({ personId: 'p1', username: 'teste', workplaces }, false, 'operation', true);
+    expect(access?.workplaces.map(place => [place.kind, place.channel])).toEqual(
+      job === 'vendedor' ? [['matrix', 'operation'], ['partner', 'panel']] : [['partner', 'panel']],
+    );
   });
 });

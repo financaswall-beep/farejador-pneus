@@ -30,8 +30,16 @@ async function app() {
       validateMatrizAdminSession: vi.fn(),
     };
   });
+  vi.doMock('../../../src/parceiro/people.js', () => ({
+    withVerifiedLogin: async (_env: string, user: string, password: string, issue: (person: unknown) => unknown) => {
+      const account = await authenticate(user, password);
+      if (!account) return null;
+      listWorkplaces.mockResolvedValueOnce(account.workplaces);
+      return issue(account);
+    },
+  }));
   vi.doMock('../../../src/admin/caixa/operation-auth.js', () => ({
-    authenticatePanelAccess: authenticate,
+    selectUnitChannels: (account: unknown) => account,
     listOperationWorkplaces: listWorkplaces,
     publicOperationWorkplace: (workplace: Record<string, unknown>) => ({
       id: workplace.id, kind: workplace.kind, name: workplace.name, role: workplace.role,
@@ -63,7 +71,7 @@ describe('admin login route', () => {
   it('sets the opaque session only in an HttpOnly cookie', async () => {
     authenticate.mockResolvedValue({
       personId: 'p1', username: 'wallace.matriz', workplaces: [{
-        id: 'matrix', kind: 'matrix', name: 'Matriz', role: 'owner',
+        channel: 'panel', id: 'matrix', kind: 'matrix', name: 'Matriz', role: 'owner',
         collaboratorId: 'c1', modules: { vendas: true, estoque: true, entregas: true, financeiro: true },
       }],
     });
@@ -78,7 +86,7 @@ describe('admin login route', () => {
     const fastify = await app();
     const response = await fastify.inject({
       method: 'POST', url: '/admin/api/auth/login',
-      payload: { username: 'wallace.matriz', password: 'uma-senha-forte-123' },
+      payload: { entry: 'unified', username: 'wallace.matriz', password: 'uma-senha-forte-123' },
     });
     await fastify.close();
 
@@ -97,7 +105,7 @@ describe('admin login route', () => {
   it('issues ps_ for a partner without creating a matrix cookie', async () => {
     authenticate.mockResolvedValue({
       personId: 'p2', username: 'parceiro', workplaces: [{
-        id: 'partner:rio-do-ouro', kind: 'partner', name: 'Rio do Ouro', role: 'owner',
+        channel: 'panel', id: 'partner:rio-do-ouro', kind: 'partner', name: 'Rio do Ouro', role: 'owner',
         slug: 'rio-do-ouro', tokenId: 'token-2', displayName: 'Dono',
         modernPanelEnabled: true,
         modules: { vendas: true, estoque: true, entregas: true, financeiro: true },
@@ -109,7 +117,7 @@ describe('admin login route', () => {
     const fastify = await app();
     const response = await fastify.inject({
       method: 'POST', url: '/admin/api/auth/login',
-      payload: { username: 'parceiro', password: 'uma-senha-forte-123' },
+      payload: { entry: 'unified', username: 'parceiro', password: 'uma-senha-forte-123' },
     });
     await fastify.close();
 
@@ -121,6 +129,21 @@ describe('admin login route', () => {
     });
     expect(response.headers['set-cookie']).toContain('Max-Age=0');
     expect(mintAdmin).not.toHaveBeenCalled();
+  });
+
+  it('recusa o formato antigo da Central e a escolha sem sessão, sem validar senha', async () => {
+    const fastify = await app();
+    const url = '/admin/api/auth/login';
+    const payload = { username: 'exemplo', password: 'senha-de-teste' };
+    const legacy = await fastify.inject({ method: 'POST', url, payload });
+    const choice = await fastify.inject({ method: 'POST', url: url + '/escolher', payload });
+    await fastify.close();
+    expect(legacy.statusCode).toBe(401);
+    expect(legacy.headers['set-cookie']).toBeUndefined();
+    expect(choice.statusCode).toBe(410);
+    expect(choice.headers.location).toBeUndefined();
+    expect(choice.json()).toEqual({ error: 'login_retired', login: '/login' });
+    expect(authenticate).not.toHaveBeenCalled();
   });
 
   it('reports whether first-owner bootstrap is required without exposing details', async () => {

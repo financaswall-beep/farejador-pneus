@@ -30,15 +30,15 @@ import {
 } from './session.js';
 import { mintPartnerSession } from '../parceiro/queries.js';
 import {
-  authenticatePanelAccess,
-  authenticateUnifiedAccess,
+  selectUnitChannels,
   listOperationWorkplaces,
   publicOperationWorkplace,
-  resolveTicketWorkplace,
   type OperationWorkplace,
 } from './caixa/operation-auth.js';
-import { consumePanelLoginTicket, newPanelLoginTicket } from './panel-login-ticket.js';
+import { withVerifiedLogin } from '../parceiro/people.js';
+import { retiredLogin } from '../parceiro/route-login.js';
 import { issueOperationSession } from './caixa/route-operation-login.js';
+import { registerAccountRecoveryRoutes } from './account-recovery.js';
 import { matrixPanelModules } from './panel-modules.js';
 
 const LOGIN_WINDOW_MS = 5 * 60 * 1000;
@@ -50,14 +50,9 @@ const usernameField = z.string().trim().min(3).max(60).regex(/^[a-zA-Z0-9._-]+$/
 const channelField = z.enum(['panel', 'operation']).optional();
 const loginSchema = z.object({
   username: usernameField, password: z.string().min(1).max(200),
-  entry: z.literal('unified').optional(),
+  entry: z.literal('unified'),
   preferred_channel: channelField,
   matrix_return: z.literal(true).optional(),
-});
-const workplaceSchema = z.object({
-  channel: channelField,
-  ticket: z.string().regex(/^pt_[a-f0-9]{64}$/),
-  workplace_id: z.string().min(1).max(100).regex(/^(matrix|partner:[a-z0-9-]+)$/),
 });
 const bootstrapSchema = z.object({
   display_name: z.string().trim().min(2).max(120),
@@ -98,7 +93,8 @@ async function prepareSession(
   client?: PoolClient, until?: number,
 ) {
   if (workplace.channel === 'operation') {
-    if (!env.OPERACAO_LOJA_PORTAL) return null;
+    if (!env.OPERACAO_LOJA_PORTAL && !(env.MATRIZ_CAIXA_PORTAL &&
+      workplace.kind === 'matrix' && workplace.matrixSales)) return null;
     const session = await issueOperationSession(env.FAREJADOR_ENV, personId, username, workplace, client, until);
     if (!session) return null;
     return { credential: session.session_token, body: { ...session, channel: workplace.channel } };
@@ -135,6 +131,7 @@ function publishSession(
 
 export async function registerAdminLoginRoute(fastify: FastifyInstance): Promise<void> {
   registerUnitRoutes(fastify, prepareSession, publishSession);
+  registerAccountRecoveryRoutes(fastify);
   fastify.get('/admin/api/auth/status', async (_request, reply) => {
     reply.header('Cache-Control', 'no-store');
     return reply.status(200).send({ bootstrap_required: !(await hasMatrizOwner()) });
@@ -186,13 +183,23 @@ export async function registerAdminLoginRoute(fastify: FastifyInstance): Promise
     const userKey = `admin-login:user:${parsed.data.username.toLowerCase()}`;
     if (rateLimitBlocked(userKey, LOGIN_MAX_PER_USER)) return tooMany(reply, userKey);
 
-    const { username, password, entry } = parsed.data;
-    const result = entry === 'unified'
-      ? await authenticateUnifiedAccess(
-        env.FAREJADOR_ENV, username, password, env.OPERACAO_LOJA_PORTAL, parsed.data.preferred_channel,
-      )
-      : await authenticatePanelAccess(env.FAREJADOR_ENV, username, password);
-    if (!result) {
+    const { username, password, preferred_channel } = parsed.data;
+    const preferred = preferred_channel ?? 'panel';
+    const login = await withVerifiedLogin(env.FAREJADOR_ENV, username, password, async (person, db) => {
+      const workplaces = await listOperationWorkplaces(env.FAREJADOR_ENV, person.personId, db, 'unified');
+      const result = selectUnitChannels(
+        { ...person, workplaces }, env.OPERACAO_LOJA_PORTAL, preferred, env.MATRIZ_CAIXA_PORTAL,
+      );
+      if (!result) return null;
+      const unit = await lastUnit(result, parsed.data.matrix_return === true, db);
+      const session = await prepareSession(result.personId, result.username, unit, db);
+      if (!session) return null;
+      const access = result.workplaces.length > 1
+        ? unitAccess(session.credential, result.personId, unit, preferred)
+        : undefined;
+      return { session, access };
+    });
+    if (!login) {
       const ipExceeded = rateLimitHit(ipKey, LOGIN_MAX_PER_IP, LOGIN_WINDOW_MS);
       const userExceeded = rateLimitHit(userKey, LOGIN_MAX_PER_USER, LOGIN_WINDOW_MS);
       if (ipExceeded || userExceeded) return tooMany(reply, userExceeded ? userKey : ipKey);
@@ -202,47 +209,10 @@ export async function registerAdminLoginRoute(fastify: FastifyInstance): Promise
     rateLimitClear(ipKey);
     rateLimitClear(userKey);
     rateLimitClear(`admin-auth:${request.ip}`);
-    if (entry === 'unified' || result.workplaces.length === 1) {
-      const unit = await lastUnit(result, parsed.data.matrix_return === true);
-      const session = await prepareSession(result.personId, result.username, unit);
-      if (!session) return reply.status(401).send({ error: 'invalid_credentials' });
-      const access = result.workplaces.length > 1
-        ? unitAccess(session.credential, result.personId, unit, parsed.data.preferred_channel ?? 'panel')
-        : undefined;
-      return publishSession(reply, session, access);
-    }
-    clearSessionCookie(reply);
-    return reply.status(200).send({
-      mode: 'choose',
-      ticket: newPanelLoginTicket(
-        env.FAREJADOR_ENV, result.personId, result.username, result.workplaces,
-      ),
-      workplaces: result.workplaces.map(publicOperationWorkplace),
-    });
+    return publishSession(reply, login.session, login.access);
   });
 
-  fastify.post('/admin/api/auth/login/escolher', async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    const ipKey = `admin-login:ip:${request.ip}`;
-    if (rateLimitBlocked(ipKey, LOGIN_MAX_PER_IP)) return tooMany(reply, ipKey);
-    const parsed = workplaceSchema.safeParse(request.body ?? {});
-    if (!parsed.success) return reply.status(401).send({ error: 'ticket_invalid' });
-    const ticket = consumePanelLoginTicket(parsed.data.ticket);
-    if (!ticket || ticket.environment !== env.FAREJADOR_ENV) {
-      return reply.status(401).send({ error: 'ticket_invalid' });
-    }
-    // Um ticket da Central antiga (sem canal) jamais abre uma sessão do app.
-    const { channel, workplace_id } = parsed.data;
-    const workplaces = ticket.workplaces.filter(place => place.channel === channel);
-    const workplace = await resolveTicketWorkplace(
-      env.FAREJADOR_ENV, { personId: ticket.personId, workplaces }, workplace_id, channel ?? 'panel',
-    );
-    if (!workplace) return reply.status(401).send({ error: 'ticket_invalid' });
-    const session = await prepareSession(ticket.personId, ticket.username, workplace);
-    if (!session) return reply.status(401).send({ error: 'ticket_invalid' });
-    rateLimitClear(ipKey);
-    return publishSession(reply, session);
-  });
+  fastify.post('/admin/api/auth/login/escolher', retiredLogin);
 
   fastify.get('/admin/api/auth/me', { preHandler: requireAdminAuth }, async (request: AdminAuthedRequest, reply) => {
     reply.header('Cache-Control', 'no-store');

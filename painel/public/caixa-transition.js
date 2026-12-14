@@ -16,9 +16,6 @@
   function finish() {
     cover.hidden = true;
     shell.inert = false;
-    if (!document.getElementById('login-view').classList.contains('hidden')) {
-      document.getElementById('caixa-username').focus({ preventScroll: true });
-    }
   }
 
   const Caixa = window.Caixa = window.Caixa || {};

@@ -6,10 +6,7 @@ import { buildRestrictedConnectionString, startPostgres, stopPostgres, type Inte
 
 describe('Entrada por pessoa e escolha de unidade', () => {
   const app = Fastify();
-  const portal = '/api/login';
   const central = '/admin/api/auth/login';
-  const caixa = '/api/caixa/login';
-  const routes = [portal, central, caixa];
   const password = 'senha-teste-2026';
   let db: IntegrationDb;
   let first: PartnerFixture;
@@ -73,107 +70,24 @@ describe('Entrada por pessoa e escolha de unidade', () => {
     return id;
   }
 
-  async function ticketFor(url: string, username: string) {
-    const response = await post(url, { username, password });
-    expect(response.statusCode, url).toBe(200);
-    const body = response.json();
-    expect(body).toMatchObject({ mode: 'choose', ticket: expect.any(String) });
-    expect(body).not.toHaveProperty('session_token');
-    expect(url === portal ? body.stores : body.workplaces).toHaveLength(2);
-    return { url, ticket: body.ticket as string };
-  }
-
-  function chooseSecond({ url, ticket }: { url: string; ticket: string }) {
-    return post(url + '/escolher', url === portal
-      ? { ticket, slug: second.slug } : { ticket, workplace_id: 'partner:' + second.slug });
-  }
-
-  it.each(['clientes', 'pedidos'])('permite só %s no portal e na Central, sem liberar a Operação', async screen => {
+  it.each(['clientes', 'pedidos'])('abre somente o painel para %s inclusive no celular', async screen => {
     const username = 'web.' + screen;
     await employee(username, { [screen]: true });
-    for (const url of [portal, central]) {
-      const response = await post(url, { username, password });
-      expect(response.statusCode, url).toBe(200);
-      expect(response.json()).toMatchObject({ mode: 'direct', slug: first.slug, session_token: expect.stringMatching(/^ps_/) });
-      if (url === central) {
-        expect(response.json()).toMatchObject({ scope: 'partner', modules: { vendas: false, [screen]: true } });
-      }
+    for (const preferred_channel of ['panel', 'operation']) {
+      const response = await post(central, { username, password, preferred_channel, entry: 'unified' });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({ scope: 'partner', mode: 'direct', channel: 'panel', slug: first.slug,
+        session_token: expect.stringMatching(/^ps_/), modules: { vendas: false, [screen]: true } });
     }
-    const denied = await post(caixa, { username, password });
-    expect(denied.statusCode).toBe(401);
-    expect(denied.json()).toEqual({ error: 'invalid_credentials' });
   });
 
-  it('nega os três caminhos para um vínculo sem nenhuma tela', async () => {
+  it('nega um vínculo sem nenhuma tela nos dois canais', async () => {
     const username = 'sem.telas';
     await employee(username, {});
-    for (const url of routes) {
-      const denied = await post(url, { username, password });
-      expect(denied.statusCode, url).toBe(401);
+    for (const preferred_channel of ['panel', 'operation']) {
+      const denied = await post(central, { username, password, preferred_channel, entry: 'unified' });
+      expect(denied.statusCode).toBe(401);
       expect(denied.json()).toEqual({ error: 'invalid_credentials' });
-    }
-  });
-
-  it('recalcula os módulos na escolha e consome cada ticket uma única vez', async () => {
-    const username = 'troca.perfil';
-    await employee(username, { vendas: true });
-    const id = await linkSecondUnit(username);
-    const tickets = await Promise.all(routes.map(url => ticketFor(url, username)));
-    await queries.upsertPartnerTokenPermissions(second.ctx, id, { estoque: true, minhas_vendas: false }, db.pool);
-    for (const entry of tickets) {
-      const response = await chooseSecond(entry);
-      expect(response.statusCode, entry.url).toBe(200);
-      expect(response.json()).toMatchObject({ slug: second.slug, session_token: expect.stringMatching(/^ps_/) });
-      if (entry.url !== portal) expect(response.json().modules).toMatchObject({ vendas: false, estoque: true });
-      expect((await chooseSecond(entry)).statusCode).toBe(401);
-    }
-  });
-
-  it.each(['retirada', 'substituicao'])('recusa ticket antigo após %s de acesso à segunda loja', async change => {
-    const username = 'acesso.' + change;
-    await employee(username, { vendas: true });
-    const id = await linkSecondUnit(username);
-    const tickets = await Promise.all(routes.map(url => ticketFor(url, username)));
-    if (change === 'retirada') {
-      await queries.upsertPartnerTokenPermissions(second.ctx, id, { vendas: false, minhas_vendas: false }, db.pool);
-    } else {
-      await db.pool.query("UPDATE network.partner_access_tokens SET revoked_at=now() WHERE environment='test' AND id=$1", [id]);
-      // Mesmo usuário e slug, porém o novo vínculo nunca foi oferecido pelo ticket.
-      expect(await linkSecondUnit(username)).not.toBe(id);
-    }
-    for (const entry of tickets) {
-      const response = await chooseSecond(entry);
-      expect(response.statusCode, entry.url).toBe(401);
-      expect(response.json()).toEqual({ error: 'ticket_invalid' });
-    }
-  });
-
-  it.each(['pessoa', 'unidade', 'papel'])('recusa uma escolha antiga após mudança de %s', async change => {
-    const username = 'mudanca.' + change;
-    await employee(username, { vendas: true });
-    const id = await linkSecondUnit(username);
-    const tickets = await Promise.all(routes.map(url => ticketFor(url, username)));
-    if (change === 'pessoa') {
-      await db.pool.query(`UPDATE network.partner_people SET revoked_at=now()
-        WHERE environment='test' AND username=$1`, [username]);
-    } else if (change === 'unidade') {
-      await db.pool.query(`UPDATE network.partner_units SET deleted_at=now()
-        WHERE environment='test' AND id=$1`, [second.ctx.partnerUnitId]);
-    } else {
-      await db.pool.query(`UPDATE network.partner_access_tokens SET role='owner'
-        WHERE environment='test' AND id=$1`, [id]);
-    }
-    try {
-      for (const ticket of tickets) {
-        const response = await chooseSecond(ticket);
-        expect(response.statusCode, ticket.url).toBe(401);
-        expect(response.json()).toEqual({ error: 'ticket_invalid' });
-      }
-    } finally {
-      if (change === 'unidade') {
-        await db.pool.query(`UPDATE network.partner_units SET deleted_at=NULL
-          WHERE environment='test' AND id=$1`, [second.ctx.partnerUnitId]);
-      }
     }
   });
 
@@ -191,15 +105,15 @@ describe('Entrada por pessoa e escolha de unidade', () => {
        allow_resumo,allow_bot,allow_retiradas,allow_clientes,allow_compras,allow_estoque,
        allow_logistica,allow_rede,allow_marketing,allow_colaboradores,allow_catalogo)
       VALUES ($1,'test',false,false,false,false,false,false,true,false,false,false,false,false,false,false)`, [id]);
-    const response = await post(central, { username, password });
+    const response = await post(central, { username, password, entry: 'unified', preferred_channel: 'operation' });
     expect(response.json()).toMatchObject({ scope: 'matrix', modules: ['clientes'] });
-    expect((await post(caixa, { username, password })).statusCode).toBe(401);
+    expect(response.json().channel).toBe('panel');
     await db.pool.query(`UPDATE network.matriz_collaborator_operation_permissions SET allow_clientes=false
       WHERE environment='test' AND collaborator_id=$1`, [id]);
-    expect((await post(central, { username, password })).statusCode).toBe(401);
+    expect((await post(central, { username, password, entry: 'unified' })).statusCode).toBe(401);
   });
 
-  it('mantém o dono no portal da loja e permite escolher a Matriz na Central', async () => {
+  it('prioriza a Matriz na primeira entrada do dono com os dois vínculos', async () => {
     const username = 'dono.matriz';
     await queries.setOwnPartnerCredentials(first.ctx, username, password, true);
     await db.pool.query(`
@@ -207,10 +121,8 @@ describe('Entrada por pessoa e escolha de unidade', () => {
         (environment,person_id,display_name,job,job_title,work_area,panel_role)
       SELECT environment,person_id,'Gestor','colaborador','Gestor','administrative','admin'
         FROM network.partner_access_tokens WHERE environment='test' AND id=$1`, [first.tokenId]);
-    const partner = await post(portal, { username, password });
-    expect(partner.json()).toMatchObject({ mode: 'direct', slug: first.slug, session_token: expect.stringMatching(/^ps_/) });
-    const { ticket } = await ticketFor(central, username);
-    const matrix = await post(central + '/escolher', { ticket, workplace_id: 'matrix' });
+    const matrix = await post(central, { username, password, entry: 'unified' });
+    expect(matrix.json()).toHaveProperty('unit_access');
     expect(matrix.statusCode).toBe(200);
     expect(matrix.json()).toMatchObject({ mode: 'direct', scope: 'matrix' });
     expect(matrix.json()).not.toHaveProperty('session_token');
@@ -224,10 +136,6 @@ describe('Entrada por pessoa e escolha de unidade', () => {
       return post(central, {
         username, password, entry: 'unified', ...(preferredChannel && { preferred_channel: preferredChannel }),
       });
-    }
-
-    function choose(ticket: string, workplace_id: string, channel: Channel) {
-      return post(central + '/escolher', { ticket, workplace_id, channel });
     }
 
     const unitRoute = '/admin/api/auth/unidades';
@@ -322,12 +230,21 @@ describe('Entrada por pessoa e escolha de unidade', () => {
       expect(session?.modules).toEqual(expected);
     });
 
-    it('não transforma uma escolha antiga da Central em login do aplicativo', async () => {
-      const username = 'unico.antigo';
-      await employee(username, { vendas: true });
-      await linkSecondUnit(username);
-      const { ticket } = await ticketFor(central, username);
-      expect((await choose(ticket, 'partner:' + second.slug, 'operation')).statusCode).toBe(401);
+    it('recalcula os módulos da loja ao trocar e recusa destino excluído ou conta suspensa', async () => {
+      const { session, target, token } = await twoStores('unico.modulos');
+      await queries.upsertPartnerTokenPermissions(second.ctx, token, { estoque: true, minhas_vendas: false }, db.pool);
+      const response = await requestUnits(session, target);
+      expect(response.json()).toMatchObject({ slug: second.slug, modules: { vendas: false, estoque: true } });
+      expect((await requestUnits(session, target)).statusCode).toBe(401);
+      const prev = await twoStores('unico.suspenso');
+      try {
+        await db.pool.query("UPDATE network.partner_units SET deleted_at=now() WHERE environment='test' AND id=$1", [second.partnerUnitId]);
+        expect((await requestUnits(prev.session, prev.target)).statusCode).toBe(403);
+      } finally {
+        await db.pool.query("UPDATE network.partner_units SET deleted_at=NULL WHERE environment='test' AND id=$1", [second.partnerUnitId]);
+      }
+      await db.pool.query("UPDATE network.partner_people SET revoked_at=now() WHERE environment='test' AND username='unico.suspenso'");
+      expect((await requestUnits(prev.session, prev.target)).statusCode).toBe(401);
     });
 
     it('abre somente a Operação para o vendedor da Matriz sem acesso à Central', async () => {
@@ -365,6 +282,18 @@ describe('Entrada por pessoa e escolha de unidade', () => {
         session_token: expect.stringMatching(/^ps_/), modules: { vendas: true },
       });
       expect(response.json()).not.toHaveProperty('ticket');
+    });
+
+    it('direciona o entregador da Matriz ao app com acesso só a entregas', async () => {
+      const username = 'unico.entregador';
+      await matrixSeller(username, null);
+      await db.pool.query(`UPDATE network.matriz_collaborators SET job='entregador', work_area='delivery', job_title='Entregador'
+        WHERE environment='test' AND person_id IN
+        (SELECT id FROM network.partner_people WHERE environment='test' AND username=$1)`, [username]);
+      const response = await login(username, 'panel');
+      expect(response.json()).toMatchObject({ scope: 'matrix', role: 'entregador', channel: 'operation',
+        modules: { vendas: false, financeiro: false, estoque: false, entregas: true } });
+      expect(response.headers['set-cookie'] ?? '').not.toContain('ms_');
     });
 
     it('ignora a preferência pelo app quando a operação está desativada', async () => {
@@ -494,10 +423,9 @@ describe('Entrada por pessoa e escolha de unidade', () => {
       const { session: bia } = await twoStores('unico.bia');
       expect((await requestUnits({ ...bia, unit_access: ana.unit_access })).statusCode).toBe(401);
       expect((await requestUnits(bia, target)).statusCode).toBe(403);
-      const { ticket } = await ticketFor(central, 'unico.ana');
-      const legacy = await post(central + '/escolher', { ticket, workplace_id: firstId() });
+      // Uma sessão válida da mesma conta sem a prova desta entrada não pode trocar de loja.
+      const legacy = await login('unico.ana');
       expect(legacy.statusCode).toBe(200);
-      expect(legacy.json()).not.toHaveProperty('unit_access');
       const headers = { ...ana.headers, authorization: 'Bearer ' + legacy.json().session_token };
       expect((await requestUnits({ ...ana, headers })).statusCode).toBe(401);
       const missing = await app.inject({

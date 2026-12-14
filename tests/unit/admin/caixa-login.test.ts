@@ -59,25 +59,19 @@ const salesQueries = readFileSync(resolve('src/admin/caixa/my-sales.ts'), 'utf8'
 const appRoutes = readFileSync(resolve('src/app/routes.ts'), 'utf8');
 
 describe('login mobile da Operação da Loja', () => {
-  it('preserva a identidade 2W e apresenta os três módulos operacionais', () => {
-    expect(html).toContain('2W PNEUS');
-    expect(html).toContain('Operação da Loja');
-    expect(html).toContain('Venda, estoque e entregas em um só lugar');
-    expect(html).toContain('Pronto para começar');
-    expect(html).toContain('Seu acesso e sua unidade serão identificados pelo login');
-    expect(html).toContain('ENTRAR NA OPERAÇÃO');
-    expect(html).toContain('Cada funcionário entra com sua própria conta.');
-    expect(html).not.toContain('modo=painel');
-    expect(html).not.toContain('Sou administrador da loja');
+  it('preserva a Operação autenticada e elimina o formulário de senha antigo', () => {
+    expect(html).toContain('Operação da Loja 2W Pneus');
     expect(html).toContain('Vendas');
     expect(html).toContain('Estoque');
     expect(html).toContain('Entregas');
+    expect(html).not.toContain('id="caixa-login-form"');
+    expect(html).not.toContain('id="caixa-password"');
+    expect(html).not.toContain('autocomplete="username"');
+    expect(html).not.toContain('Manter conectado neste aparelho');
+    expect(html).not.toContain('modo=painel');
+    expect(html).not.toContain('Sou administrador da loja');
     expect(html).not.toContain('Farejador');
-    expect(css).toContain('.cash-status');
-    expect(css).toContain('.operation-modules');
-    expect(css).toContain("url('/operacao/hero-atendente-v1.webp')");
-    expect(staticRoute).toContain("'/operacao/hero-atendente-v1.webp'");
-    expect(staticRoute).toContain("'assets/caixa-login-atendente-v1.webp'");
+    expect(css).not.toContain('.workplace-chooser');
     expect(staticRoute).toContain("'/operacao/catalog-tire.webp'");
     expect(staticRoute).toContain("'assets/catalog-tire.webp'");
     expect(css).toContain("url('/operacao/vendas-hero.webp')");
@@ -85,13 +79,11 @@ describe('login mobile da Operação da Loja', () => {
     expect(staticRoute).toContain("'assets/vendas-hero.webp'");
   });
 
-  it('mantém o formulário acessível e permite escolher a persistência da sessão', () => {
-    expect(html).toContain('aria-labelledby="login-heading"');
-    expect(html).toContain('autocomplete="username"');
-    expect(html).toContain('autocomplete="current-password"');
-    expect(html).toContain('Manter conectado neste aparelho');
-    expect(script).toContain('localStorage');
-    expect(script).toContain('sessionStorage');
+  it('mantém a sessão nova apenas na aba e reconhece a sessão salva anteriormente', () => {
+    expect(script).toContain('const storage = sessionStorage;');
+    expect(script).toContain('sessionStorage.getItem(keys.token) || localStorage.getItem(keys.token)');
+    expect(script).not.toContain("fetch('/api/caixa/login");
+    expect(script).toContain("'/login?operacao=1'");
   });
 
   it('serve a porta e a API separadas do admin e da logística', () => {
@@ -118,17 +110,16 @@ describe('login mobile da Operação da Loja', () => {
     expect(appRoutes).not.toContain('registerEntregadorRoute');
   });
 
-  it('resolve Matriz ou parceira no servidor e mostra escolha só para vários vínculos', () => {
-    expect(html).toContain('id="workplace-chooser"');
-    expect(html).toContain('Onde você vai trabalhar agora?');
-    expect(script).toContain("payload.mode === 'choose'");
+  it('recebe o vínculo do login comum e troca de unidade só com sessão validada', () => {
+    expect(html).not.toContain('id="workplace-chooser"');
+    expect(html).not.toContain('Onde você vai trabalhar agora?');
+    expect(script).toContain('window.FarejadorUnits.mount');
     expect(script).toContain("payload.scope === 'partner'");
-    expect(script).toContain("fetch('/api/caixa/login/escolher'");
     expect(script).toContain("'farejador_partner_token_' + payload.slug");
     expect(script).toContain("Caixa.operationPath('me', '/api/caixa/me')");
-    expect(route).toContain('authenticateOperation');
-    expect(route).toContain('newOperationLoginTicket');
-    expect(route).toContain('publicOperationWorkplace');
+    expect(route).not.toContain('authenticateOperation');
+    expect(route).not.toContain('newOperationLoginTicket');
+    expect(route).toContain('issueOperationSession');
     expect(queries).toContain('mintCaixaSessionForPerson');
   });
 

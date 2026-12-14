@@ -56,7 +56,7 @@
     const current = window.PAINEL_MODULES.catalogPhotos();
     Object.assign(current, { adminUser: { role: 'owner' }, isMatrixPanel: allowed,
       apiGet: async url => (await request(url)).json(), apiHeaders: () => ({ 'Content-Type': 'application/json' }),
-      adminUnauthorized: () => Caixa.showLogin('Sua sessão expirou.'),
+      adminUnauthorized: () => Caixa.showLogin(),
       catalogoConditionLabel: value => Caixa.operationCatalogUtils.conditionLabel(value),
       mcphRequest: async (url, options) => (await request(url, options)).json(), mcphImage: image });
     return current;

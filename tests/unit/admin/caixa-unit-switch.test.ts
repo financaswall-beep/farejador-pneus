@@ -144,13 +144,15 @@ describe('Troca de unidade dentro da Operação', () => {
     expect(sessionStorage.getItem('2w_caixa_token')).toBe('nova-sessao');
   });
 
-  it.each([true, false])('remove a autorização no logout e só volta ao login comum se veio dele (%s)', async unified => {
-    const { sessionStorage, byId, replace } = await boot(false, unified);
+  it.each([true, false])('remove a autorização e sempre volta ao login comum no logout (%s)', async unified => {
+    const { sessionStorage, byId, replace, Caixa, fetch } = await boot(false, unified);
     byId('caixa-logout').listeners.click!();
     await new Promise<void>(resolve => setImmediate(resolve));
+    expect(fetch).toHaveBeenCalledWith('/api/caixa/logout', expect.objectContaining({ method: 'POST' }));
     expect(sessionStorage.getItem(accessKey)).toBeNull();
     expect(sessionStorage.getItem(entryKey)).toBeNull();
-    if (unified) expect(replace).toHaveBeenCalledWith('/login');
-    else expect(replace).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem('2w_caixa_token')).toBeNull();
+    expect(replace).toHaveBeenCalledWith('/login');
+    expect(Caixa.unitTransition.show).toHaveBeenCalledBefore(replace);
   });
 });

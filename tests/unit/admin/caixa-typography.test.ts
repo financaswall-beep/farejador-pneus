@@ -7,7 +7,7 @@ const css = readFileSync(resolve('painel/public/caixa.css'), 'utf8');
 
 describe('legibilidade da Operação da Loja', () => {
   it('publica a folha com uma versão própria para invalidar o cache', () => {
-    expect(html).toContain('/operacao/caixa.css?v=20261026-alignment1');
+    expect(html).toContain('/operacao/caixa.css?v=20261213-login-unico');
   });
 
   it('define uma escala mínima compartilhada para textos operacionais', () => {
@@ -17,8 +17,8 @@ describe('legibilidade da Operação da Loja', () => {
     expect(css).toMatch(/--type-button:\s*15px/);
   });
 
-  it('aplica a escala no login, vendas, caixa, estoque e modais', () => {
-    expect(css).toMatch(/\.workplace-option small,[\s\S]*?font-size:\s*var\(--type-caption\)/);
+  it('aplica a escala em vendas, caixa, estoque e modais', () => {
+    expect(css).toMatch(/\.weekly-summary-head span,[\s\S]*?font-size:\s*var\(--type-caption\)/);
     expect(css).toMatch(/\.sale-details > p,[\s\S]*?font-size:\s*var\(--type-small\)/);
     expect(css).toMatch(/\.payment-methods button,[\s\S]*?font-size:\s*var\(--type-small\)/);
     expect(css).toMatch(/\.stock-search input\s*\{\s*font-size:\s*var\(--type-body\)/);
@@ -28,7 +28,7 @@ describe('legibilidade da Operação da Loja', () => {
   });
 
   it('mantém alvos principais confortáveis para toque', () => {
-    expect(css).toMatch(/\.chooser-back\s*\{\s*min-height:\s*44px/);
+    expect(css).toMatch(/\.account-modal-primary\s*\{\s*height:\s*50px/);
     expect(css).toMatch(/\.stock-detail-actions button\s*\{\s*min-height:\s*52px/);
     expect(css).toMatch(/\.bottom-nav button\s*\{\s*min-height:\s*56px/);
   });

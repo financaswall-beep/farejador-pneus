@@ -1,6 +1,6 @@
 import { createHmac, hkdfSync, timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import type { PoolClient } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
 import { pool } from '../persistence/db.js';
 import { env } from '../shared/config/env.js';
@@ -48,12 +48,12 @@ function option(access: string, place: OperationWorkplace, expires = Date.now() 
   return expires + '.' + sign('choice', access, binding(place), expires);
 }
 
-export async function lastUnit(result: OperationAuthResult, matrixReturn: boolean) {
+export async function lastUnit(result: OperationAuthResult, matrixReturn: boolean, db: Pick<Pool, 'query'> = pool) {
   const { workplaces, personId } = result;
   const matrix = workplaces.find(place => place.kind === 'matrix');
   if (workplaces.length === 1 || (matrixReturn && matrix)) return matrix ?? workplaces[0]!;
   // A auditoria serve só de preferência. Os vínculos ativos vêm da autenticação.
-  const last = await pool.query<{ id: string }>(
+  const last = await db.query<{ id: string }>(
     `SELECT payload_after->>'id' AS id FROM audit.events
       WHERE environment=$1 AND entity_table='network.partner_people' AND entity_id=$2
         AND domain='access' AND event_type='workplace.switched'
@@ -97,7 +97,7 @@ async function resolveOrigin(db: PoolClient, token: string, data: z.infer<typeof
   const all = await listOperationWorkplaces(env.FAREJADOR_ENV, row.person_id, db, 'unified');
   const account = selectUnitChannels({
     personId: row.person_id, username: row.username, workplaces: all,
-  }, env.OPERACAO_LOJA_PORTAL, preferred);
+  }, env.OPERACAO_LOJA_PORTAL, preferred, env.MATRIZ_CAIXA_PORTAL);
   const current = account?.workplaces.find(place => place.id === data.current_id);
   if (!account || !current || (current.kind === 'partner' && current.tokenId !== row.token_id)) return;
   if (!matches(data.unit_access, unitAccess(token, row.person_id, current, preferred, until))) return;

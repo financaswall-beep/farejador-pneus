@@ -11,7 +11,7 @@ describe('Meu perfil na operação do parceiro', () => {
   let other: PartnerFixture;
   let url: string;
   const initial = 'senha-inicial-teste';
-  const headers = (token: string) => ({ authorization: 'Bearer ' + token });
+  const headers = (token: string) => ({ authorization: 'Bearer ' + token, 'sec-fetch-site': 'same-origin' });
   const photos = new Map<string, Buffer>();
 
   beforeAll(async () => {
@@ -31,8 +31,8 @@ describe('Meu perfil na operação do parceiro', () => {
     const { registerParceiroRoute } = await import('../../src/parceiro/route.js');
     app = Fastify();
     await registerParceiroRoute(app);
-    const { registerCaixaOperationLoginRoutes } = await import('../../src/admin/caixa/route-operation-login.js');
-    registerCaixaOperationLoginRoutes(app, async () => {});
+    const { registerAdminLoginRoute } = await import('../../src/admin/login.route.js');
+    await registerAdminLoginRoute(app);
     await app.ready();
   }, 240_000);
 
@@ -48,10 +48,24 @@ describe('Meu perfil na operação do parceiro', () => {
 
   async function login(username: string, password = initial, slug = unit.slug) {
     const response = await app.inject({
-      method: 'POST', url: '/parceiro/' + slug + '/api/login', payload: { username, password },
+      method: 'POST', url: '/admin/api/auth/login',
+      payload: { username, password, entry: 'unified', preferred_channel: 'operation' },
     });
     expect(response.statusCode).toBe(200);
-    return response.json<{ session_token: string }>().session_token;
+    const session = response.json();
+    if (session.slug === slug) return session.session_token as string;
+    const auth = headers(session.session_token);
+    const request = { current_id: 'partner:' + session.slug, unit_access: session.unit_access };
+    const list = await app.inject({ method: 'POST', url: '/admin/api/auth/unidades', headers: auth, payload: request });
+    expect(list.statusCode).toBe(200);
+    const workplace_id = 'partner:' + slug;
+    const { choice } = list.json().workplaces.find((item: { id: string }) => item.id === workplace_id);
+    const changed = await app.inject({
+      method: 'POST', url: '/admin/api/auth/unidades/trocar', headers: auth,
+      payload: { ...request, workplace_id, choice },
+    });
+    expect(changed.json().slug).toBe(slug);
+    return changed.json<{ session_token: string }>().session_token;
   }
 
   async function employee(username: string) {
@@ -61,12 +75,24 @@ describe('Meu perfil na operação do parceiro', () => {
       batepapo: false, resumo: false, financeiro: false, compras: false, colaboradores: false, catalogo: false,
     }, db.pool, 'vendedor');
     const result = await app.inject({
-      url: '/api/caixa/login', method: 'POST', payload: { username, password: initial },
+      url: '/admin/api/auth/login', method: 'POST', payload: { username, password: initial, entry: 'unified', preferred_channel: 'operation' },
     });
     expect(result.statusCode).toBe(200);
     expect(result.json()).toMatchObject({ scope: 'partner', mode: 'direct', slug: unit.slug });
     return result.json<{ session_token: string }>().session_token;
   }
+
+  it('o POST por loja não emite mais uma sessão nem repassa as credenciais', async () => {
+    const active = await employee('ativopessoal');
+    for (const slug of [unit.slug, 'loja-inexistente']) {
+      const res = await app.inject({ method: 'POST', url: '/parceiro/' + slug + '/api/login',
+        payload: { username: 'ativopessoal', password: initial } });
+      expect(res.statusCode).toBe(410);
+      expect(res.headers.location).toBeUndefined();
+      expect(res.json()).toEqual({ error: 'login_retired', login: '/login' });
+    }
+    expect((await app.inject({ url, headers: headers(active) })).statusCode).toBe(200);
+  });
 
   it('exige sessão pessoal da própria unidade inclusive para a foto', async () => {
     const token = await employee('perfil');
@@ -144,9 +170,9 @@ describe('Meu perfil na operação do parceiro', () => {
     expect(secondPlace?.modules).toMatchObject({ minhas_vendas: true, vendas: false, faturamento: false });
     const sessionB = await login('senha', initial, other.slug);
     const choose = await app.inject({
-      url: '/api/caixa/login', method: 'POST', payload: { username: 'senha', password: initial },
+      url: '/admin/api/auth/login', method: 'POST', payload: { username: 'senha', password: initial, entry: 'unified' },
     });
-    expect(choose.json().mode).toBe('choose');
+    expect(choose.json()).toMatchObject({ mode: 'direct', unit_access: expect.any(String) });
     const { rows } = await db.pool.query("SELECT id FROM network.partner_people WHERE environment='test' AND username='senha'");
     const personId: string = rows[0].id;
     const portal = await import('../../src/parceiro/login-ticket.js');
@@ -164,8 +190,8 @@ describe('Meu perfil na operação do parceiro', () => {
     expect((await change('errada', next)).json()).toEqual({ error: 'invalid_current_password' });
     expect((await change(initial, next)).json()).toEqual({ ok: true });
     const stale = await app.inject({
-      url: '/api/caixa/login/escolher', method: 'POST',
-      payload: { ticket: choose.json().ticket, workplace_id: 'partner:' + other.slug },
+      url: '/admin/api/auth/unidades', method: 'POST', headers: headers(choose.json().session_token),
+      payload: { unit_access: choose.json().unit_access, current_id: 'partner:' + choose.json().slug },
     });
     expect(stale.statusCode).toBe(401);
     expect(portal.consumeLoginTicket(portalTicket)).toBeNull();

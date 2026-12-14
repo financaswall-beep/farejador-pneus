@@ -168,10 +168,7 @@
       });
       if (!current(owner)) return;
       if (password) {
-        C.clearSession();
-        C.elements.form.reset();
-        C.showLogin('Senha alterada. Entre novamente com a nova senha.');
-        C.elements.username.focus({ preventScroll: true });
+        C.showLogin('password');
         return;
       }
       if (field === 'phone') screen.profile.phone = result.phone;

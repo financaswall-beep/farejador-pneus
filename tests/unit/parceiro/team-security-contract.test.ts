@@ -14,8 +14,11 @@ describe('contrato de segurança e consistência da equipe parceira', () => {
     expect(route).toContain("tipo === 'order' ? 'vendas' : 'financeiro'");
   });
 
-  it('exige 12 caracteres para toda senha nova e preserva login legado', () => {
-    expect(route).toContain('const loginPasswordField = z.string().min(6)');
+  it('exige 12 caracteres para senhas novas e permite senhas existentes só na entrada comum', () => {
+    const shared = readFileSync('src/admin/login.route.ts', 'utf8');
+    expect(route).toContain("'/parceiro/:slug/api/login', retiredLogin");
+    expect(shared).toContain("entry: z.literal('unified')");
+    expect(shared).toContain('password: z.string().min(1).max(200)');
     expect(route).toContain('const newPasswordField = z.string().min(12)');
     expect(portal).toContain('Nova senha (mín. 12)');
     expect(portal).toContain('Senha (mín. 12)');

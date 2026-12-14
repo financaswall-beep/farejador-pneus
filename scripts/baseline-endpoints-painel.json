@@ -1,15 +1,13 @@
 {
   "geradoEm": "2026-12-13T15:09:19.555Z",
-  "commitBase": "c0d7913",
-  "total": 97,
+  "commitBase": "a02b6e9a",
+  "total": 93,
   "itens": [
     "call:fetch('/api/network/municipalities', { credentials: 'same-origin' })",
     "call:fetch(`/parceiro/${this.slug}/api/${path}`, { ...options, headers: { ...this.apiHeaders(hasBody), ...(options.headers || {}) }, })",
-    "call:fetch(`/parceiro/${this.slug}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }), })",
     "call:fetch(`/parceiro/${this.slug}/api/logout`, { method: 'POST', headers: this.apiHeaders(false) })",
     "call:fetch(`/parceiro/${this.slug}/api/operacao/estoque/contagens/${item.id}/foto`, { headers: { Authorization: `Bearer ${this.apiToken}` }, })",
     "call:fetch(`/parceiro/${this.slug}/api/photo-requests/${photoRequestId}/image`, { headers: { Authorization: `Bearer ${this.apiToken}` }, })",
-    "call:fetch(`/parceiro/${this.slug}/api/set-credentials`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ username, password }), })",
     "call:new EventSource(url)",
     "call:new EventSource(url)",
     "call:this.api('chat/conversations')",
@@ -94,11 +92,9 @@
     "lit:'/api/network/municipalities'",
     "lit:`/parceiro/${this.slug}/api/${path}`",
     "lit:`/parceiro/${this.slug}/api/chat/stream?ticket=${encodeURIComponent(issued.ticket)}`",
-    "lit:`/parceiro/${this.slug}/api/login`",
     "lit:`/parceiro/${this.slug}/api/logout`",
     "lit:`/parceiro/${this.slug}/api/operacao/estoque/contagens/${item.id}/foto`",
     "lit:`/parceiro/${this.slug}/api/photo-requests/${photoRequestId}/image`",
-    "lit:`/parceiro/${this.slug}/api/photo-requests/stream?ticket=${encodeURIComponent(issued.ticket)}`",
-    "lit:`/parceiro/${this.slug}/api/set-credentials`"
+    "lit:`/parceiro/${this.slug}/api/photo-requests/stream?ticket=${encodeURIComponent(issued.ticket)}`"
   ]
 }

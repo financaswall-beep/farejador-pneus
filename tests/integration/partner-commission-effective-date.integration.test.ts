@@ -183,6 +183,28 @@ describe('0310 · comissão da equipe pela data de efetivação', () => {
     expect(await payable(store)).toEqual([{ amount: '45.00', frequency: 'monthly' }]);
   });
 
+  it('soma o mês inteiro com ajuste mesmo quando o histórico mostra só os 200 lançamentos mais recentes', async () => {
+    const store = await employee();
+    await rule(store, days.past, true);
+    const cancelled = await sell(store);
+    await db.pool.query(
+      `INSERT INTO commerce.partner_orders
+        (environment,unit_id,operator_token_id,total_amount,status,fulfillment_mode,awaiting_pickup)
+       SELECT 'test',$1,$2,100.10,'paid','pickup',false FROM generate_series(1,201)`,
+      [store.unitId, store.tokenId],
+    );
+    await close();
+    await sales.cancelPartnerSale(store.ctx, cancelled, 'Estorno depois do fechamento');
+
+    const { getPartnerMyPerformance } = await import('../../src/parceiro/commission-ledger.js');
+    const result = await getPartnerMyPerformance(store.ctx);
+    expect(result.sales).toHaveLength(200);
+    expect(result.sales[0]).toMatchObject({ canal: 'ajuste', commission_amount: -15 });
+    expect(result).toMatchObject({
+      finalized_sales: 201, gross_sales: 20120.10, commission_amount: 1997.01,
+    });
+  });
+
   it('a primeira regra futura não gera valor ou percentual atual para o funcionário', async () => {
     const store = await employee();
     await rule(store, days.future, true);

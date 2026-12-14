@@ -17,8 +17,18 @@ export async function registerPainelStatic(fastify: FastifyInstance): Promise<vo
     fastify.get(`/admin/painel/assets/${file}`,async(_request,reply)=>sendStatic(reply.header('Cache-Control','no-store'),file!,`${type}; charset=utf-8`));
   }
   fastify.get('/admin/painel/catalog-photos.css',async(_request,reply)=>sendStatic(reply,'catalog-photos.css','text/css; charset=utf-8'));
-  fastify.get('/admin/login', async (_request, reply) =>
-    sendStatic(reply.header('Cache-Control', 'no-store'), 'login.html', 'text/html; charset=utf-8'));
+  fastify.get('/admin/login', async (request, reply) => {
+    const { hasMatrizOwner } = await import('../session.js');
+    if (!await hasMatrizOwner()) {
+      return sendStatic(reply.header('Cache-Control', 'no-store'), 'login.html', 'text/html; charset=utf-8');
+    }
+    // Apenas atalhos GET. O retorno do Dot também passa pela lista permitida em /login.
+    const target = (request.query as { dot_return?: unknown }).dot_return;
+    const dot = typeof target === 'string' && target.length < 6000
+      && /^\/admin\/dot\/(?:authorize|connections)(?:\?[^#]*)?$/.test(target);
+    return reply.header('Cache-Control', 'no-store')
+      .redirect(dot ? '/login?dot_return=' + encodeURIComponent(target) : '/login', 303);
+  });
   fastify.get('/admin/login.js', async (_request, reply) =>
     sendStatic(reply.header('Cache-Control', 'no-store'), 'login.js', 'text/javascript; charset=utf-8'));
   fastify.get('/admin/login.css', async (_request, reply) =>

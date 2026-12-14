@@ -25,6 +25,7 @@ export type OperationWorkplace = { channel?: Surface } & (
       name: 'Matriz';
       role: 'owner' | 'admin' | 'vendedor' | 'entregador' | 'colaborador';
       collaboratorId: string;
+      matrixSales?: boolean;
       modules: OperationModules;
     }
   | {
@@ -119,7 +120,9 @@ export async function listOperationWorkplaces(
       collaboratorId: matrixRow.collaborator_id, modules,
     };
     if (panelRole && matrixPanelModules(panelRole, matrixRow).length) offer('panel', matrixPlace);
-    if (Object.values(modules).some(Boolean)) offer('operation', matrixPlace);
+    if (Object.values(modules).some(Boolean)) {
+      offer('operation', canSell && surface === 'unified' ? { ...matrixPlace, matrixSales: true } : matrixPlace);
+    }
   }
 
   for (const row of partners) {
@@ -181,24 +184,13 @@ export function authenticateOperation(
   return authenticateAccess(environment, username, password, dbPool, 'operation');
 }
 
-export async function authenticateUnifiedAccess(
-  environment: string,
-  username: string,
-  password: string,
-  operationEnabled: boolean,
-  preferredChannel: Surface = 'panel',
-  dbPool: Pool = defaultPool,
-): Promise<OperationAuthResult | null> {
-  const result = await authenticateAccess(environment, username, password, dbPool, 'unified');
-  if (!result) return null;
-  return selectUnitChannels(result, operationEnabled, preferredChannel);
-}
-
-export function selectUnitChannels(result: OperationAuthResult, operationEnabled: boolean, preferredChannel: Surface) {
+export function selectUnitChannels(result: OperationAuthResult, operationEnabled: boolean, preferredChannel: Surface, matrixCashier = false) {
   // O dispositivo só desempata entre os canais já liberados para a mesma unidade.
   const units = new Map<string, OperationWorkplace>();
   for (const place of result.workplaces) {
-    if (!operationEnabled && place.channel === 'operation') continue;
+    // Com apenas o caixa antigo habilitado, preserva o acesso exclusivo dos vendedores da Matriz.
+    if (!operationEnabled && place.channel === 'operation' &&
+        !(matrixCashier && place.kind === 'matrix' && place.matrixSales)) continue;
     if (!units.has(place.id) || place.channel === preferredChannel) units.set(place.id, place);
   }
   return units.size ? { ...result, workplaces: [...units.values()] } : null;

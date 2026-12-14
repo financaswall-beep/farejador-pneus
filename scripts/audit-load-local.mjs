@@ -67,7 +67,8 @@ async function jsonRequest(url, body) {
 }
 
 async function partnerLogin() {
-  const { json } = await jsonRequest(`${partnerBaseUrl}/api/login`, {
+  const { json } = await jsonRequest(`${partnerBaseUrl}/admin/api/auth/login`, {
+    entry: 'unified', preferred_channel: 'panel',
     username: 'audit.parceiro',
     password: 'AuditLocal#2026',
   });
@@ -77,6 +78,7 @@ async function partnerLogin() {
 
 async function adminLoginCookie() {
   const { response } = await jsonRequest(`${adminBaseUrl}/admin/api/auth/login`, {
+    entry: 'unified', preferred_channel: 'panel',
     username: 'audit.matriz',
     password: 'AuditLocal#2026',
   });
