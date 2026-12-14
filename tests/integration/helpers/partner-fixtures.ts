@@ -19,6 +19,7 @@ export interface PartnerFixtureOptions {
   revokeToken?: boolean;
   /** Etapa 4: papel do token. Default 'owner' (igual ao default da coluna). */
   role?: 'owner' | 'funcionario';
+  saleActions?: { negotiate?: boolean; cancel?: boolean };
 }
 
 export interface PartnerFixture {
@@ -117,6 +118,14 @@ export async function createPartnerFixture(
     ],
   );
   const tokenId = tokenRow.rows[0]!.id;
+  if (opts.saleActions) {
+    await pool.query(
+      `INSERT INTO network.partner_token_permissions
+        (token_id, environment, partner_unit_id, allow_vendas, allow_negociar_preco, allow_cancelar_vendas)
+       VALUES ($1, 'test', $2, true, $3, $4)`,
+      [tokenId, partnerUnitId, !!opts.saleActions.negotiate, !!opts.saleActions.cancel],
+    );
+  }
 
   // 5. commerce.partner_stock_levels — 1 item rastreado, com saldo
   const stockItemName = `Pneu Teste ${suffix}`;

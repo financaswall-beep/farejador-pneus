@@ -26,7 +26,7 @@ describe('0173 — comissão por tipo de item', () => {
   it('soma pneu fixo por unidade e serviço percentual no parceiro', async () => {
     const partner = await import('../../src/parceiro/queries.js');
     const fixture = await createPartnerFixture(db.pool, {
-      role: 'funcionario', initialStockQty: 8,
+      role: 'funcionario', initialStockQty: 8, saleActions: { negotiate: true },
     });
     const service = await db.pool.query<{ id: string }>(
       `INSERT INTO commerce.partner_stock_levels
