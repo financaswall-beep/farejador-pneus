@@ -133,7 +133,7 @@ import {
 import { env } from '../shared/config/env.js';
 import { subscribePartnerChat, type PartnerChatEvent } from '../normalization/partner-chat.notify.js';
 import { acquirePartnerSseSlot } from './sse-limit.js';
-import { consumePartnerSseTicket, mintPartnerSseTicket } from './sse-ticket.js';
+import { consumePartnerSseTicket, mintPartnerSseTicket, revokePartnerSse, watchPartnerSse } from './sse-ticket.js';
 import { registerPartnerMySalesRoutes } from './route-my-sales.js';
 import { registerPartnerFuncionarioReactivationRoute } from './route-funcionarios.js';
 import { registerPartnerSimpleFinanceRoute } from './route-simple-finance.js';
@@ -632,6 +632,7 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
     if (!params.success) return reply.status(404).send({ error: 'funcionario_not_found' });
     const result = await endPartnerFuncionarioSessions(getPartnerContext(request), params.data.tokenId);
     if (!result.ended) return reply.status(404).send({ error: 'funcionario_not_found' });
+    revokePartnerSse(params.data.tokenId);
     return reply.status(200).send(result);
   });
 
@@ -640,6 +641,7 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
     if (!parsed.success) return reply.status(404).send({ error: 'funcionario_not_found' });
     const result = await revokePartnerFuncionario(getPartnerContext(request), parsed.data.tokenId);
     if (!result.revoked) return reply.status(404).send({ error: 'funcionario_not_found' });
+    revokePartnerSse(parsed.data.tokenId);
     return reply.status(200).send(result);
   });
 
@@ -1074,7 +1076,7 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
 
     const send = (event: PartnerChatEvent): void => {
       // O canal interno também transporta mensagens. Nunca repasse o evento bruto.
-      if (event.kind !== 'photo_request' || event.unit_id !== ctx.unitId) return;
+      if (raw.writableEnded || event.kind !== 'photo_request' || event.unit_id !== ctx.unitId) return;
       raw.write('event: message\ndata: {"kind":"photo_request"}\n\n');
     };
     const unsubscribe = subscribePartnerChat(ctx.unitId, send);
@@ -1086,9 +1088,11 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
 
     // close/error podem disparar os dois; clearInterval e unsubscribe sao
     // idempotentes, entao chamar o cleanup duas vezes e inofensivo.
+    const unwatch = watchPartnerSse(ctx.tokenId, () => raw.end());
     const cleanup = (): void => {
       clearInterval(heartbeat);
       unsubscribe();
+      unwatch();
       releaseSseSlot();
     };
     request.raw.on('close', cleanup);

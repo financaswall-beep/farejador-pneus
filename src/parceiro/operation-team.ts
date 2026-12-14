@@ -1,5 +1,6 @@
 import type { Pool, PoolClient } from 'pg';
 import { checkPayrollPayer } from './payroll-payer.js';
+import { PARTNER_LAST_ACCESS } from './partner-staff-account.js';
 import { withTeamTransaction } from './team-transaction.js';
 import { pool as defaultPool } from '../persistence/db.js';
 import { businessDateSaoPaulo } from '../shared/business-time.js';
@@ -28,6 +29,7 @@ export interface PartnerCommissionRuleInput {
 
 type PartnerMemberRow = {
   id: string; name: string; username: string | null; active: boolean; role_name: string;
+  access_suspended_at: string | null; last_used_at: string | null;
   job_role: 'vendedor' | 'estoque' | 'entregador' | 'colaborador';
   base_salary: string; salary_frequency: 'weekly' | 'monthly';
   payment_day: number | null; starts_on: string | null;
@@ -67,6 +69,7 @@ async function rows(ctx: PartnerContext, db: Queryable): Promise<PartnerMemberRo
   const result = await db.query<PartnerMemberRow>(
     `SELECT pat.id,COALESCE(NULLIF(btrim(pat.label),''),pat.login_username,'Colaborador') name,
             pat.login_username username,pat.revoked_at IS NULL active,pat.job_role,
+            pat.access_suspended_at, ${PARTNER_LAST_ACCESS},
             CASE pat.job_role WHEN 'vendedor' THEN 'Vendedor' WHEN 'estoque' THEN 'Estoque'
                  WHEN 'entregador' THEN 'Entregador' ELSE 'Colaborador' END role_name,
             COALESCE(comp.base_salary,0)::text base_salary,
@@ -130,7 +133,9 @@ async function find(ctx: PartnerContext, id: string, db: Queryable) {
 }
 
 export async function getPartnerOperationTeam(ctx: PartnerContext, db: Queryable = defaultPool): Promise<OperationTeamPayload> {
-  const members = (await rows(ctx, db)).map(memberOf);
+  const members = (await rows(ctx, db)).map(row => ({
+    ...memberOf(row), access_suspended_at: row.access_suspended_at, last_used_at: row.last_used_at,
+  }));
   return {
     unit_name: ctx.unitName, active_count: members.filter((row) => row.active).length,
     commission_total: money(members.reduce((sum, row) => sum + row.commission_amount, 0)), members,

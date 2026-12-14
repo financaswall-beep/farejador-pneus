@@ -30,6 +30,7 @@ export const loggerOptions: LoggerOptions = {
       'req.headers.authorization',
       'req.headers.cookie',
       'req.headers["x-partner-token"]',
+      'req.headers["x-unit-access"]',
       'req.headers["x-chatwoot-signature"]',
       'req.query.token',
       'req.query.ticket',

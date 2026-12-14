@@ -10,6 +10,28 @@ interface TicketEntry {
 }
 
 const tickets = new Map<string, TicketEntry>();
+const streams = new Map<string, Set<() => void>>();
+
+/** Os tickets e os streams vivem no mesmo processo. Revogar pelo vínculo,
+ * sem interromper a equipe da loja nem os demais vínculos da pessoa. */
+export function watchPartnerSse(tokenId: string, close: () => void): () => void {
+  const current = streams.get(tokenId) ?? new Set();
+  current.add(close);
+  streams.set(tokenId, current);
+  return () => {
+    current.delete(close);
+    if (!current.size && streams.get(tokenId) === current) streams.delete(tokenId);
+  };
+}
+
+export function revokePartnerSse(tokenId: string): void {
+  for (const [key, entry] of tickets) {
+    if (entry.context.tokenId === tokenId) tickets.delete(key);
+  }
+  const current = streams.get(tokenId);
+  streams.delete(tokenId);
+  current?.forEach(close => close());
+}
 
 function hashTicket(ticket: string): string {
   return createHash('sha256').update(ticket, 'utf8').digest('hex');
@@ -42,4 +64,5 @@ function sweepExpired(): void {
 
 export function __resetPartnerSseTickets(): void {
   tickets.clear();
+  streams.clear();
 }

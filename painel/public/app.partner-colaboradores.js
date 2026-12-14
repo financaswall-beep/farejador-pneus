@@ -111,7 +111,7 @@ window.PAINEL_MODULES.partnerColaboradores = function () {
         .slice(0, 2).map((part) => part[0]).join('').toUpperCase();
     },
     partnerColaboradoresAccessCount() {
-      return this.partnerColaboradores.rows.filter((row) => row.active && row.username).length;
+      return this.partnerColaboradores.rows.filter((row) => row.active && !row.access_suspended_at && row.username).length;
     },
     partnerColaboradoresPermissionLabels(row) {
       return Object.entries(row.permissions || {}).filter(([, enabled]) => enabled)
@@ -143,8 +143,9 @@ window.PAINEL_MODULES.partnerColaboradores = function () {
       const current = () => state.detailRequest === request && state.selected?.id === row.id && token === this.panelPartnerToken;
       state.selected = row;
       state.detail = emptyDetail();
-      state.detailLoading = true;
       state.detailError = null;
+      state.detailLoading = row.active !== false && !row.revoked_at;
+      if (!state.detailLoading) return;
       try {
         const [access, compensation, commission] = await Promise.all([
           this.partnerApiGet(`equipe/${encodeURIComponent(row.id)}/permissoes`),
@@ -260,7 +261,6 @@ window.PAINEL_MODULES.partnerColaboradores = function () {
             : 'Não foi possível criar o colaborador.';
       } finally { state.saving = false; }
     },
-
     partnerColaboradoresOpenPassword() {
       this.partnerColaboradores.password = { open: true, value: '', error: '' };
     },
@@ -289,7 +289,7 @@ window.PAINEL_MODULES.partnerColaboradores = function () {
       try {
         if (active) await this.partnerApiWrite(`funcionarios/${encodeURIComponent(row.id)}/reativar`, 'POST', {});
         else await this.partnerApiWrite(`funcionarios/${encodeURIComponent(row.id)}`, 'DELETE', {});
-        state.notice = active ? 'Acesso reativado.' : 'Acesso desativado e sessões encerradas.';
+        state.notice = active ? 'Novo período de trabalho iniciado.' : 'Vínculo encerrado nesta unidade.';
         if (state.selected?.id === row.id) state.selected = null;
         await this.loadPartnerColaboradores();
       } catch (error) { state.error = configurationError(error, 'Não foi possível alterar o acesso.'); }

@@ -30,6 +30,7 @@ export async function listAuthorizedStores(environment: string, personId: string
        LEFT JOIN network.partner_token_permissions ptp
          ON ptp.token_id = pat.id AND ptp.environment = pat.environment AND ptp.partner_unit_id = pu.id
       WHERE pat.environment = $1 AND pat.person_id = $2 AND pat.revoked_at IS NULL
+        AND pat.access_suspended_at IS NULL
         AND pu.status = 'active' AND p.status = 'active'
         AND pu.deleted_at IS NULL AND p.deleted_at IS NULL
       ORDER BY store_name, pu.slug`,

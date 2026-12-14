@@ -72,8 +72,11 @@ export function registerCaixaStaticRoutes(fastify: FastifyInstance, flagGate: Fl
   text('/operacao/business-time.js', 'business-time.js', 'text/javascript; charset=utf-8');
   text('/operacao/caixa-core.js', 'caixa-core.js', 'text/javascript; charset=utf-8');
   text('/operacao/caixa-modules.js', 'caixa-modules.js', 'text/javascript; charset=utf-8');
+  for (const file of ['caixa-partner-owner', 'caixa-partner-units', 'caixa-partner-sales', 'caixa-partner-hours']) {
+    text(`/operacao/${file}.js`, `${file}.js`, 'text/javascript; charset=utf-8');
+  }
+  text('/operacao/caixa-partner-owner.css', 'caixa-partner-owner.css', 'text/css; charset=utf-8');
   text('/operacao/caixa-partner-home.js', 'caixa-partner-home.js', 'text/javascript; charset=utf-8');
-  text('/operacao/caixa-partner-hours.js', 'caixa-partner-hours.js', 'text/javascript; charset=utf-8');
   text('/operacao/caixa-partner-hours.css', 'caixa-partner-hours.css', 'text/css; charset=utf-8');
   text('/operacao/caixa-partner-replenishment.js', 'caixa-partner-replenishment.js', 'text/javascript; charset=utf-8');
   text('/operacao/caixa-partner-customer-phone.js', 'caixa-partner-customer-phone.js', 'text/javascript; charset=utf-8');
@@ -101,7 +104,6 @@ export function registerCaixaStaticRoutes(fastify: FastifyInstance, flagGate: Fl
   text('/operacao/assets/partner-replenishment-tire-v1.webp', 'assets/partner-replenishment-tire-v1.webp', 'image/webp', 'public, max-age=31536000, immutable');
   text('/operacao/caixa-partner-waiting.css', 'caixa-partner-waiting.css', 'text/css; charset=utf-8');
   text('/operacao/caixa-partner-sales.css', 'caixa-partner-sales.css', 'text/css; charset=utf-8');
-  text('/operacao/caixa-partner-sales.js', 'caixa-partner-sales.js', 'text/javascript; charset=utf-8');
   text('/operacao/caixa-partner-receipt.css', 'caixa-partner-receipt.css', 'text/css; charset=utf-8');
   text('/operacao/caixa-partner-receipt.js', 'caixa-partner-receipt.js', 'text/javascript; charset=utf-8');
   text('/operacao/caixa-partner-stock.css', 'caixa-partner-stock.css', 'text/css; charset=utf-8');

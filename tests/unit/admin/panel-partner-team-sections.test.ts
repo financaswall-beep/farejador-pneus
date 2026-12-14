@@ -8,6 +8,9 @@ function teamEditor() {
   const file = 'painel/public/app.partner-colaboradores.js';
   runInNewContext(readFileSync(file, 'utf8'), context, { filename: file });
   const app = context.window.PAINEL_MODULES.partnerColaboradores();
+  context.window.confirm = vi.fn().mockReturnValue(true);
+  runInNewContext(readFileSync('painel/public/app.partner-api.js', 'utf8'), context);
+  Object.assign(app, context.window.PAINEL_MODULES.partnerColaboradoresAccess());
   const write = vi.fn().mockResolvedValue({ saved: true });
   const a = { id: 'A', active: true, job_role: 'vendedor' };
   const b = { id: 'B', active: true, job_role: 'estoque' };
@@ -24,10 +27,40 @@ function teamEditor() {
     isPartnerPanel: () => true, panelWorkplace: { role: 'owner' },
     $nextTick: (fn: () => void) => fn(), partnerApiGet: get, partnerApiWrite: write,
   });
-  return { app, a, b, get, write, state: app.partnerColaboradores };
+  return { app, a, b, get, write, state: app.partnerColaboradores, confirm: context.window.confirm };
 }
 
 describe('configuração do colaborador no moderno', () => {
+  it('abre inativo sem buscar dados bloqueados e só recontrata após confirmação', async () => {
+    const { app, a, state, get, write, confirm } = teamEditor();
+    await app.partnerColaboradoresOpen({ ...a, active: false, revoked_at: '2026-12-01' });
+    expect(get).not.toHaveBeenCalled();
+    expect(state.detailError).toBeNull();
+    expect(state.detailLoading).toBe(false);
+    await app.partnerStaffAccess('pause');
+    confirm.mockReturnValueOnce(false);
+    await app.partnerStaffAccess('hire');
+    expect(write).not.toHaveBeenCalled();
+    await app.partnerStaffAccess('hire');
+    expect(write).toHaveBeenCalledWith('funcionarios/A/reativar', 'POST', {});
+  });
+
+  it('suspende e libera só o acesso, e exige intenção distinta para desligar', async () => {
+    const { app, a, state, write, confirm } = teamEditor();
+    await app.partnerColaboradoresOpen(a);
+    confirm.mockReturnValueOnce(false);
+    await app.partnerStaffAccess('pause');
+    expect(write).not.toHaveBeenCalled();
+    await app.partnerStaffAccess('pause');
+    expect(write).toHaveBeenLastCalledWith('funcionarios/A/acesso', 'PUT', { suspended: true });
+    state.selected.access_suspended_at = '2026-12-14';
+    await app.partnerStaffAccess('pause');
+    expect(write).toHaveBeenLastCalledWith('funcionarios/A/acesso', 'PUT', { suspended: false });
+    await app.partnerStaffAccess('end');
+    expect(write).toHaveBeenLastCalledWith('funcionarios/A', 'DELETE', {});
+    expect(write).toHaveBeenCalledTimes(3);
+  });
+
   it('distingue o salário vigente do agendado e mostra as regras por item nos dois editores', async () => {
     const { app, a, state, get } = teamEditor();
     app.businessTodaySaoPaulo = () => '2026-12-14';

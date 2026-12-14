@@ -111,6 +111,7 @@ async function prepareSession(
     } };
   }
   const session = await mintPartnerSession(env.FAREJADOR_ENV, workplace.tokenId, client, until);
+  if (!session) return null;
   return { credential: session.session_token, body: {
     mode: 'direct' as const, scope: 'partner' as const, channel: workplace.channel,
     workplace: publicOperationWorkplace(workplace), slug: workplace.slug,

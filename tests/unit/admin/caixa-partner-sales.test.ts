@@ -48,7 +48,7 @@ function screen() {
   const state = { selectedSalesDay: null, salesPayload: null, weekOffset: 0, salesRequest: null };
   let partner = true; let permission = true; let session = 'partner-a';
   const C: any = { elements, state,
-    isPartner: () => partner, canModule: () => permission, sessionFingerprint: () => session, token: () => session,
+    isPartner: () => partner, canModule: (key: string) => key !== 'partnerOwner' && permission, sessionFingerprint: () => session, token: () => session,
     operationPath: (path: string, matrix: string) => partner ? '/parceiro/meier/api/' + path : matrix,
     stored: () => 'owner', keys: { role: 'role' }, createSvg: () => new Node('svg'),
     currency: new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }),
@@ -109,6 +109,17 @@ describe('Vendas metálicas do parceiro reutilizando os motores existentes', () 
     expect(C.authenticatedFetch).not.toHaveBeenCalled();
     view.permission(true); view.scope(false); await C.partnerSales.load();
     expect(C.authenticatedFetch).not.toHaveBeenCalled();
+  });
+  it('mostra ao dono os indicadores autorizados da loja e preserva seu histórico pessoal', async () => {
+    const { C, root } = screen();
+    C.canModule = () => true;
+    C.authenticatedFetch.mockResolvedValue(response(payload));
+    C.partnerData = { api: vi.fn(async () => ({ sales_month: 500, total_commission: 25, rows: [] })) };
+    C.partnerSales.render(); await C.partnerSales.load();
+    expect(C.partnerData.api.mock.calls.map(([path]: [string]) => path)).toEqual(['faturamento', 'comissao/equipe']);
+    expect(root.textContent).toContain('500,00');
+    expect(root.textContent).toContain('25,00');
+    expect(root.textContent).toContain('Minhas vendas');
   });
   it('consulta apenas os números autorizados da loja sem carregar o histórico pessoal', async () => {
     for (const key of ['faturamento', 'comissoes_equipe']) {

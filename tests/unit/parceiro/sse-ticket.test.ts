@@ -4,6 +4,8 @@ import {
   __resetPartnerSseTickets,
   consumePartnerSseTicket,
   mintPartnerSseTicket,
+  revokePartnerSse,
+  watchPartnerSse,
 } from '../../../src/parceiro/sse-ticket.js';
 
 const context: PartnerContext = {
@@ -36,6 +38,23 @@ describe('partner SSE ticket', () => {
 
     expect(consumePartnerSseTicket(ticket, 'outra-loja')).toBeNull();
     expect(consumePartnerSseTicket(ticket, context.slug)).toBeNull();
+  });
+
+  it('não deixa ticket nem canal aberto da pessoa suspensa e preserva os demais', () => {
+    const other = { ...context, tokenId: 'outro-vinculo' };
+    const { ticket } = mintPartnerSseTicket(context);
+    const pending = mintPartnerSseTicket(other);
+    const close = vi.fn(), preserved = vi.fn(), disconnected = vi.fn();
+    watchPartnerSse(context.tokenId, close);
+    watchPartnerSse(context.tokenId, disconnected)();
+    watchPartnerSse(other.tokenId, preserved);
+    revokePartnerSse(context.tokenId);
+    revokePartnerSse(context.tokenId);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(preserved).not.toHaveBeenCalled();
+    expect(disconnected).not.toHaveBeenCalled();
+    expect(consumePartnerSseTicket(ticket, context.slug)).toBeNull();
+    expect(consumePartnerSseTicket(pending.ticket, other.slug)).toEqual(other);
   });
 
   it('rejects an expired ticket', () => {

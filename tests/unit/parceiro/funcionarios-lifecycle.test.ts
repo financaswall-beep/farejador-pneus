@@ -45,6 +45,9 @@ describe('ciclo de vida de funcionários parceiros', () => {
     expect(app).toContain('get funcionariosAtivos()');
     expect(app).toContain('get funcionariosDesativados()');
     expect(html).toContain("funcionarioView === 'ativos' ? funcionariosAtivos : funcionariosDesativados");
-    expect(html).toContain('Reativar funcionário');
+    expect(html).toContain('Recontratar');
+    expect(html).toContain('Suspender acesso');
+    expect(html).toContain('Desligar da unidade');
+    expect(html).toContain('Acesso suspenso nesta loja. Contrato mantido.');
   });
 });

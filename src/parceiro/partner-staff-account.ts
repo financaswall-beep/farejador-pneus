@@ -6,8 +6,16 @@ export interface PartnerTokenRow {
   job_role: 'vendedor' | 'estoque' | 'entregador' | 'colaborador';
   created_at: string;
   last_used_at: string | null;
+  access_suspended_at: string | null;
   revoked_at: string | null;
 }
+
+/** A chave inicial usa pat.last_used_at. A sessão atualiza a própria linha.
+ * Encerrar sessões não deve apagar o último acesso registrado daquela loja. */
+export const PARTNER_LAST_ACCESS = `GREATEST(pat.last_used_at, (
+  SELECT max(GREATEST(ps.last_used_at, ps.created_at)) FROM network.partner_sessions ps
+   WHERE ps.environment=pat.environment AND ps.token_id=pat.id
+)) AS last_used_at`;
 
 export interface CreatedFuncionario {
   id: string;
