@@ -34,6 +34,9 @@ export async function findReceivableEventReplay(
   idempotencyKey: string | null,
 ): Promise<ReceivableEventReplayRow | null> {
   if (!idempotencyKey) return null;
+  // O histórico é imutável. Aguarde uma requisição com a mesma chave antes de ler o saldo.
+  await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',
+    [`partner-receivable:${ctx.environment}:${ctx.unitId}:${idempotencyKey}`]);
   const result = await client.query<ReceivableEventReplayRow>(
     `SELECT receivable_id,installment_id,event_kind,amount::text
        FROM finance.partner_receivable_events
@@ -93,20 +96,18 @@ export async function settlePartnerReceivableInstallment(
     if (openAmount <= 0) return { installment_id: installmentId, received: false };
     const amount = input.amount == null ? openAmount : assertPositiveCentMoney(input.amount);
     if (moneyCents(amount) > moneyCents(openAmount)) throw new Error('receivable_payment_exceeds_balance');
-    const result = await client.query<{ id: string }>(
+    const result = await client.query(
       `INSERT INTO finance.partner_receivable_events (
          environment,unit_id,receivable_id,installment_id,event_kind,amount,
          occurred_at,payment_method,idempotency_key,created_by
        ) VALUES ($1,$2,$3,$4,'receipt',$5,$6::timestamptz,$7,$8,$9)
-       ON CONFLICT (environment,idempotency_key) DO UPDATE
-         SET idempotency_key=EXCLUDED.idempotency_key
-       RETURNING id`,
+       ON CONFLICT (environment,idempotency_key) DO NOTHING`,
       [ctx.environment, ctx.unitId, receivableId, installmentId, amount, receivedAt,
        input.payment_method?.trim() || 'Pix',
        requestKey || `installment:${installmentId}:receipt:${randomBytes(8).toString('hex')}`,
        partnerActor(ctx)],
     );
-    if (result.rowCount !== 1) return { installment_id: installmentId, received: false };
+    if (result.rowCount !== 1) throw new Error('partner_finance_idempotency_conflict');
     await client.query(
       `INSERT INTO audit.events (
          environment, domain, entity_table, entity_id, event_type,
@@ -156,18 +157,18 @@ export async function settlePartnerReceivable(
     if (openAmount <= 0) return { receivable_id: receivableId, received: false };
     const amount = input.amount == null ? openAmount : assertPositiveCentMoney(input.amount);
     if (moneyCents(amount) > moneyCents(openAmount)) throw new Error('receivable_payment_exceeds_balance');
-    await client.query(
+    const result = await client.query(
       `INSERT INTO finance.partner_receivable_events (
          environment,unit_id,receivable_id,event_kind,amount,occurred_at,
          payment_method,idempotency_key,created_by
        ) VALUES ($1,$2,$3,'receipt',$4,$5::timestamptz,$6,$7,$8)
-       ON CONFLICT (environment,idempotency_key) DO UPDATE
-         SET idempotency_key=EXCLUDED.idempotency_key`,
+       ON CONFLICT (environment,idempotency_key) DO NOTHING`,
       [ctx.environment, ctx.unitId, receivableId, amount, receivedAt,
        input.payment_method?.trim() || 'Pix',
        requestKey || `receivable:${receivableId}:receipt:${randomBytes(8).toString('hex')}`,
        partnerActor(ctx)],
     );
+    if (result.rowCount !== 1) throw new Error('partner_finance_idempotency_conflict');
     await client.query(
       `INSERT INTO audit.events (
          environment, domain, entity_table, entity_id, event_type,

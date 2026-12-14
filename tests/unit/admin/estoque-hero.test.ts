@@ -1,8 +1,34 @@
-import { describe, expect, it } from 'vitest';
+import Fastify from 'fastify';
+import { describe, expect, it, vi } from 'vitest';
 import { readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+vi.mock('../../../src/admin/auth.js', () => ({ requireAdminAuth: vi.fn() }));
+vi.mock('../../../src/shared/config/env.js', () => ({ env: {} }));
+
 describe('Estoque — cabeçalho panorâmico', () => {
+  it('entrega o arquivo WebP solicitado pelo HTML do parceiro e mantém o atalho da Matriz', async () => {
+    const { registerPainelStatic } = await import('../../../src/admin/painel/route-static.js');
+    const html = readFileSync('painel/public/index.html', 'utf8');
+    const urls = [...html.matchAll(/src="(\/admin\/painel\/assets\/estoque-hero[^"]*)"/g)]
+      .map(match => match[1]!.replace(/&amp;/g, '&'));
+    expect(urls.some(url => url.includes('estoque-hero-warehouse.webp'))).toBe(true);
+    expect(urls.some(url => url.includes('preview=warehouse'))).toBe(true);
+    const warehouse = readFileSync('painel/public/assets/estoque-hero-warehouse.webp');
+    const tire = readFileSync('painel/public/assets/tire-dashboard.webp');
+    const app = Fastify();
+    try {
+      await registerPainelStatic(app);
+      for (const url of urls) {
+        const res = await app.inject(url);
+        expect(res.statusCode, url).toBe(200);
+        expect(res.headers['content-type']).toBe('image/webp');
+        const expected = url.includes('preview=tire') ? tire : warehouse;
+        expect(res.rawPayload.equals(expected), url).toBe(true);
+      }
+    } finally { await app.close(); }
+  });
+
   it('preserva a operação existente e serve o hero WebP do galpão', () => {
     const html = readFileSync(resolve('painel/public/index.html'), 'utf8');
     const staticRoutes = readFileSync(resolve('src/admin/painel/route-static.ts'), 'utf8');

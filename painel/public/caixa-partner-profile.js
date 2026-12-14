@@ -2,7 +2,6 @@
   'use strict';
   const C = window.Caixa;
   const path = 'operacao/perfil';
-  const roles = { vendedor: 'Vendedor', estoque: 'Estoquista', entregador: 'Entregador', colaborador: 'Colaborador' };
   let session, page, returningFromStore = false, previous = 'partner-home';
 
   function current(owner) {
@@ -55,7 +54,7 @@
       fallback: {
         display_name: data.display_name || C.stored(C.keys.name), username: data.username || C.stored(C.keys.user),
         unit_name: data.store_name || data.unit_name || C.stored(C.keys.store),
-        role: data.role || C.stored(C.keys.role), job_role: data.job_role,
+        role: data.role || C.stored(C.keys.role), job_role: data.job_role, operation_role: data.operation_role,
       },
     };
     void loadPhoto(session);
@@ -83,7 +82,7 @@
     screen.model = {
       displayName: profile.display_name?.trim() || profile.username || 'Colaborador',
       username: profile.username, unitName: profile.unit_name || owner.fallback.unit_name,
-      roleLabel: profile.role === 'owner' ? 'Proprietário' : roles[profile.job_role] || 'Colaborador',
+      roleLabel: C.partnerHome.roleLabel({ ...profile, operation_role: owner.fallback.operation_role }),
       phone: profile.phone, photoUrl: owner.photoUrl, personal: screen.personal,
     };
     screen.actions = {

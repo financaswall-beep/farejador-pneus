@@ -35,8 +35,10 @@
   function renderSellers() {
     select.replaceChildren();
     if (!sellers.length && !checkout.seller) { closeSellers(); return; }
-    if (!previousLabel) previousLabel = operator.textContent;
-    operator.textContent = 'Operador: ' + operatorName();
+    if (!['owner', 'gerente'].includes(operator.dataset.operationRole)) {
+      if (!previousLabel) previousLabel = operator.textContent;
+      operator.textContent = 'Operador: ' + operatorName();
+    }
     option('', 'Eu · ' + operatorName());
     sellers.forEach(row => option(row.id, row.name));
     // Um rascunho ou uma tentativa pendente nunca muda silenciosamente de vendedor.

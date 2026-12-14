@@ -9,9 +9,32 @@ import {
 } from '../operation/my-sales-types.js';
 import type { PartnerContext } from './auth.js';
 
+// Um pedido "confirmed" pode ser tanto uma venda de balcão quanto uma entrega ainda pendente.
+interface PartnerSaleState { is_realized: boolean }
+interface PartnerSalesPayload extends OperationMySalesPayload {
+  sales: (OperationSaleListItem & PartnerSaleState)[];
+}
+
 const realizedSql = `po.status<>'cancelled' AND po.deleted_at IS NULL
   AND NOT (po.fulfillment_mode='delivery' AND po.delivery_status IS DISTINCT FROM 'delivered')
   AND NOT po.awaiting_pickup`;
+
+// Só a entrega ou retirada finalizada pode substituir o "A receber" do pedido.
+// Há um título ativo por pedido (0051). Em pagamentos mistos ele guarda só o último meio (0200).
+const paymentMethodSql = `COALESCE((
+  SELECT CASE WHEN lower(btrim(COALESCE(r.payment_method,''))) IN ('','a receber','nao informado','não informado')
+      OR EXISTS (
+        SELECT 1 FROM finance.partner_receivable_events e
+         WHERE e.environment=r.environment AND e.unit_id=r.unit_id AND e.receivable_id=r.id
+           AND e.event_kind='receipt' AND lower(btrim(e.payment_method))<>lower(btrim(r.payment_method))
+      ) THEN 'Recebido' ELSE btrim(r.payment_method) END
+    FROM finance.partner_receivables r
+   WHERE lower(btrim(po.payment_method))='a receber' AND (${realizedSql})
+     AND (po.fulfillment_mode='delivery' OR po.retrieved_at IS NOT NULL)
+     AND r.environment=po.environment AND r.unit_id=po.unit_id AND r.source_order_id=po.id
+     AND r.deleted_at IS NULL AND r.status='received' AND r.received_at IS NOT NULL
+     AND r.amount=po.total_amount
+),po.payment_method) AS payment_method`;
 
 const itemLateralSql = `LEFT JOIN LATERAL (
   SELECT COALESCE(sum(oi.quantity),0)::int AS quantity,
@@ -31,7 +54,7 @@ function itemSummary(firstName: string, lines: number): string {
   return lines > 1 ? `${firstName} + ${lines - 1} item(ns)` : firstName;
 }
 
-function listRow(row: any): OperationSaleListItem {
+function listRow(row: any): OperationSaleListItem & PartnerSaleState {
   const reversed = row.status === 'cancelled' || row.commission_entry_status === 'reversed';
   return {
     order_id: row.order_id,
@@ -39,6 +62,7 @@ function listRow(row: any): OperationSaleListItem {
     payment_method: row.payment_method,
     total_amount: Number(row.total_amount),
     status: row.status,
+    is_realized: row.is_realized,
     created_at: row.created_at,
     items_quantity: Number(row.items_quantity),
     item_kind: row.item_kind ?? 'item',
@@ -56,8 +80,8 @@ function listRow(row: any): OperationSaleListItem {
 export async function getPartnerMySales(
   ctx: PartnerContext,
   weekOffset: number,
-  db: Pool = defaultPool,
-): Promise<OperationMySalesPayload> {
+  db: Pick<Pool, 'query'> = defaultPool,
+): Promise<PartnerSalesPayload> {
   const args = [ctx.environment, ctx.unitId, ctx.tokenId, weekOffset];
   const [daysResult, salesResult] = await Promise.all([
     db.query<any>(
@@ -90,7 +114,8 @@ export async function getPartnerMySales(
          SELECT (date_trunc('week',now() AT TIME ZONE 'America/Sao_Paulo')
            + ($4::int*interval '7 days'))::date AS week_start
        )
-       SELECT po.id order_id,po.payment_method,po.total_amount::text,po.status,po.created_at,
+       SELECT po.id order_id,${paymentMethodSql},po.total_amount::text,po.status,po.created_at,
+              (${realizedSql}) AS is_realized,
               items.quantity items_quantity,items.item_kind,items.first_name,items.lines item_lines,
               ce.commission_kind,ce.commission_value::text,
               COALESCE(ce.commission_amount,0)::text commission_amount,
@@ -131,9 +156,10 @@ export async function getPartnerMySaleDetail(
   ctx: PartnerContext,
   orderId: string,
   db: Pool = defaultPool,
-): Promise<OperationSaleDetail | null> {
+): Promise<(OperationSaleDetail & PartnerSaleState) | null> {
   const result = await db.query<any>(
-    `SELECT po.id order_id,po.payment_method,po.total_amount::text,po.status,po.created_at,
+    `SELECT po.id order_id,${paymentMethodSql},po.total_amount::text,po.status,po.created_at,
+            (${realizedSql}) AS is_realized,
             COALESCE(NULLIF(btrim(pat.label),''),pp.username,'Colaborador') seller_name,
             items.quantity items_quantity,items.item_kind,items.first_name,items.lines item_lines,
             ce.commission_kind,ce.commission_value::text,

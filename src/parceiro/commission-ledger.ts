@@ -19,12 +19,14 @@ export interface PartnerMyPerformanceSale {
   created_at: string;
   canal: 'balcao' | '2w' | 'ajuste';
   fulfillment_mode: string;
+  awaiting_pickup: boolean;
   status: string;
   amount: number;
   commission_amount: number;
 }
 
 export interface PartnerMyPerformance {
+  movement_count: number;
   finalized_sales: number;
   gross_sales: number;
   commission_kind: 'percent' | 'fixed' | null;
@@ -121,6 +123,7 @@ export async function getPartnerMyPerformance(
     order_id: string; created_at: string; source_tag: string | null;
     fulfillment_mode: string; status: string; amount: string;
     commission_amount: string; is_adjustment: boolean;
+    awaiting_pickup: boolean; movement_count: string;
     finalized_sales: string; gross_sales: string; total_commission: string;
   }>(
     `WITH mb AS (
@@ -128,7 +131,7 @@ export async function getPartnerMyPerformance(
          AS month_start
      ), movements AS (
        SELECT ce.partner_order_id::text AS order_id,ce.realized_at AS created_at,
-              po.source_tag,po.fulfillment_mode,po.status,
+              po.source_tag,po.fulfillment_mode,po.status,po.awaiting_pickup,
               ce.gross_amount::numeric AS amount,
               ce.commission_amount::numeric AS commission_amount,
               false AS is_adjustment
@@ -140,7 +143,7 @@ export async function getPartnerMyPerformance(
           AND ce.status='earned' AND ce.competence_month=mb.month_start
        UNION ALL
        SELECT 'adjustment:'||ca.id::text,ca.occurred_at,po.source_tag,
-              'adjustment','reversed',0::numeric,ca.amount::numeric,true
+              'adjustment','reversed',false,0::numeric,ca.amount::numeric,true
          FROM finance.partner_staff_commission_adjustments ca
          JOIN finance.partner_staff_commission_entries ce
            ON ce.id=ca.commission_entry_id
@@ -151,6 +154,7 @@ export async function getPartnerMyPerformance(
           AND ca.competence_month=mb.month_start
      )
      SELECT movements.*,
+            count(*) OVER () AS movement_count,
             count(*) FILTER (WHERE NOT is_adjustment) OVER () AS finalized_sales,
             sum(amount) OVER () AS gross_sales,
             sum(commission_amount) OVER () AS total_commission
@@ -165,12 +169,14 @@ export async function getPartnerMyPerformance(
     created_at: row.created_at,
     canal: row.is_adjustment ? 'ajuste' : (row.source_tag === '2w' ? '2w' : 'balcao'),
     fulfillment_mode: row.fulfillment_mode,
+    awaiting_pickup: row.awaiting_pickup,
     status: row.status,
     amount: Number(row.amount),
     commission_amount: Number(row.commission_amount),
   }));
   const totals = salesRes.rows[0];
   return {
+    movement_count: Number(totals?.movement_count ?? 0),
     finalized_sales: Number(totals?.finalized_sales ?? 0),
     gross_sales: Number(totals?.gross_sales ?? 0),
     commission_kind: cfg.active ? cfg.kind : null,

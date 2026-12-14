@@ -233,7 +233,9 @@
                 </div>
                 <p style="margin:0 0 6px;font-size:12px;color:var(--pos-muted,#94a3b8);">
                   <i data-lucide="info" style="width:13px;height:13px;"></i>
-                  Suas vendas no mês. O total da comissão acima é a soma desta lista — confere no centavo.
+                  A comissão inclui as vendas e os ajustes do mês inteiro.
+                  <span x-show="perf.movement_count > perf.sales.length"
+                        x-text="'O histórico mostra os ' + perf.sales.length + ' lançamentos mais recentes de um total de ' + perf.movement_count + '.'"></span>
                 </p>
                 <div x-show="!perf.sales.length" class="pos-empty">Nenhuma venda finalizada por você neste mês ainda.</div>
                 <template x-for="s in perf.sales" :key="s.order_id">
@@ -3438,7 +3440,7 @@
 <script src="./app.config.js?v=20260812-equipe-ativos1"></script>
 <script src="./app.config.municipios.js?v=20260821-cidades1"></script>
 <script src="./app.config.equipe.js?v=20261213-permissoes-20260816-paineis-alinhados1"></script>
-<script src="./app.comissao.js?v=20261213-permissoes-20260810-resumo-permissao1"></script>
+<script src="./app.comissao.js?v=20261213-status-historico"></script>
 <script src="./app.estoque.kpis.js?v=20260822-continuity1"></script>
  <script src="./app.estoque.forms.js?v=20260731-condicao2"></script>
  <script src="./app.estoque.aprovacoes.js?v=20260811-recebimento1"></script>
