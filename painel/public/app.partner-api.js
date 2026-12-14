@@ -21,7 +21,7 @@ window.PAINEL_MODULES.partnerColaboradoresAccess = function () {
         return;
       }
       if (action === 'end') {
-        if (window.confirm('Desligar ' + name + ' de ' + unit + '? Isso encerra o período de trabalho e o acesso nesta loja. Para uma pausa, use Suspender acesso.')) {
+        if (window.confirm('Desligar ' + name + ' de ' + unit + '? Isso encerra o período de trabalho e o acesso nesta loja. Para uma pausa, use Suspender acesso. Se houver contrato compartilhado, a folha continua até o dono encerrá-lo na aba Contratos do painel moderno.')) {
           await this.partnerColaboradoresSetActive(row, false);
         }
         return;

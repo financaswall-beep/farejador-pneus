@@ -40,13 +40,14 @@ window.PAINEL_MODULES.partnerColaboradoresFinance = function () {
     partnerColaboradoresRemoveBenefit(index) {
       this.partnerColaboradores.detail.compensation.benefits.splice(index, 1);
     },
-    partnerColaboradoresSetTab(tab) {
+    partnerColaboradoresSetTab(tab, member = null) {
       const state = this.partnerColaboradores;
-      if (!['equipe', 'remuneracao', 'permissoes', 'desempenho'].includes(tab)) return;
+      if (state.saving || !['equipe', 'remuneracao', 'contratos', 'permissoes', 'desempenho'].includes(tab)) return;
       if (!this.partnerColaboradoresOwner() && tab !== 'equipe') return;
       state.tab = tab;
       state.notice = '';
-      if (tab === 'equipe') state.selected = null;
+      state.contractMemberId = tab === 'contratos' ? member?.id || '' : '';
+      if (tab === 'equipe' || tab === 'contratos') state.selected = null;
       else if (tab === 'desempenho') {
         state.selected = null;
         void this.loadTeamPerformance();

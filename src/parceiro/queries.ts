@@ -37,6 +37,7 @@ import { pool } from '../persistence/db.js';
 import { changeStaffAccess } from './staff-access.js';
 import { createOperationProfile } from './operation-profile.js';
 import { createStaffInvitations } from './staff-invitations.js';
+import { createStaffContracts } from './staff-contracts.js';
 import { withTeamTransaction } from './team-transaction.js';
 import { normalizeBrazilianPhone } from '../shared/phone.js';
 import {
@@ -3316,6 +3317,7 @@ export async function upsertPartnerTokenCommission(
 
 export const operationProfile = createOperationProfile(pool);
 export const staffInvitations = createStaffInvitations(pool);
+export const staffContracts = createStaffContracts(pool);
 
 /** Identidade do vínculo atual, inclusive quando a pessoa trabalha em outras lojas. */
 export async function getPartnerSelfIdentity(

@@ -11,6 +11,7 @@
  * tem grant de escrita em partner_units — a 0165 prova isso dentro da migration.
  */
 import type { Pool } from 'pg';
+import { readBranches } from '../../network/partner-branch-read.js';
 import { pool as defaultPool } from '../../persistence/db.js';
 import {
   normalizeMunicipalityKey,
@@ -20,7 +21,8 @@ import {
 export interface SetNetworkOrdersResult {
   updated: boolean;
   /** só quando updated=false */
-  reason?: 'not_found';
+  reason?: 'not_found' | 'branch_approval_required' | 'branch_not_ready';
+  blockers?: string[];
   /** valor final gravado (= o pedido, quando updated) */
   accepts_network_orders?: boolean;
   /** false quando o valor já era esse (repetir é seguro e NÃO gera linha de auditoria) */
@@ -47,9 +49,10 @@ export async function setPartnerUnitNetworkOrders(
   const client = await dbPool.connect();
   try {
     await client.query('BEGIN');
-    const before = await client.query<{ accepts_network_orders: boolean; slug: string }>(
-      `SELECT accepts_network_orders, slug
-         FROM network.partner_units
+    const before = await client.query<{ accepts_network_orders: boolean; slug: string; branch_id: string | null }>(
+      `SELECT accepts_network_orders, slug,
+             (SELECT b.id FROM network.partner_branch_requests b WHERE b.environment=pu.environment AND b.partner_unit_id=pu.id) AS branch_id
+         FROM network.partner_units pu
         WHERE id = $1 AND environment = $2 AND deleted_at IS NULL
         FOR UPDATE`,
       [partnerUnitId, environment],
@@ -64,6 +67,14 @@ export async function setPartnerUnitNetworkOrders(
       return { updated: true, changed: false, accepts_network_orders: acceptsNetworkOrders };
     }
 
+    if (acceptsNetworkOrders && before.rows[0]?.branch_id) {
+      const branch = (await readBranches(client,environment,null,before.rows[0].branch_id))[0];
+      if (branch?.status !== 'approved' || branch.blockers.length) {
+        await client.query('ROLLBACK');
+        return { updated:false, reason:branch?.status === 'approved' ? 'branch_not_ready' : 'branch_approval_required',
+          blockers:branch?.blockers };
+      }
+    }
     await client.query(
       `UPDATE network.partner_units
           SET accepts_network_orders = $3

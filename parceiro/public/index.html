@@ -3355,7 +3355,7 @@
                         <i data-lucide="user-x"></i> Desligar da unidade
                       </button>
                       <div x-show="revokeConfirmId === selectedFuncionario.id" style="display:flex;flex-direction:column;gap:6px;">
-                        <span style="font-size:13px;color:#fb7185;">Desligar encerra o período de trabalho e o acesso nesta loja.</span>
+                        <span style="font-size:13px;color:#fb7185;">Desligar encerra o período de trabalho e o acesso nesta loja. Se houver contrato compartilhado, a folha continua até o dono encerrá-lo na aba Contratos do painel moderno.</span>
                         <span style="display:flex;gap:6px;">
                           <button @click="doRevoke(selectedFuncionario)" :disabled="saving" class="pos-outline-action compact">Sim, desligar</button>
                           <button @click="revokeConfirmId = null" class="pos-outline-action compact">Cancelar</button>
