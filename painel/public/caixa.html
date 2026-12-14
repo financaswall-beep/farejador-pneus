@@ -9,7 +9,7 @@
   <link rel="preload" as="image" href="/operacao/logo-2w.svg" />
   <link rel="preload" as="image" href="/operacao/assets/partner-steel-v3.webp" />
   <link rel="preload" as="font" type="font/woff2" crossorigin href="/operacao/assets/fonts/roboto-condensed-latin-v1.woff2" />
-  <link rel="stylesheet" href="/operacao/caixa.css?v=20261213-login-unico" />
+  <link rel="stylesheet" href="/operacao/caixa.css?v=20261214-saldo1" />
   <link rel="stylesheet" href="/operacao/caixa-checkout.css?v=20261026-metal1" />
   <link rel="stylesheet" href="/operacao/caixa-checkout-metal.css?v=20261026-navigation1" />
   <link rel="stylesheet" href="/operacao/caixa-checkout-metal-sheets.css?v=20261026-sales1" />
@@ -101,7 +101,7 @@
   <script defer src="/operacao/caixa-finance-report-view.js?v=20260922-finance1"></script>
   <script defer src="/operacao/caixa-finance-reports.js?v=20260922-finance1"></script>
   <script defer src="/operacao/caixa-finance-commissions.js?v=20260918-finance3"></script>
-  <script defer src="/operacao/caixa-finance-commission-detail.js?v=20260815-commission-calendar1"></script>
+  <script defer src="/operacao/caixa-finance-commission-detail.js?v=20261214-saldo1"></script>
   <script defer src="/operacao/caixa-team-clean.js?v=20261027-team1"></script>
   <script defer src="/operacao/caixa-team.js?v=20261027-team1"></script>
   <script defer src="/operacao/caixa-team-remuneration.js?v=20261027-team1"></script>
@@ -154,7 +154,7 @@
   <script defer src="/operacao/caixa-partner-stock-form.js?v=20261014-used1"></script>
   <script defer src="/operacao/caixa-partner-stock.js?v=20261009-partner-price1"></script>
   <script defer src="/operacao/caixa-partner-orientation.js?v=20261209-operador2"></script>
-  <script defer src="/operacao/caixa-partner-store.js?v=20261213-troca2"></script>
+  <script defer src="/operacao/caixa-partner-store.js?v=20261214-folha1"></script>
   <script defer src="/operacao/caixa-partner-hours.js?v=20261009-partner-hours1"></script>
   <script defer src="/operacao/caixa-partner-store-form.js?v=20261009-partner-hours1"></script>
   <script defer src="/operacao/caixa-partner-permissions.js?v=20261213-permissoes1"></script>
@@ -1365,6 +1365,14 @@
             <h3>Vendas e ajustes da comissão</h3>
             <div id="finance-commission-detail-list" class="finance-commission-sales"></div>
             <p class="finance-commission-info"><b>i</b><span id="finance-commission-payment-note">O pagamento ficará registrado como saída no Financeiro.</span></p>
+            <label id="finance-commission-method-field" class="finance-commission-method hidden">
+              Forma de pagamento
+              <select id="finance-commission-method">
+                <option value="">Selecione</option>
+                <option>Pix</option><option>Dinheiro</option>
+                <option>Transferência</option><option>Outro</option>
+              </select>
+            </label>
             <p id="finance-commission-payment-error" class="finance-commission-payment-error" role="alert"></p>
             <button id="finance-commission-pay" class="finance-commission-pay" type="button">Em aberto</button>
           </div>

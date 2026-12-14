@@ -1,4 +1,6 @@
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
+import { checkPayrollPayer } from './payroll-payer.js';
+import { withTeamTransaction } from './team-transaction.js';
 import { pool as defaultPool } from '../persistence/db.js';
 import { businessDateSaoPaulo } from '../shared/business-time.js';
 import {
@@ -31,7 +33,7 @@ type PartnerMemberRow = {
   payment_day: number | null; starts_on: string | null;
   benefits: unknown; commission_kind: 'percent' | 'fixed' | null;
   commission_value: string; commission_active: boolean; commission_starts_on: string | null;
-  commission_amount: string;
+  commission_amount: string; commission_itemized: boolean;
   permissions: Partial<Record<
     'vendas' | 'estoque' | 'pedidos' | 'clientes' | 'entregas'
     | 'retiradas' | 'batepapo' | 'resumo' | 'financeiro'
@@ -53,6 +55,7 @@ function memberOf(row: PartnerMemberRow): OperationTeamMember {
     benefits_total: benefitTotal(benefits),
     payment_day: row.payment_day, compensation_starts_on: row.starts_on,
     commission_kind: row.commission_kind,
+    commission_itemized: row.commission_itemized,
     commission_basis: row.commission_kind === 'fixed' ? 'sale' : 'revenue',
     commission_value: money(row.commission_value), commission_active: row.commission_active,
     commission_amount: money(row.commission_amount),
@@ -70,6 +73,7 @@ async function rows(ctx: PartnerContext, db: Queryable): Promise<PartnerMemberRo
             COALESCE(comp.salary_frequency,'monthly') salary_frequency,comp.payment_day,
             comp.starts_on,COALESCE(comp.benefits,'[]'::jsonb) benefits,
             hist.kind commission_kind,COALESCE(hist.value,0)::text commission_value,
+            COALESCE(hist.itemized,false) commission_itemized,
             COALESCE(hist.active,false) commission_active,hist.starts_on commission_starts_on,
               COALESCE(facts.commission_amount,0)::text commission_amount,
               jsonb_build_object(
@@ -162,19 +166,15 @@ export async function getPartnerOperationCompensation(
   };
 }
 
-export async function savePartnerOperationCompensation(ctx: PartnerContext, tokenId: string, input: {
-  employment_type: OperationCompensationPayload['employment_type']; base_salary: number;
-  salary_frequency: OperationCompensationPayload['salary_frequency'];
-  payment_day: number; payment_method: OperationCompensationPayload['payment_method'];
-  starts_on: string; benefits: OperationBenefit[];
-}, db: Pool = defaultPool): Promise<OperationCompensationPayload> {
-  await writePartnerOperationCompensation(ctx, tokenId, input, db);
+export async function savePartnerOperationCompensation(ctx: PartnerContext, tokenId: string,
+  input: PartnerCompensationInput, db: Pool = defaultPool): Promise<OperationCompensationPayload> {
+  await withTeamTransaction(db, client => writePartnerOperationCompensation(ctx, tokenId, input, client));
   const saved = await getPartnerOperationCompensation(ctx, tokenId, db);
   if (!saved) throw new Error('collaborator_not_found'); return saved;
 }
 
 export async function writePartnerOperationCompensation(
-  ctx: PartnerContext, tokenId: string, input: PartnerCompensationInput, db: Queryable,
+  ctx: PartnerContext, tokenId: string, input: PartnerCompensationInput, db: PoolClient,
 ): Promise<void> {
   const result = await db.query(
     `INSERT INTO network.partner_collaborator_compensation
@@ -184,6 +184,7 @@ export async function writePartnerOperationCompensation(
        FROM network.partner_access_tokens pat
       WHERE pat.environment=$1 AND pat.partner_unit_id=$2 AND pat.id=$3
         AND pat.role='funcionario' AND pat.revoked_at IS NULL
+      FOR NO KEY UPDATE OF pat
      ON CONFLICT (token_id,starts_on) DO UPDATE SET employment_type=EXCLUDED.employment_type,
        base_salary=EXCLUDED.base_salary,salary_frequency=EXCLUDED.salary_frequency,
        payment_day=EXCLUDED.payment_day,
@@ -194,6 +195,7 @@ export async function writePartnerOperationCompensation(
      JSON.stringify(input.benefits), `owner:${ctx.slug}`],
   );
   if (!result.rows[0]) throw new Error('collaborator_not_found');
+  if (input.base_salary > 0 || benefitTotal(input.benefits) > 0) await checkPayrollPayer(db, ctx, tokenId);
 }
 
 export async function getPartnerOperationCommissionRule(
@@ -231,18 +233,9 @@ export async function getPartnerOperationCommissionRule(
   };
 }
 
-export async function savePartnerOperationCommissionRule(ctx: PartnerContext, tokenId: string, input: {
-  kind: 'percent' | 'fixed'; basis: 'revenue' | 'sale'; value: number; active: boolean; starts_on: string;
-  itemized: boolean; item_rules: OperationCommissionItemRules;
-  settlement_frequency: 'weekly' | 'monthly';
-}, db: Pool = defaultPool): Promise<OperationCommissionRulePayload> {
-  const client = await db.connect();
-  try {
-    await client.query('BEGIN');
-    await writePartnerOperationCommissionRule(ctx, tokenId, input, client);
-    await client.query('COMMIT');
-  } catch (error) { await client.query('ROLLBACK').catch(() => undefined); throw error; }
-  finally { client.release(); }
+export async function savePartnerOperationCommissionRule(ctx: PartnerContext, tokenId: string,
+  input: PartnerCommissionRuleInput, db: Pool = defaultPool): Promise<OperationCommissionRulePayload> {
+  await withTeamTransaction(db, client => writePartnerOperationCommissionRule(ctx, tokenId, input, client));
   const saved = await getPartnerOperationCommissionRule(ctx, tokenId, db);
   if (!saved) throw new Error('collaborator_not_found'); return saved;
 }

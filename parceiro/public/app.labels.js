@@ -136,6 +136,7 @@ window.PARCEIRO_MODULES.labels = () => ({
       const raw = err instanceof Error ? err.message : String(err);
       const map = {
         personal_password_required: 'Esta senha é pessoal. A própria pessoa deve alterá-la no perfil com a senha atual.',
+        payroll_payer_conflict: 'Já existe remuneração em outra unidade neste período. Confira a folha antes de reativar.',
         partner_sale_seller_forbidden: 'Seu acesso não permite atribuir esta venda.',
         partner_sale_seller_ineligible: 'Selecione um vendedor autorizado desta loja ou escolha seu próprio nome.',
         partner_sale_seller_immutable: 'Esta venda já tem vendedor. Confira o histórico antes de tentar de novo.',

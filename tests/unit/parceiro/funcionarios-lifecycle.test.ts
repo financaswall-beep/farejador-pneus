@@ -30,6 +30,8 @@ describe('ciclo de vida de funcionários parceiros', () => {
       .mockResolvedValueOnce({ rows: [{ person_id: 'person1' }] })
       .mockResolvedValueOnce({ rowCount: 1 })
       .mockResolvedValueOnce({ rowCount: 1 })
+      .mockResolvedValueOnce({ rows: [{ person_id: 'person1', partner_id: 'partner1' }] })
+      .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({});
 
     await expect(reactivate(ctx, 'token1', poolWith(query))).resolves.toEqual({ reactivated: true });

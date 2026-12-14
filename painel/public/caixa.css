@@ -1166,6 +1166,8 @@ form { display: grid; gap: 16px; }
 .finance-commission-sales article > div:last-child span { font-size: 12px; }
 .finance-commission-sales article > div:last-child b { margin-top: 3px; color: #08774e; font-size: 14px; }
 .finance-commission-sales .finance-commission-sale-rule { margin-top: 3px; color: #718078; font-size: 9px; }
+.finance-commission-method { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0; font-size: 14px; font-weight: 650; }
+.finance-commission-method select { min-height: 44px; padding: 6px 10px; border: 1px solid #a1b7b1; border-radius: 10px; background: white; color: #143e31; font: inherit; }
 .finance-commission-payment-error { min-height: 17px; margin: 0 2px 7px; color: #a3312d; font-size: 12px; }
 .finance-commission-pay { width: 100%; min-height: 57px; border: 0; border-radius: 14px; color: #fff; background: linear-gradient(135deg,#008c55,#00633f); font-size: 16px; font-weight: 790; cursor: pointer; }
 .finance-commission-pay:disabled { color: #65736c; background: #e7eeea; cursor: default; }

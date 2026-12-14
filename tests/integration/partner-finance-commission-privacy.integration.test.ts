@@ -109,9 +109,84 @@ it('restringe contas, baixas e despesas das comissões sem alterar o caixa ou es
   expect((await read('despesas', manager)).json().rows).toEqual(authorized);
 });
 
-it('reserva as chaves internas de comissão e baixa para não revelar IDs por colisão', async () => {
+it('reserva ao dono salário semanal, mensal com comissão e benefícios, inclusive depois da baixa', async () => {
+  const { savePartnerOperationCompensation } = await import('../../src/parceiro/operation-team.js');
+  const { rows: [calendar] } = await db.pool.query(`
+    SELECT today::text, (today + 7 - extract(dow FROM today)::int)::text AS next_sunday,
+           date_trunc('month',today)::date::text AS month
+    FROM (SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date AS today) dates`);
+  const employee = async (name: string, salary: number, benefit: number, weekly = false) => {
+    const { id } = await finance.createPartnerFuncionario(store.ctx, name, name + '.local', randomUUID());
+    await savePartnerOperationCompensation(store.ctx, id, {
+      employment_type: 'clt', salary_frequency: weekly ? 'weekly' : 'monthly',
+      base_salary: salary, payment_day: 5, payment_method: 'pix',
+      starts_on: weekly ? calendar.next_sunday : calendar.today,
+      benefits: benefit ? [{ name: 'Alimentação', active: true, amount: benefit }] : [],
+    }, db.pool);
+    return id;
+  };
+  const weekly = await employee('Semanal', 600, 0, true);
+  const monthly = await employee('Mensal', 4000, 600);
+  const benefits = await employee('Auxilio', 0, 450);
+  await db.pool.query(`SELECT finance.run_partner_staff_salary_rollover(
+    'test', ($1::date + 7 + time '12:00') AT TIME ZONE 'America/Sao_Paulo')`, [calendar.next_sunday]);
+  const { rows: [week] } = await db.pool.query(
+    "SELECT payable_id FROM finance.partner_staff_salary_periods WHERE environment='test' AND token_id=$1", [weekly],
+  );
+  const { rows: periods } = await db.pool.query(`INSERT INTO finance.partner_staff_commission_periods
+      (environment,partner_unit_id,unit_id,token_id,competence_month,sales_count,gross_sales,earned_amount,payable_amount)
+    VALUES ('test',$1,$2,$3,$5,1,3000,300,300), ('test',$1,$2,$4,$5,0,0,0,0)
+    RETURNING payable_id, payable_amount`, [store.partnerUnitId, store.unitId, monthly, benefits, calendar.month]);
+  expect(periods.map(row => Number(row.payable_amount)).sort()).toEqual([450, 4900]);
+  const ids = [week.payable_id, ...periods.map(row => row.payable_id)];
+  const ownerBills = await read('contas-a-pagar', owner());
+  for (const id of ids) expect(ownerBills.body).toContain(id);
+  const payment = { payment_method: 'Pix', idempotency_key: randomUUID() };
+  for (const commissions of [false, true]) {
+    const headers = await profile(commissions, true);
+    for (const suffix of ['', '?arquivados=1']) {
+      const bills = await read('contas-a-pagar' + suffix, headers);
+      expect(bills.statusCode, bills.body).toBe(200);
+      for (const id of ids) expect(bills.body).not.toContain(id);
+      expect(bills.body).not.toContain('Semanal');
+    }
+    for (const id of ids) {
+      const url = path('contas-a-pagar/' + id);
+      const payload = { description: 'Alterar', amount: 50, category: 'employee', due_date: calendar.today };
+      expect((await app.inject({ method: 'PATCH', url, headers, payload })).statusCode).toBe(404);
+      expect((await app.inject({ method: 'DELETE', url, headers })).statusCode).toBe(404);
+      expect((await app.inject({ method: 'POST', url: url + '/pagar', headers, payload: payment })).statusCode).toBe(404);
+    }
+  }
+  const pay = path('contas-a-pagar/' + week.payable_id + '/pagar');
+  const paid = await app.inject({ method: 'POST', url: pay, headers: owner(), payload: payment });
+  expect(paid.statusCode, paid.body).toBe(200);
+  const { rows: [expense] } = await db.pool.query(
+    "SELECT id,description FROM finance.partner_expenses WHERE environment='test' AND source_payable_id=$1",
+    [week.payable_id],
+  );
+  const headers = await profile(true, true);
+  expect((await app.inject({ method: 'POST', url: pay, headers, payload: payment })).statusCode).toBe(404);
+  const expenses = await read('despesas?arquivados=1', headers);
+  expect(expenses.statusCode).toBe(200);
+  expect(expenses.body).not.toContain(expense.id);
+  expect((await read('resumo', owner())).body).toContain(expense.id.slice(0, 8));
+  expect((await read('resumo', headers)).body).not.toContain(expense.id.slice(0, 8));
+  await app.inject({ method: 'POST', url: path('itens/expense/' + expense.id + '/arquivar'), headers });
+  expect((await read('despesas', owner())).body).toContain(expense.id);
+  expect((await app.inject({ method: 'DELETE', url: path('despesas/' + expense.id), headers })).statusCode).toBe(404);
+  // A busca por despesas semelhantes também não pode devolver o ID da folha.
+  const regular = await finance.registerPartnerPayable(store.ctx, {
+    description: expense.description, amount: 600, due_date: calendar.today,
+  });
+  const other = await app.inject({ method: 'POST', headers, url: path('contas-a-pagar/' + regular.payable_id + '/pagar') });
+  expect(other.statusCode, other.body).toBe(200);
+});
+
+it('reserva as chaves internas de comissão, salário, folha e baixa para não revelar IDs por colisão', async () => {
   const headers = await profile(false);
-  for (const key of ['staff-commission:' + seller + ':2026-11', 'staff-commission-week:' + seller + ':2026-11-02']) {
+  for (const key of ['staff-commission:' + seller + ':2026-11', 'staff-commission-week:' + seller + ':2026-11-02',
+    'staff-payroll:' + seller + ':2026-11', 'staff-salary-weekly:' + seller + ':2026-11-01']) {
     const payload = { category: 'employee', amount: 12, description: 'Teste', idempotency_key: key };
     expect((await app.inject({ method: 'POST', url: path('contas-a-pagar'), headers, payload })).statusCode).toBe(400);
   }

@@ -3,6 +3,43 @@
 window.PAINEL_MODULES = window.PAINEL_MODULES || {};
 window.PAINEL_MODULES.partnerColaboradoresFinance = function () {
   return {
+    partnerColaboradoresConfiguredCount() {
+      return this.partnerColaboradores.rows.filter((row) => row.active
+        && Boolean(row.compensation_starts_on)).length;
+    },
+    partnerColaboradoresSalaryTotal() {
+      return this.partnerColaboradoresMonthlySalaryTotal();
+    },
+    partnerColaboradoresBenefitsTotal() {
+      return this.partnerColaboradores.rows.filter((row) => row.active)
+        .reduce((sum, row) => sum + Number(row.benefits_total || 0), 0);
+    },
+    partnerColaboradoresPredictedCost() {
+      return this.partnerColaboradoresSalaryTotal() + this.partnerColaboradoresBenefitsTotal()
+        + Number(this.partnerColaboradores.commissionTotal || 0);
+    },
+    partnerColaboradoresWithoutCompensation() {
+      return this.partnerColaboradores.rows.filter((row) => row.active
+        && !row.compensation_starts_on).length;
+    },
+    partnerColaboradoresWithoutCommission() {
+      return this.partnerColaboradores.rows.filter((row) => row.active
+        && row.job_role === 'vendedor' && !row.commission_active).length;
+    },
+    partnerColaboradoresResult(row) {
+      const value = Number(row.commission_amount || 0);
+      return value > 0 ? `${this.formatCurrency(value)} de comissão` : 'Sem comissão no mês';
+    },
+    partnerColaboradoresMonthLabel() {
+      return new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric', timeZone: 'America/Sao_Paulo' }).format(new Date());
+    },
+    partnerColaboradoresAddBenefit() {
+      const benefits = this.partnerColaboradores.detail.compensation.benefits;
+      if (benefits.length < 12) benefits.push({ name: '', amount: 0, active: true });
+    },
+    partnerColaboradoresRemoveBenefit(index) {
+      this.partnerColaboradores.detail.compensation.benefits.splice(index, 1);
+    },
     partnerColaboradoresSetTab(tab) {
       const state = this.partnerColaboradores;
       if (!['equipe', 'remuneracao', 'permissoes', 'desempenho'].includes(tab)) return;
@@ -48,9 +85,7 @@ window.PAINEL_MODULES.partnerColaboradoresFinance = function () {
     partnerColaboradoresSelectedTotal() {
       const state = this.partnerColaboradores;
       const compensation = state.detail.compensation;
-      const rawBase = Number(compensation.base_salary || 0);
-      const base = compensation.salary_frequency === 'weekly'
-        ? Math.round(rawBase * 52 / 12 * 100) / 100 : rawBase;
+      const base = this.partnerColaboradoresMonthlyBase(compensation);
       const benefits = compensation.benefits.reduce((sum, item) => (
         item.active === false ? sum : sum + Number(item.amount || 0)
       ), 0);
@@ -58,6 +93,7 @@ window.PAINEL_MODULES.partnerColaboradoresFinance = function () {
     },
     partnerColaboradoresCommissionLabel(row) {
       if (!row?.commission_active || !row.commission_kind) return 'Sem comissão';
+      if (row.commission_itemized) return 'Por tipo de item';
       return row.commission_kind === 'fixed'
         ? `${this.formatCurrency(row.commission_value)} por venda`
         : `${Number(row.commission_value || 0).toLocaleString('pt-BR')}% sobre vendas`;

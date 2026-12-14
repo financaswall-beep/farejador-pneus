@@ -10,9 +10,7 @@ window.PAINEL_MODULES.partnerColaboradores = function () {
     tire: { kind: 'none', value: 0 }, service: { kind: 'none', value: 0 },
     other: { kind: 'none', value: 0 },
   });
-  const today = () => new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit',
-  }).format(new Date());
+  const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const emptyDetail = () => ({
     permissions: permissions(), job_role: 'colaborador',
     compensation: {
@@ -24,6 +22,35 @@ window.PAINEL_MODULES.partnerColaboradores = function () {
       settlement_frequency: 'monthly', itemized: false, item_rules: rules(),
     },
   });
+  function configuration(detail) {
+    const { commission, compensation } = detail;
+    return {
+      job_role: detail.job_role,
+      permissions: Object.fromEntries(Object.keys(permissions()).map((key) => [key, Boolean(detail.permissions[key])])),
+      compensation: {
+        ...compensation, base_salary: Number(compensation.base_salary || 0), payment_day: Number(compensation.payment_day || 5),
+        benefits: compensation.benefits.filter((item) => String(item.name || '').trim())
+          .map((item) => ({ name: String(item.name).trim(), amount: Number(item.amount || 0), active: item.active !== false })),
+      },
+      commission: {
+        ...commission, kind: commission.kind === 'fixed' ? 'fixed' : 'percent',
+        basis: commission.kind === 'fixed' ? 'sale' : 'revenue',
+        value: commission.active ? Number(commission.value || 0) : 0,
+      },
+    };
+  }
+  const snapshot = (body) => ({
+    access: JSON.stringify([body.job_role, body.permissions]),
+    compensation: JSON.stringify(body.compensation),
+    commission: JSON.stringify(body.commission),
+  });
+  function configurationError(error, fallback) {
+    const code = error?.code || error?.message;
+    if (code === 'payroll_payer_conflict') {
+      return 'Outra unidade já tem salário ou benefícios para esta pessoa nesse período. Confira a unidade pagadora e as datas.';
+    }
+    return code === 'collaborator_not_found' ? 'Colaborador indisponível nesta unidade. Atualize a lista e tente novamente.' : fallback;
+  }
   return {
     partnerColaboradores: {
       rows: [], activeCount: 0, loading: false, error: null, notice: '', request: 0,
@@ -34,7 +61,6 @@ window.PAINEL_MODULES.partnerColaboradores = function () {
       create: { open: false, name: '', username: '', password: '', role: 'colaborador', error: '' },
       password: { open: false, value: '', error: '' },
     },
-
     partnerColaboradoresOwner() {
       return this.isPartnerPanel() && this.panelWorkplace?.role === 'owner';
     },
@@ -42,7 +68,6 @@ window.PAINEL_MODULES.partnerColaboradores = function () {
       return this.isPartnerPanel() && (this.partnerColaboradoresOwner()
         || this.hasPanelModule?.('colaboradores'));
     },
-
     async loadPartnerColaboradores() {
       if (!this.partnerColaboradoresCanView()) return;
       const state = this.partnerColaboradores;
@@ -70,7 +95,6 @@ window.PAINEL_MODULES.partnerColaboradores = function () {
         this.$nextTick(() => lucide.createIcons());
       }
     },
-
     partnerColaboradoresFiltered() {
       const state = this.partnerColaboradores;
       const query = String(state.q || '').trim().toLocaleLowerCase('pt-BR');
@@ -89,48 +113,34 @@ window.PAINEL_MODULES.partnerColaboradores = function () {
     partnerColaboradoresAccessCount() {
       return this.partnerColaboradores.rows.filter((row) => row.active && row.username).length;
     },
-    partnerColaboradoresConfiguredCount() {
-      return this.partnerColaboradores.rows.filter((row) => row.active
-        && Boolean(row.compensation_starts_on)).length;
-    },
-    partnerColaboradoresSalaryTotal() {
-      return this.partnerColaboradores.rows.filter((row) => row.active)
-        .reduce((sum, row) => sum + Number(row.base_salary || 0), 0);
-    },
-    partnerColaboradoresBenefitsTotal() {
-      return this.partnerColaboradores.rows.filter((row) => row.active)
-        .reduce((sum, row) => sum + Number(row.benefits_total || 0), 0);
-    },
-    partnerColaboradoresPredictedCost() {
-      return this.partnerColaboradoresSalaryTotal() + this.partnerColaboradoresBenefitsTotal()
-        + Number(this.partnerColaboradores.commissionTotal || 0);
-    },
-    partnerColaboradoresWithoutCompensation() {
-      return this.partnerColaboradores.rows.filter((row) => row.active
-        && !row.compensation_starts_on).length;
-    },
-    partnerColaboradoresWithoutCommission() {
-      return this.partnerColaboradores.rows.filter((row) => row.active
-        && row.job_role === 'vendedor' && !row.commission_active).length;
-    },
     partnerColaboradoresPermissionLabels(row) {
       return Object.entries(row.permissions || {}).filter(([, enabled]) => enabled)
         .map(([key]) => this.partnerColaboradoresPermissionMeta(key)[0]).slice(0, 3);
     },
-    partnerColaboradoresResult(row) {
-      const value = Number(row.commission_amount || 0);
-      return value > 0 ? `${this.formatCurrency(value)} de comissão` : 'Sem comissão no mês';
+    partnerColaboradoresPermissionCount() { return Object.values(this.partnerColaboradores.detail.permissions).filter(Boolean).length; },
+    partnerTeamItem(key) {
+      const rule = this.partnerColaboradores.detail.commission.item_rules[key];
+      if (!rule || rule.kind === 'none') return 'Sem comissão';
+      return rule.kind === 'fixed' ? this.formatCurrency(rule.value) + ' por pneu' : Number(rule.value).toLocaleString('pt-BR') + '%';
     },
-    partnerColaboradoresMonthLabel() {
-      return new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric', timeZone: 'America/Sao_Paulo' }).format(new Date());
-    },
-    partnerColaboradoresPermissionCount() {
-      return Object.values(this.partnerColaboradores.detail.permissions).filter(Boolean).length;
+    partnerTeamSchedule(key) {
+      const detail = this.partnerColaboradores.detail, date = detail[key].starts_on;
+      if (!detail.loadedFor || !date) return '';
+      const day = window.FarejadorTime.formatDate(date);
+      if (date <= this.businessTodaySaoPaulo()) return 'Início da vigência em ' + day + '.';
+      if (key === 'commission') return 'A alteração da comissão vale a partir de ' + day + '.';
+      const member = detail.currentPay;
+      const current = member?.compensation_starts_on
+        ? 'Salário vigente de ' + this.formatCurrency(member.base_salary) + (member.salary_frequency === 'weekly' ? ' por semana.' : ' por mês.')
+        : 'Sem salário vigente.';
+      return 'Você está editando a remuneração para ' + day + '. ' + current;
     },
     async partnerColaboradoresOpen(row) {
       const state = this.partnerColaboradores;
+      if (!row?.id || state.saving) return;
       const request = ++state.detailRequest;
-      const current = () => state.detailRequest === request && state.selected?.id === row.id;
+      const token = this.panelPartnerToken;
+      const current = () => state.detailRequest === request && state.selected?.id === row.id && token === this.panelPartnerToken;
       state.selected = row;
       state.detail = emptyDetail();
       state.detailLoading = true;
@@ -142,10 +152,12 @@ window.PAINEL_MODULES.partnerColaboradores = function () {
           this.partnerApiGet(`equipe/${encodeURIComponent(row.id)}/comissao`),
         ]);
         if (!current()) return;
+        if (![access, compensation, commission].every((data) => data?.member?.id === row.id)
+            || !access.permissions || access.locked) throw new Error('collaborator_not_found');
         state.detail = {
-          loadedFor: row.id,
+          loadedFor: row.id, currentPay: compensation.member,
           permissions: { ...permissions(), ...(access.permissions || {}) },
-          job_role: row.job_role || 'colaborador',
+          job_role: access.member.job_role || row.job_role || 'colaborador',
           compensation: {
             employment_type: compensation.employment_type || 'outro',
             base_salary: Number(compensation.base_salary || 0),
@@ -165,8 +177,9 @@ window.PAINEL_MODULES.partnerColaboradores = function () {
             item_rules: { ...rules(), ...(commission.item_rules || {}) },
           },
         };
-      } catch (_) {
-        if (current()) state.detailError = 'Falha ao carregar a configuração. Selecione o colaborador novamente.';
+        state.detail.baseline = snapshot(configuration(state.detail));
+      } catch (error) {
+        if (current()) state.detailError = configurationError(error, 'Falha ao carregar a configuração. Selecione o colaborador novamente.');
       } finally {
         if (current()) state.detailLoading = false;
         this.$nextTick(() => lucide.createIcons());
@@ -175,50 +188,38 @@ window.PAINEL_MODULES.partnerColaboradores = function () {
     partnerColaboradoresClose() {
       if (!this.partnerColaboradores.saving) this.partnerColaboradores.selected = null;
     },
-    partnerColaboradoresAddBenefit() {
-      const benefits = this.partnerColaboradores.detail.compensation.benefits;
-      if (benefits.length < 12) benefits.push({ name: '', amount: 0, active: true });
-    },
-    partnerColaboradoresRemoveBenefit(index) {
-      this.partnerColaboradores.detail.compensation.benefits.splice(index, 1);
-    },
-
     async partnerColaboradoresSave() {
       const state = this.partnerColaboradores;
-      const selected = state.selected;
-      if (!selected?.id || state.saving || state.detail.loadedFor !== selected.id) return;
-      const detail = state.detail;
-      const commission = detail.commission;
-      if (commission.active && !commission.itemized && !(Number(commission.value) > 0)) {
+      const { selected, detail, detailRequest } = state;
+      if (!selected?.id || selected.active === false || state.saving || state.detailLoading
+          || !detail.baseline || detail.loadedFor !== selected.id) return;
+      const token = this.panelPartnerToken;
+      const current = () => state.detailRequest === detailRequest && state.selected?.id === selected.id && token === this.panelPartnerToken;
+      const body = configuration(detail);
+      const sent = snapshot(body);
+      // A aba de remuneração não deve aplicar rascunhos de permissões.
+      body.sections = Object.keys(sent).filter((key) => sent[key] !== detail.baseline[key]
+        && (key !== 'access' || state.tab === 'equipe'));
+      state.detailError = null;
+      state.notice = '';
+      if (!body.sections.length) { state.notice = 'Nenhuma alteração para salvar.'; return; }
+      const commission = body.commission;
+      if (body.sections.includes('commission') && commission.active && !commission.itemized && !(commission.value > 0)) {
         state.detailError = 'Informe o valor da comissão ou desative-a.';
         return;
       }
       state.saving = true;
-      state.detailError = null;
       try {
-        await this.partnerApiWrite(`equipe/${encodeURIComponent(selected.id)}/configuracao`, 'PUT', {
-          job_role: detail.job_role,
-          permissions: Object.fromEntries(Object.keys(permissions()).map((key) => [key, Boolean(detail.permissions[key])])),
-          compensation: {
-            ...detail.compensation,
-            base_salary: Number(detail.compensation.base_salary || 0),
-            payment_day: Number(detail.compensation.payment_day || 5),
-            benefits: detail.compensation.benefits.filter((item) => String(item.name || '').trim())
-              .map((item) => ({ name: String(item.name).trim(), amount: Number(item.amount || 0), active: item.active !== false })),
-          },
-          commission: {
-            ...commission, kind: commission.kind === 'fixed' ? 'fixed' : 'percent',
-            basis: commission.kind === 'fixed' ? 'sale' : 'revenue',
-            value: commission.active ? Number(commission.value || 0) : 0,
-          },
-        });
+        const saved = await this.partnerApiWrite(`equipe/${encodeURIComponent(selected.id)}/configuracao`, 'PUT', body);
+        if (!current()) return;
+        if (saved?.compensation?.member?.id === selected.id) detail.currentPay = saved.compensation.member;
+        for (const key of body.sections) detail.baseline[key] = sent[key];
         state.notice = 'Configuração do colaborador salva.';
         await this.loadPartnerColaboradores();
-      } catch (_) {
-        state.detailError = 'Não foi possível salvar a configuração.';
+      } catch (error) {
+        if (current()) state.detailError = configurationError(error, 'Não foi possível salvar a configuração.');
       } finally { state.saving = false; }
     },
-
     partnerColaboradoresOpenCreate() {
       this.partnerColaboradores.create = {
         open: true, name: '', username: '', password: '', role: 'colaborador', error: '',
@@ -291,7 +292,7 @@ window.PAINEL_MODULES.partnerColaboradores = function () {
         state.notice = active ? 'Acesso reativado.' : 'Acesso desativado e sessões encerradas.';
         if (state.selected?.id === row.id) state.selected = null;
         await this.loadPartnerColaboradores();
-      } catch (_) { state.error = 'Não foi possível alterar o acesso.'; }
+      } catch (error) { state.error = configurationError(error, 'Não foi possível alterar o acesso.'); }
       finally { state.saving = false; }
     },
   };

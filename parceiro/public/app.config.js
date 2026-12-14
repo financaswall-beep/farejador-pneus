@@ -41,6 +41,7 @@ window.PARCEIRO_MODULES.config = () => ({
     // Bloco 1: abre o painel de um funcionário. Limpa senha/confirmação pendentes.
     // Bloco 2: carrega telas+comissão DESTE funcionário (loadFuncConfig, configEquipe).
     selectFuncionario(f) {
+      if (this.saving) return;
       this.selectedFuncionario = f;
       this.resetSenhaValue = '';
       this.revokeConfirmId = null;

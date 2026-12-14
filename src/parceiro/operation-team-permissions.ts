@@ -1,5 +1,6 @@
 import type { Pool } from 'pg';
 import { pool as defaultPool } from '../persistence/db.js';
+import { withTeamTransaction } from './team-transaction.js';
 import type { OperationPermissionsPayload } from '../shared/operation-team.js';
 import type { PartnerContext } from './auth.js';
 import {
@@ -42,7 +43,7 @@ export async function getPartnerOperationPermissions(
   db: Pick<Pool, 'query'> = defaultPool,
 ): Promise<OperationPermissionsPayload | null> {
   const person = await member(ctx, tokenId, db);
-  if (!person) return null;
+  if (!person?.active) return null;
   const permissions = await getPartnerTokenPermissions(ctx, tokenId, db);
   return {
     unit_name: ctx.unitName,
@@ -59,7 +60,8 @@ export async function savePartnerOperationPermissions(
   input: PartnerPermissionsInput,
   db: Pool = defaultPool,
 ): Promise<OperationPermissionsPayload> {
-  return writePartnerOperationPermissions(ctx, tokenId, input, undefined, db);
+  return withTeamTransaction(db, client =>
+    writePartnerOperationPermissions(ctx, tokenId, input, undefined, client));
 }
 
 export async function writePartnerOperationPermissions(
@@ -67,6 +69,20 @@ export async function writePartnerOperationPermissions(
   jobRole: JobRole | undefined, db: Queryable,
 ): Promise<OperationPermissionsPayload> {
   if (jobRole) {
+    // A gravação completa já está em transação. Inclusive nos clientes antigos,
+    // poupar as sessões quando cargo e permissões efetivas não mudaram.
+    const existing = await db.query<{ job_role: JobRole }>(
+      `SELECT job_role FROM network.partner_access_tokens
+        WHERE environment=$1 AND partner_unit_id=$2 AND id=$3
+          AND role='funcionario' AND revoked_at IS NULL FOR UPDATE`,
+      [ctx.environment, ctx.partnerUnitId, tokenId],
+    );
+    if (!existing.rows.length) throw new Error('collaborator_not_found');
+    if (existing.rows[0]?.job_role === jobRole) {
+      const previous = await getPartnerOperationPermissions(ctx, tokenId, db);
+      if (previous && available.every(key =>
+        input[key] === undefined || input[key] === previous.permissions[key])) return previous;
+    }
     const updated = await db.query(
       `UPDATE network.partner_access_tokens SET job_role=$4
         WHERE environment=$1 AND partner_unit_id=$2 AND id=$3

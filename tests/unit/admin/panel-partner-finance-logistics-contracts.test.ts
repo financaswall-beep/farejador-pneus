@@ -5,9 +5,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 const source = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
 
-function moduleFrom(file: string, name: string) {
+function moduleFrom(file: string, name: string, window = {}) {
   const sandbox: Record<string, any> = {
-    window: {}, lucide: { createIcons() {} },
+    window, lucide: { createIcons() {} },
     crypto: { randomUUID: () => '11111111-1111-4111-8111-111111111111' },
     URL: { createObjectURL: () => 'blob:photo' }, encodeURIComponent,
   };
@@ -30,6 +30,24 @@ function appWith(module: Record<string, unknown>, overrides: Record<string, unkn
 }
 
 describe('contratos Financeiro e Logística do parceiro', () => {
+  it('não baixa se o dono cancelar e confirma apenas o saldo pelo meio escolhido', async () => {
+    const prompt = vi.fn().mockReturnValueOnce(null).mockReturnValue('Dinheiro');
+    const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
+    const run = vi.fn();
+    const app = appWith(moduleFrom('painel/public/app.partner-financeiro.js', 'partnerFinanceiro',
+      { prompt, confirm }), { formatCurrency: (n: number) => 'R$ ' + n });
+    app.partnerFinanceiroRun = run;
+    const row = { id: 'conta', amount: '4900.00', open_amount: '4400.00' };
+    expect(app.partnerFinanceiroConfirmPay(row)).toBe(false);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(app.partnerFinanceiroConfirmPay(row)).toBe(false);
+    expect(run).not.toHaveBeenCalled();
+    app.partnerFinanceiroConfirmPay(row);
+    expect(confirm).toHaveBeenCalledWith('Confirmar pagamento de R$ 4400 via Dinheiro?');
+    expect(run).toHaveBeenCalledOnce();
+    expect(run.mock.calls[0]?.[3]).toMatchObject({ expected_open_amount: 4400, payment_method: 'Dinheiro' });
+  });
+
   it('usa somente partnerApi, preserva PATCH escopado e respeita teto de tamanho', () => {
     const finance = source('painel/public/app.partner-financeiro.js');
     const logistics = source('painel/public/app.partner-logistica.js');

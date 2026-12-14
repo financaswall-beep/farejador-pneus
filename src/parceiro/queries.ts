@@ -1,4 +1,5 @@
 import { partnerActor } from './actor.js';
+import { checkPayrollPayer } from './payroll-payer.js';
 import { auditAttribution, replaySale, saleRequestHash, validateAttribution } from './sale-attribution.js';
 import { recordOrderReceipt } from './partner-order-receipt.js';
 import { readStoredTirePhoto, type StoredTirePhoto } from '../photos/storage.js';
@@ -39,7 +40,7 @@ import {
   assertNotFutureBusinessDay, businessDateSaoPaulo, normalizeBusinessFactInstant,
 } from '../shared/business-time.js';
 import { resolvePartnerPermissions, PARTNER_SCREENS, type PartnerContext, type PartnerPermissions } from './auth.js';
-import { canReadStaffPayments, staffCommissionPayables } from './staff-payment-access.js';
+import { staffPaymentAccess, visibleStaffPayment, type StaffPaymentAccess } from './staff-payment-access.js';
 import type { PartnerCommissionConfig } from './commission.js';
 import { savePartnerOperationCommissionRule } from './operation-team.js';
 import { emptyCommissionItemRules } from '../shared/operation-team.js';
@@ -241,6 +242,8 @@ export type UpdatePartnerReceivableInput = Pick<
 >;
 
 export interface SettlePartnerPayableInput {
+  /** Saldo integral confirmado na tela de folha, antes de obter o bloqueio da conta. */
+  expected_open_amount?: number;
   paid_at?: string | null;
   payment_method?: string | null;
   amount?: number | null;
@@ -372,15 +375,23 @@ export function isDismissibleType(t: string): t is DismissibleType {
   return (DISMISSIBLE_TYPES as readonly string[]).includes(t);
 }
 
-/**
- * Arquivar = tirar da tela SEM apagar do banco (0108). Via withPartnerContext: a
- * RLS (WITH CHECK unit_id = current_partner_core_unit()) garante que só dá pra
- * arquivar item da PRÓPRIA loja. Idempotente (ON CONFLICT). NÃO valida se o id
- * existe: arquivar um id que não é seu cria, no máximo, uma linha que nunca casa
- * com nada que você vê — inofensivo, e a RLS impede arquivar pra outra unidade.
- */
+// O arquivamento é compartilhado pela loja. Um funcionário não pode ocultar
+// nem restaurar uma baixa de folha, mesmo que já tenha visto o ID da despesa.
+async function canDismissExpense(client: PoolClient, ctx: PartnerContext, itemId: string): Promise<boolean> {
+  if (ctx.role === 'owner') return true;
+  const result = await client.query(
+    `SELECT 1 FROM finance.partner_expenses
+      WHERE environment=$1 AND unit_id=$2 AND id::text=$3
+        AND ${visibleStaffPayment('source_payable_id', '$4')}`,
+    [ctx.environment, ctx.unitId, itemId, await staffPaymentAccess(ctx)],
+  );
+  return result.rowCount === 1;
+}
+
+/** Arquivar tira o item da tela da própria unidade, sem alterar o caixa. */
 export async function archivePartnerItem(ctx: PartnerContext, itemType: DismissibleType, itemId: string): Promise<void> {
   await withPartnerContext(ctx.partnerUnitId, async (client) => {
+    if (itemType === 'expense' && !await canDismissExpense(client, ctx, itemId)) return;
     await client.query(
       `INSERT INTO commerce.partner_dismissed_items
          (environment, unit_id, item_type, item_id, dismissed_by)
@@ -394,6 +405,7 @@ export async function archivePartnerItem(ctx: PartnerContext, itemType: Dismissi
 /** Desarquivar = devolve o item pra tela (remove a linha). RLS escopa por unidade. */
 export async function unarchivePartnerItem(ctx: PartnerContext, itemType: DismissibleType, itemId: string): Promise<void> {
   await withPartnerContext(ctx.partnerUnitId, async (client) => {
+    if (itemType === 'expense' && !await canDismissExpense(client, ctx, itemId)) return;
     await client.query(
       `DELETE FROM commerce.partner_dismissed_items
         WHERE environment = $1 AND unit_id = $2 AND item_type = $3 AND item_id = $4`,
@@ -749,13 +761,13 @@ export async function getPartnerProdutos(ctx: PartnerContext): Promise<unknown[]
 }
 
 export async function getPartnerDespesas(ctx: PartnerContext, opts: PartnerListOpts = {}): Promise<unknown[]> {
-  const staffPayments = await canReadStaffPayments(ctx);
+  const staffPayments = await staffPaymentAccess(ctx);
   return withPartnerContext(ctx.partnerUnitId, async (client) => {
     const result = await client.query(
       `SELECT id, expense_date, category, description, amount, payment_method, created_at
        FROM finance.partner_expenses
        WHERE environment = $1 AND unit_id = $2 AND deleted_at IS NULL
-         AND ($4::boolean OR source_payable_id IS NULL OR source_payable_id NOT IN (${staffCommissionPayables}))
+         AND ${visibleStaffPayment('source_payable_id', '$4')}
          AND ($3 OR NOT EXISTS (
            SELECT 1 FROM commerce.partner_dismissed_items d
             WHERE d.environment = $1 AND d.unit_id = $2
@@ -811,7 +823,7 @@ export async function getPartnerCompras(ctx: PartnerContext, opts: PartnerListOp
 }
 
 export async function getPartnerPayables(ctx: PartnerContext, opts: PartnerListOpts = {}): Promise<unknown[]> {
-  const staffPayments = await canReadStaffPayments(ctx);
+  const staffPayments = await staffPaymentAccess(ctx);
   return withPartnerContext(ctx.partnerUnitId, async (client) => {
     const result = await client.query(
       `SELECT payable.id,payable.counterparty_name,payable.description,payable.category,
@@ -824,7 +836,7 @@ export async function getPartnerPayables(ctx: PartnerContext, opts: PartnerListO
                   AND purchase.source_wholesale_order_id IS NOT NULL) AS managed_by_matrix
        FROM finance.partner_payables_effective payable
        WHERE payable.environment = $1 AND payable.unit_id = $2
-         AND ($4::boolean OR payable.id NOT IN (${staffCommissionPayables}))
+         AND ${visibleStaffPayment('payable.id', '$4')}
          AND NOT EXISTS (
            SELECT 1 FROM commerce.partner_purchases matrix_purchase
             WHERE matrix_purchase.environment=payable.environment
@@ -2156,14 +2168,14 @@ export async function deletePartnerExpense(
   ctx: PartnerContext,
   expenseId: string,
 ): Promise<{ expense_id: string; deleted: boolean }> {
-  const staffPayments = await canReadStaffPayments(ctx);
+  const staffPayments = await staffPaymentAccess(ctx);
   return withPartnerContext(ctx.partnerUnitId, async (client) => {
     const result = await client.query<{ id: string; description: string; amount: string }>(
       `UPDATE finance.partner_expenses
        SET deleted_at = now(),
            deleted_by = $4
        WHERE environment = $1 AND unit_id = $2 AND id = $3 AND deleted_at IS NULL
-         AND ($5::boolean OR source_payable_id IS NULL OR source_payable_id NOT IN (${staffCommissionPayables}))
+         AND ${visibleStaffPayment('source_payable_id', '$5')}
        RETURNING id, description, amount`,
       [ctx.environment, ctx.unitId, expenseId, partnerActor(ctx), staffPayments],
     );
@@ -2276,7 +2288,7 @@ async function canManagePartnerPayable(
   client: PoolClient,
   ctx: PartnerContext,
   payableId: string,
-  staffPayments: boolean,
+  staffPayments: StaffPaymentAccess,
 ): Promise<boolean> {
   const linked = await client.query<{ managed_by_matrix: boolean; allowed: boolean }>(
     `SELECT EXISTS (SELECT 1
@@ -2286,7 +2298,7 @@ async function canManagePartnerPayable(
         AND purchase.id=payable.source_purchase_id
       WHERE payable.environment=$1 AND payable.unit_id=$2 AND payable.id=$3
         AND purchase.source_wholesale_order_id IS NOT NULL) AS managed_by_matrix,
-      ($4::boolean OR $3::uuid NOT IN (${staffCommissionPayables})) AS allowed`,
+      ${visibleStaffPayment('$3::uuid', '$4')} AS allowed`,
     [ctx.environment, ctx.unitId, payableId, staffPayments],
   );
   if (linked.rows[0]?.managed_by_matrix) throw new Error('matrix_linked_payable_managed_by_matrix');
@@ -2300,10 +2312,16 @@ async function _settlePartnerPayableWithClient(
   payableId: string,
   input: SettlePartnerPayableInput,
 ): Promise<{ payable_id: string; paid: boolean; closed: boolean; amount: string; remaining_balance: string }> {
-    const staffPayments = await canReadStaffPayments(ctx);
+    const staffPayments = await staffPaymentAccess(ctx);
     if (!await canManagePartnerPayable(client, ctx, payableId, staffPayments)) {
       return { payable_id: payableId, paid: false, closed: false, amount: '0.00', remaining_balance: '0.00' };
     }
+    // Quem aguardou outra baixa precisa de uma NOVA leitura dos eventos após a trava.
+    // Agregar na mesma consulta do FOR UPDATE pode usar o saldo anterior à espera.
+    await client.query(
+      'SELECT id FROM finance.partner_payables WHERE id=$1 AND environment=$2 AND unit_id=$3 FOR UPDATE',
+      [payableId, ctx.environment, ctx.unitId],
+    );
     const requestKey = input.idempotency_key?.trim() || null;
     if (requestKey) {
       const replay = await client.query<{
@@ -2353,8 +2371,7 @@ async function _settlePartnerPayableWithClient(
               p.source_purchase_id,p.competence_month::text
          FROM finance.partner_payables p
         WHERE p.id=$1 AND p.environment=$2 AND p.unit_id=$3
-          AND p.status='open' AND p.deleted_at IS NULL
-        FOR UPDATE OF p`,
+          AND p.status='open' AND p.deleted_at IS NULL`,
       [payableId, ctx.environment, ctx.unitId, input.payment_method?.trim() || null],
     );
 
@@ -2365,6 +2382,10 @@ async function _settlePartnerPayableWithClient(
 
     const row = result.rows[0]!;
     const openAmount = Number(row.open_amount);
+    if (input.expected_open_amount !== undefined &&
+        moneyCents(input.expected_open_amount) !== moneyCents(openAmount)) {
+      throw new Error('payable_balance_changed');
+    }
     const paidAmount = input.amount == null ? openAmount : assertPositiveCentMoney(input.amount);
     if (moneyCents(paidAmount) > moneyCents(openAmount)) {
       throw new Error('payable_payment_exceeds_balance');
@@ -2438,7 +2459,7 @@ async function _settlePartnerPayableWithClient(
            AND expense_date >= (($5::timestamptz AT TIME ZONE 'America/Sao_Paulo')::date - INTERVAL '7 days')
            AND expense_date <= (($5::timestamptz AT TIME ZONE 'America/Sao_Paulo')::date + INTERVAL '7 days')
            AND (source_payable_id IS NULL OR source_payable_id <> $6::uuid)
-           AND ($7::boolean OR source_payable_id IS NULL OR source_payable_id NOT IN (${staffCommissionPayables}))
+           AND ${visibleStaffPayment('source_payable_id', '$7')}
          ORDER BY expense_date DESC, created_at DESC
          LIMIT 5`,
         [ctx.environment, ctx.unitId, row.description, row.original_amount, paidAt, payableId, staffPayments],
@@ -2510,7 +2531,7 @@ export async function updatePartnerPayable(
   payableId: string,
   input: UpdatePartnerPayableInput,
 ): Promise<{ payable_id: string; updated: boolean }> {
-  const staffPayments = await canReadStaffPayments(ctx);
+  const staffPayments = await staffPaymentAccess(ctx);
   return withPartnerContext(ctx.partnerUnitId, async (client) => {
     const amount = assertPositiveCentMoney(input.amount);
     if (!await canManagePartnerPayable(client, ctx, payableId, staffPayments)) {
@@ -2574,7 +2595,7 @@ export async function cancelPartnerPayable(
   ctx: PartnerContext,
   payableId: string,
 ): Promise<{ payable_id: string; cancelled: boolean }> {
-  const staffPayments = await canReadStaffPayments(ctx);
+  const staffPayments = await staffPaymentAccess(ctx);
   return withPartnerContext(ctx.partnerUnitId, async (client) => {
     if (!await canManagePartnerPayable(client, ctx, payableId, staffPayments)) {
       return { payable_id: payableId, cancelled: false };
@@ -3081,6 +3102,7 @@ export async function reactivatePartnerFuncionario(
           AND role = 'funcionario' AND revoked_at IS NOT NULL`,
       [tokenId, ctx.environment, ctx.partnerUnitId],
     );
+    if (result.rowCount === 1) await checkPayrollPayer(client, ctx, tokenId);
     await client.query('COMMIT');
     return { reactivated: (result.rowCount ?? 0) === 1 };
   } catch (err) {

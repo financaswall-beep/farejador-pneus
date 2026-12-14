@@ -3175,17 +3175,17 @@
             </div>
 
             <div class="pos-seg" role="group" aria-label="Situação dos funcionários" style="margin:10px 0 12px;">
-              <button type="button" :class="{ on: funcionarioView === 'ativos' }" @click="funcionarioView = 'ativos'; selectedFuncionario = null">
+              <button type="button" :disabled="saving" :class="{ on: funcionarioView === 'ativos' }" @click="funcionarioView = 'ativos'; selectedFuncionario = null">
                 Equipe ativa <span x-text="funcionariosAtivos.length"></span>
               </button>
-              <button type="button" :class="{ on: funcionarioView === 'desativados' }" @click="funcionarioView = 'desativados'; selectedFuncionario = null">
+              <button type="button" :disabled="saving" :class="{ on: funcionarioView === 'desativados' }" @click="funcionarioView = 'desativados'; selectedFuncionario = null">
                 Desativados <span x-text="funcionariosDesativados.length"></span>
               </button>
             </div>
 
             <div style="margin-top:4px;">
               <template x-for="f in (funcionarioView === 'ativos' ? funcionariosAtivos : funcionariosDesativados)" :key="f.id">
-                <button type="button" @click="selectFuncionario(f)"
+                <button type="button" :disabled="saving" @click="selectFuncionario(f)"
                   style="display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px;border-radius:10px;border:1px solid var(--pos-border,#e2e8f0);background:transparent;cursor:pointer;margin-bottom:8px;"
                   :style="{ boxShadow: (selectedFuncionario && selectedFuncionario.id === f.id) ? 'inset 0 0 0 2px #2563eb' : '', opacity: f.revoked_at ? '0.6' : '1' }">
                   <span style="width:36px;height:36px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:13px;background:var(--pos-surface-2,#f1f5f9);color:var(--pos-accent,#2563eb);"
@@ -3206,7 +3206,7 @@
               </div>
             </div>
 
-            <button x-show="funcionarioView === 'ativos'" @click="selectedFuncionario = null; revokeConfirmId = null; $nextTick(() => lucide.createIcons())"
+            <button x-show="funcionarioView === 'ativos'" :disabled="saving" @click="selectedFuncionario = null; revokeConfirmId = null; $nextTick(() => lucide.createIcons())"
                     class="pos-outline-action" style="margin-top:6px;">
               <i data-lucide="user-plus"></i> Adicionar funcionário
             </button>
@@ -3229,11 +3229,16 @@
                 </div>
 
                 <!-- Bloco 2 (0100): ACESSO + COMISSÃO por pessoa. Carrega ao abrir (funcConfigLoaded). -->
-                <div x-show="!funcConfigLoaded && !selectedFuncionario.revoked_at" style="margin-top:12px;font-size:13px;color:var(--pos-muted,#94a3b8);">
+                <div x-show="!funcConfigLoaded && !funcConfigError && !selectedFuncionario.revoked_at" style="margin-top:12px;font-size:13px;color:var(--pos-muted,#94a3b8);">
                   <i data-lucide="loader" style="width:14px;height:14px;"></i> Carregando o acesso desta pessoa…
                 </div>
+                <div x-show="funcConfigError && !selectedFuncionario.revoked_at" role="alert" style="margin-top:12px;">
+                  Não foi possível conferir os dados deste funcionário.
+                  <button type="button" class="pos-outline-action compact" :disabled="saving"
+                          @click="loadFuncConfig(selectedFuncionario)">Tentar novamente</button>
+                </div>
 
-                <template x-if="funcConfigLoaded">
+                <template x-if="funcConfigReady(selectedFuncionario)">
                   <div>
                     <div class="pos-divider"></div>
                     <h3 style="margin:0 0 2px;">O que <span x-text="selectedFuncionario.label || 'o funcionário'"></span> pode ver</h3>
@@ -3290,6 +3295,8 @@
                       <select x-model="funcJobRole"><option value="vendedor">Vendedor</option><option value="estoque">Estoque</option><option value="entregador">Entregador</option><option value="colaborador">Colaborador</option></select>
                     </label>
                     <h3 style="margin:0 0 2px;">Remuneração</h3>
+                    <p x-show="funcScheduleNote('compensation')" x-text="funcScheduleNote('compensation')" role="status"
+                       style="margin:8px 0;padding:10px;border-left:3px solid var(--pos-accent,#059669);font-size:13px;font-weight:600;"></p>
                     <p style="margin:0 0 10px;font-size:12px;color:var(--pos-muted,#94a3b8);">Salário e benefícios entram juntos na folha, sem expor estes valores ao funcionário.</p>
                     <div class="pos-stock-side-form">
                       <label>Vínculo<select x-model="funcRemForm.employment_type"><option value="clt">CLT</option><option value="mei">MEI</option><option value="autonomo">Autônomo</option><option value="outro">Outro</option></select></label>
@@ -3311,16 +3318,19 @@
 
                     <div class="pos-divider"></div>
                     <h3 style="margin:0 0 2px;">Comissão</h3>
+                    <p x-show="funcScheduleNote('commission')" x-text="funcScheduleNote('commission')" role="status"
+                       style="margin:8px 0;padding:10px;border-left:3px solid var(--pos-accent,#059669);font-size:13px;font-weight:600;"></p>
                     <p style="margin:0 0 8px;font-size:12px;color:var(--pos-muted,#94a3b8);">Use regras diferentes para pneus e serviços pequenos. O pagamento entra na mesma folha do salário.</p>
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;"><span style="font-size:13px;font-weight:600;">Gerar comissão</span><button type="button" class="pos-switch" :class="{ on: funcCommForm.active }" @click="funcCommForm.active = !funcCommForm.active" role="switch" :aria-checked="funcCommForm.active"></button></div>
                     <template x-if="funcCommForm.active"><div>
                       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;"><label>Fechamento<select x-model="funcCommForm.settlement_frequency"><option value="weekly">Semanal</option><option value="monthly">Mensal</option></select></label><label>Vigência<input type="date" x-model="funcCommForm.starts_on"></label></div>
                       <label style="display:flex;align-items:center;justify-content:space-between;border:1px solid var(--pos-border,#e2e8f0);padding:10px;border-radius:10px;"><span><b style="display:block;font-size:13px;">Por tipo de item</b><small style="color:var(--pos-muted,#94a3b8);">Pneu, serviço e outros separados</small></span><input type="checkbox" x-model="funcCommForm.itemized"></label>
+                      <p x-show="funcCommForm.itemized" role="status" style="margin-top:8px;font-size:13px;font-weight:600;">As regras por tipo de item substituem a comissão geral.</p>
                       <div x-show="!funcCommForm.itemized" style="display:grid;grid-template-columns:1fr 120px;gap:8px;margin-top:10px;"><select x-model="funcCommForm.kind"><option value="percent">Percentual</option><option value="fixed">Valor fixo por venda</option></select><input type="number" min="0" step="0.01" x-model.number="funcCommForm.value" placeholder="Valor"></div>
                       <div x-show="funcCommForm.itemized" style="margin-top:10px;display:grid;gap:7px;"><template x-for="group in [{id:'tire',label:'Pneus'},{id:'service',label:'Serviços'},{id:'other',label:'Outros'}]" :key="group.id"><div style="display:grid;grid-template-columns:72px 1fr 80px;gap:6px;align-items:center;"><b style="font-size:12px;" x-text="group.label"></b><select x-model="funcCommForm.item_rules[group.id].kind"><option value="none">Sem comissão</option><option value="percent">Percentual</option><option x-show="group.id === 'tire'" value="fixed">Fixo</option></select><input x-show="funcCommForm.item_rules[group.id].kind !== 'none'" type="number" min="0" step="0.01" x-model.number="funcCommForm.item_rules[group.id].value" placeholder="Valor"></div></template><small style="color:var(--pos-muted,#94a3b8);">Valor fixo somente em pneus; serviços usam percentual.</small></div>
                     </div></template>
 
-                    <button @click="saveFuncConfig(selectedFuncionario)" :disabled="saving" class="pos-form-submit success" style="margin-top:14px;"><i data-lucide="shield-check"></i><span x-text="isSaving('funcConfig') ? 'Salvando...' : 'Salvar configuração completa'"></span></button>
+                    <button @click="saveFuncConfig(selectedFuncionario)" :disabled="saving || !funcConfigReady(selectedFuncionario)" class="pos-form-submit success" style="margin-top:14px;"><i data-lucide="shield-check"></i><span x-text="isSaving('funcConfig') ? 'Salvando...' : 'Salvar configuração completa'"></span></button>
                   </div>
                 </template>
 
@@ -3431,15 +3441,15 @@
 
 <script src="./app.business-time.js?v=20260822-continuity1"></script>
 <script src="./app.format.js?v=20260822-continuity1"></script>
-<script src="./app.labels.js?v=20261213-troca2"></script>
+<script src="./app.labels.js?v=20261214-folha1"></script>
 <script src="./app.charts.resumo.js?v=20260611-onda-c"></script>
 <script src="./app.charts.pdv.js?v=20260805-matriz-light1"></script>
 <script src="./app.foto.js?v=20261213-avisos"></script>
 <script src="./app.chat.js?v=20260611-onda-c"></script>
 <script src="./app.chat.cliente.js?v=20260822-continuity1"></script>
-<script src="./app.config.js?v=20260812-equipe-ativos1"></script>
+<script src="./app.config.js?v=20261214-equipe-selecao1"></script>
 <script src="./app.config.municipios.js?v=20260821-cidades1"></script>
-<script src="./app.config.equipe.js?v=20261213-permissoes-20260816-paineis-alinhados1"></script>
+<script src="./app.config.equipe.js?v=20261214-equipe-selecao2"></script>
 <script src="./app.comissao.js?v=20261213-status-historico"></script>
 <script src="./app.estoque.kpis.js?v=20260822-continuity1"></script>
  <script src="./app.estoque.forms.js?v=20260731-condicao2"></script>
