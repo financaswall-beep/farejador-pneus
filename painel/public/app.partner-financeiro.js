@@ -72,11 +72,9 @@ window.PAINEL_MODULES.partnerFinanceiro = function () {
       state.loading = false;
       this.$nextTick(() => lucide.createIcons());
     },
-
     partnerFinanceiroSetRange(range) {
       return this.loadPartnerFinanceiro(ranges.has(range) ? range : '30d');
     },
-
     partnerFinanceiroTruth() {
       const state = this.partnerFinanceiro;
       return {
@@ -105,7 +103,7 @@ window.PAINEL_MODULES.partnerFinanceiro = function () {
 
     async partnerFinanceiroRun(key, resource, method, body, notice) {
       const state = this.partnerFinanceiro;
-      if (state.busy) return false;
+      if (state.busy || state.loading) return false;
       state.busy = key; state.actionError = '';
       try {
         await this.partnerApiWrite(resource, method, body);
@@ -113,16 +111,17 @@ window.PAINEL_MODULES.partnerFinanceiro = function () {
         await this.loadPartnerFinanceiro();
         return true;
       } catch (error) {
-        if (error?.code === 'payable_balance_changed' || error?.code === 'payable_not_found') {
+        if (['payable_balance_changed','payable_not_found','payable_has_events','receivable_balance_changed'].includes(error?.code)) {
           await this.loadPartnerFinanceiro();
-          state.actionError = 'A conta mudou. Confira o saldo atualizado antes de pagar.';
+          state.actionError = 'A conta mudou. Confira o saldo atualizado antes de continuar.';
+        } else if (['partner_staff_commission_payable_immutable','payable_linked_to_purchase','matrix_linked_payable_managed_by_matrix'].includes(error?.code)) {
+          state.actionError = 'Conta protegida. Confira a folha, a compra ou a operação que gerou o título.';
         } else {
-          state.actionError = error?.message || 'Não foi possível concluir a operação financeira.';
+          state.actionError = !error?.status || error.status>=500
+            ? 'Sem confirmação. Confira o histórico e o saldo atualizado antes de repetir.' : error.message;
         }
         return false;
-      } finally {
-        state.busy = '';
-      }
+      } finally { state.busy = ''; }
     },
 
     partnerFinanceiroCreate(kind, input = {}) {
@@ -217,7 +216,7 @@ window.PAINEL_MODULES.partnerFinanceiro = function () {
         'contas-a-receber/' + encodeURIComponent(row.id) + '/receber', 'POST', {
           received_at: input.received_at || null,
           payment_method: String(input.payment_method || '').trim() || null,
-          amount, idempotency_key: eventKey('receivable'),
+          amount, expected_open_amount: money(row.open_amount ?? row.amount), idempotency_key: eventKey('receivable'),
         }, 'Recebimento confirmado no caixa da unidade.',
       );
     },
@@ -251,7 +250,6 @@ window.PAINEL_MODULES.partnerFinanceiro = function () {
         'PATCH', body, 'Título atualizado.',
       );
     },
-
     partnerFinanceiroCredit(action, row, input = {}) {
       if (!this.partnerFinanceiroOwner() || !row?.id
           || !['perda', 'recuperar', 'renegociar'].includes(action)) {
@@ -283,10 +281,11 @@ window.PAINEL_MODULES.partnerFinanceiro = function () {
         }
         body = action === 'perda'
           ? { occurred_at: input.occurred_at || null, amount, reason,
-              idempotency_key: eventKey('loss') }
+              expected_open_amount: money(row.open_amount ?? row.amount), idempotency_key: eventKey('loss') }
           : { occurred_at: input.occurred_at || null, amount,
               payment_method: String(input.payment_method || '').trim(),
               note: String(input.note || '').trim() || null,
+              expected_written_off_amount: money(row.recoverable_amount ?? row.written_off_amount),
               idempotency_key: eventKey('recovery') };
       }
       const notice = { perda: 'Perda registrada por competência, sem entrada no caixa.',

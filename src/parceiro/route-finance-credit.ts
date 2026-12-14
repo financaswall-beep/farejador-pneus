@@ -31,13 +31,17 @@ const settleSchema = z.object({
   amount: centMoneySchema.refine((value) => value > 0, 'amount_must_be_positive').nullable().optional(),
   idempotency_key: z.string().min(8).max(200).nullable().optional(),
 });
+const expectedBalance = centMoneySchema.refine(value => value > 0);
+const receiptSchema = settleSchema.extend({ expected_open_amount: expectedBalance.optional() });
 const writeOffSchema = z.object({
+  expected_open_amount: expectedBalance.optional(),
   occurred_at: factDatetime('occurred_at_future').nullable().optional(),
   amount: centMoneySchema.refine((value) => value > 0, 'amount_must_be_positive').nullable().optional(),
   reason: z.string().trim().min(3).max(500),
   idempotency_key: z.string().min(8).max(200),
 });
 const recoverSchema = z.object({
+  expected_written_off_amount: expectedBalance.optional(),
   occurred_at: factDatetime('occurred_at_future').nullable().optional(),
   amount: centMoneySchema.refine((value) => value > 0, 'amount_must_be_positive'),
   payment_method: z.string().trim().min(1).max(80),
@@ -58,6 +62,7 @@ function validationError(error: z.ZodError): string {
 function isReceiptConflict(error: unknown): boolean {
   return error instanceof Error && [
     'receivable_payment_exceeds_balance',
+    'receivable_balance_changed',
     'partner_receivable_event_exceeds_balance',
     'partner_finance_idempotency_conflict',
   ].includes(error.message);
@@ -69,7 +74,7 @@ export function registerPartnerCreditRoutes(fastify: FastifyInstance): void {
   }, async (request: PartnerAuthedRequest, reply) => {
     const params = paramsSchema.safeParse(request.params);
     if (!params.success) return reply.status(404).send({ error: 'receivable_not_found' });
-    const parsed = settleSchema.safeParse(request.body ?? {});
+    const parsed = receiptSchema.safeParse(request.body ?? {});
     if (!parsed.success) return reply.status(400).send({ error: validationError(parsed.error) });
     try {
       const result = await settlePartnerReceivable(
@@ -97,7 +102,7 @@ export function registerPartnerCreditRoutes(fastify: FastifyInstance): void {
       if (!result.written_off) return reply.status(404).send({ error: 'receivable_not_found' });
       return reply.status(200).send(result);
     } catch (error) {
-      if (error instanceof Error && ['receivable_writeoff_exceeds_balance',
+      if (error instanceof Error && ['receivable_writeoff_exceeds_balance', 'receivable_balance_changed',
         'partner_receivable_event_exceeds_balance',
         'partner_finance_idempotency_conflict'].includes(error.message)) {
         return reply.status(409).send({ error: error.message });
@@ -120,7 +125,7 @@ export function registerPartnerCreditRoutes(fastify: FastifyInstance): void {
       if (!result.recovered) return reply.status(404).send({ error: 'receivable_not_found' });
       return reply.status(200).send(result);
     } catch (error) {
-      if (error instanceof Error && ['partner_receivable_recovery_exceeds_writeoff',
+      if (error instanceof Error && ['partner_receivable_recovery_exceeds_writeoff', 'receivable_balance_changed',
         'partner_finance_idempotency_conflict'].includes(error.message)) {
         return reply.status(409).send({ error: error.message });
       }

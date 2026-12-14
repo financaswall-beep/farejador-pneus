@@ -4,6 +4,11 @@ window.PAINEL_MODULES = window.PAINEL_MODULES || {};
 window.PAINEL_MODULES.partnerVendasDashboard = function () {
   let salesChart = null;
   const periods = new Set(['today', '7d', 'month']);
+  const dayFormatter = new Intl.DateTimeFormat('en-CA', {
+    year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'America/Sao_Paulo',
+  });
+  // Mesma data de efetivação do caixa, sem substituir a criação exibida no histórico.
+  const realizedAt = row => (row.fulfillment_mode === 'delivery' ? row.delivered_at : row.retrieved_at) || row.created_at;
   return {
     partnerVendasResetScope() {
       const state = this.partnerVendas;
@@ -26,29 +31,27 @@ window.PAINEL_MODULES.partnerVendasDashboard = function () {
     partnerVendasDateKey(value) {
       const date = value instanceof Date ? value : new Date(value);
       if (Number.isNaN(date.getTime())) return '';
-      return new Intl.DateTimeFormat('en-CA', {
-        year: 'numeric', month: '2-digit', day: '2-digit',
-        timeZone: 'America/Sao_Paulo',
-      }).format(date);
+      const parts = Object.fromEntries(dayFormatter.formatToParts(date).map(p => [p.type,p.value]));
+      return `${parts.year}-${parts.month}-${parts.day}`;
     },
 
-    partnerVendasPeriodStart() {
-      const now = new Date();
-      if (this.partnerVendas.period === 'today') return this.partnerVendasDateKey(now);
+    partnerVendasPeriodStart(today = this.partnerVendasDateKey(new Date())) {
+      if (this.partnerVendas.period === 'today') return today;
       if (this.partnerVendas.period === '7d') {
-        const start = new Date(now);
-        start.setDate(start.getDate() - 6);
-        return this.partnerVendasDateKey(start);
+        const start = new Date(today + 'T00:00:00Z');
+        start.setUTCDate(start.getUTCDate() - 6);
+        return start.toISOString().slice(0, 10);
       }
-      const parts = this.partnerVendasDateKey(now).split('-');
-      return `${parts[0]}-${parts[1]}-01`;
+      return today.slice(0, 8) + '01';
     },
 
     partnerVendasRowsInPeriod() {
-      const start = this.partnerVendasPeriodStart();
-      return this.partnerVendas.rows.filter(
-        (row) => this.partnerVendasDateKey(row.created_at) >= start,
-      );
+      const today = this.partnerVendasDateKey(new Date());
+      const start = this.partnerVendasPeriodStart(today);
+      return this.partnerVendas.rows.filter(row => {
+        const day = this.partnerVendasDateKey(this.partnerVendasIsRealized(row) ? realizedAt(row) : row.created_at);
+        return day >= start && day <= today;
+      });
     },
 
     partnerVendasSetPeriod(period) {
@@ -137,25 +140,24 @@ window.PAINEL_MODULES.partnerVendasDashboard = function () {
     },
 
     partnerVendasChartRows() {
-      const now = new Date();
-      const start = new Date(now);
-      if (this.partnerVendas.period === '7d') start.setDate(start.getDate() - 6);
-      else if (this.partnerVendas.period === 'month') start.setDate(1);
+      const today = this.partnerVendasDateKey(new Date());
+      const start = this.partnerVendasPeriodStart(today);
       const totals = new Map();
       for (const row of this.partnerVendasRealizedRows) {
-        const day = this.partnerVendasDateKey(row.created_at);
+        const day = this.partnerVendasDateKey(realizedAt(row));
         const current = totals.get(day) || { revenue: 0, received: 0 };
         current.revenue += Number(row.total_amount || 0);
         current.received += Math.min(Number(row.total_amount || 0), Number(row.received_amount || 0));
         totals.set(day, current);
       }
       const rows = [];
-      const cursor = new Date(start.getFullYear(), start.getMonth(), start.getDate(), 12);
-      const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
+      // Os limites já são dias civis da loja. Avançar em UTC evita depender do fuso do aparelho.
+      const cursor = new Date(start + 'T00:00:00Z');
+      const end = new Date(today + 'T00:00:00Z');
       while (cursor <= end) {
-        const day = this.partnerVendasDateKey(cursor);
+        const day = cursor.toISOString().slice(0, 10);
         rows.push({ day, ...(totals.get(day) || { revenue: 0, received: 0 }) });
-        cursor.setDate(cursor.getDate() + 1);
+        cursor.setUTCDate(cursor.getUTCDate() + 1);
       }
       return rows;
     },

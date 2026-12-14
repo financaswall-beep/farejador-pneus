@@ -31,7 +31,20 @@
 .is-partner-home .ps-access-page .ps-screen-heading h3 {
   font-weight:900; line-height:1; font-size:clamp(36px,9.8vw,66px);
 }
-.is-partner-home .ps-access-page .ps-access-form { display:block; margin:0; padding:0; }
+.is-partner-home .ps-access-page .ps-access-form { margin:0; padding:0; }
+@media (min-height: 460px) {
+  .is-partner-home .ps-store.ps-access-page {
+    display:flex; flex-direction:column; height:100%; box-sizing:border-box;
+  }
+  .is-partner-home .ps-access-page .ps-access-form {
+    display:flex; flex-direction:column; flex:1; min-height:0; gap:8px;
+  }
+  .ps-access-scroll {
+    min-height:0; overflow-y:auto; overscroll-behavior:contain; flex:1;
+    padding:3px 4px 8px; scroll-padding-block:12px; scrollbar-width:thin;
+  }
+  .is-partner-home .ps-access-form > .ps-store-action { flex:none; }
+}
 .is-partner-home .ps-access-form h4 {
   margin:clamp(10px,1.55vh,18px) 0 clamp(6px,1vh,10px) 5px;
   font:900 clamp(24px,6.3vw,42px)/1.02 'Partner Condensed','Arial Narrow',sans-serif;

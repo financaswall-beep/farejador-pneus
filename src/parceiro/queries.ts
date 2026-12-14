@@ -461,9 +461,9 @@ export async function getPartnerVendas(ctx: PartnerContext, opts: PartnerListOpt
     // A consulta de valores não concede acesso ao cadastro, à entrega ou à foto do cliente.
     if (ctx.role !== 'owner' && !access.clientes && !access.entregas && !access.retiradas) {
       return result.rows.map(({ order_id, created_at, source, source_tag, status, payment_method, fulfillment_mode,
-        delivery_status, awaiting_pickup, total_amount, received_amount, items }) => ({
+        delivery_status, delivered_at, awaiting_pickup, retrieved_at, total_amount, received_amount, items }) => ({
         order_id, created_at, source, source_tag, status, payment_method, fulfillment_mode,
-        delivery_status, awaiting_pickup, total_amount, received_amount, items,
+        delivery_status, delivered_at, awaiting_pickup, retrieved_at, total_amount, received_amount, items,
       }));
     }
 
@@ -880,6 +880,11 @@ export async function getPartnerReceivables(ctx: PartnerContext, opts: PartnerLi
               pr.source_order_id,pr.source_order_id IS NOT NULL AS managed_by_sale,
               COALESCE(totals.received_amount,0)::numeric(12,2) AS received_amount,
               COALESCE(totals.written_off_amount,0)::numeric(12,2) AS written_off_amount,
+              GREATEST(COALESCE(totals.written_off_amount,0)-COALESCE((
+                SELECT sum(e.amount) FROM finance.partner_receivable_events e
+                 WHERE e.environment=pr.environment AND e.unit_id=pr.unit_id
+                   AND e.receivable_id=pr.id AND e.event_kind='recovery'
+              ),0),0)::numeric(12,2) AS recoverable_amount,
               COALESCE(totals.open_amount,0)::numeric(12,2) AS open_amount,
               COALESCE(jsonb_agg(jsonb_build_object(
                 'id', pri.id,
@@ -2535,15 +2540,41 @@ export async function settlePartnerPayable(
   });
 }
 
+// Edição e cancelamento manuais disputam a mesma linha que a baixa da 0200.
+// A leitura dos eventos precisa ocorrer em outra consulta depois do FOR UPDATE.
+// Se a baixa estava aberta, o snapshot da primeira consulta ainda não a incluía.
+async function lockManualPartnerPayable(client: PoolClient, ctx: PartnerContext, payableId: string) {
+  const access = await staffPaymentAccess(ctx);
+  const params = [ctx.environment, ctx.unitId, payableId];
+  const locked = await client.query<{ source_purchase_id: string | null }>(
+    `SELECT payable.source_purchase_id FROM finance.partner_payables payable
+      WHERE payable.environment=$1 AND payable.unit_id=$2 AND payable.id=$3
+        AND payable.status='open' AND payable.deleted_at IS NULL
+        AND ${visibleStaffPayment('payable.id', '$4')}
+      FOR UPDATE OF payable`,
+    [...params, access],
+  );
+  if (!locked.rowCount || !await canManagePartnerPayable(client, ctx, payableId, access)) return false;
+  if (locked.rows[0]!.source_purchase_id) throw new Error('payable_linked_to_purchase');
+  const { rows: [state] } = await client.query<{ has_events: boolean; payroll: boolean }>(
+    `SELECT EXISTS (SELECT FROM finance.partner_payable_events
+       WHERE environment=$1 AND unit_id=$2 AND payable_id=$3) AS has_events,
+       NOT ${visibleStaffPayment('$3::uuid', '$4')} AS payroll`,
+    [...params, 'none'],
+  );
+  if (state?.payroll) throw new Error('partner_staff_commission_payable_immutable');
+  if (state?.has_events) throw new Error('payable_has_events');
+  return true;
+}
+
 export async function updatePartnerPayable(
   ctx: PartnerContext,
   payableId: string,
   input: UpdatePartnerPayableInput,
 ): Promise<{ payable_id: string; updated: boolean }> {
-  const staffPayments = await staffPaymentAccess(ctx);
   return withPartnerContext(ctx.partnerUnitId, async (client) => {
     const amount = assertPositiveCentMoney(input.amount);
-    if (!await canManagePartnerPayable(client, ctx, payableId, staffPayments)) {
+    if (!await lockManualPartnerPayable(client, ctx, payableId)) {
       return { payable_id: payableId, updated: false };
     }
     const result = await client.query<{ id: string }>(
@@ -2604,9 +2635,8 @@ export async function cancelPartnerPayable(
   ctx: PartnerContext,
   payableId: string,
 ): Promise<{ payable_id: string; cancelled: boolean }> {
-  const staffPayments = await staffPaymentAccess(ctx);
   return withPartnerContext(ctx.partnerUnitId, async (client) => {
-    if (!await canManagePartnerPayable(client, ctx, payableId, staffPayments)) {
+    if (!await lockManualPartnerPayable(client, ctx, payableId)) {
       return { payable_id: payableId, cancelled: false };
     }
     const result = await client.query<{ id: string; description: string; amount: string }>(

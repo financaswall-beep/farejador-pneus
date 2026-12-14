@@ -14,6 +14,12 @@ async function sendStatic(reply: FastifyReply, file: string, type: string) {
 export async function registerLoginGlobalRoute(fastify: FastifyInstance): Promise<void> {
   fastify.get('/login', async (_request, reply) => sendStatic(reply, 'login.html', 'text/html; charset=utf-8'));
   fastify.get('/venda-pendente.js', async (_request, reply) => sendStatic(reply, 'venda-pendente.js', 'text/javascript; charset=utf-8'));
+  fastify.get('/comissao-equipe.js', async (_request, reply) => sendStatic(reply, 'comissao-equipe.js', 'text/javascript; charset=utf-8'));
+  fastify.get('/pedidos-loja.js', async (_request, reply) => sendStatic(reply, 'pedidos-loja.js', 'text/javascript; charset=utf-8'));
+  fastify.get('/avisos-loja.js', async (_request, reply) => sendStatic(reply, 'avisos-loja.js', 'text/javascript; charset=utf-8'));
+  fastify.get('/clientes-loja.js', async (_request, reply) => sendStatic(reply, 'clientes-loja.js', 'text/javascript; charset=utf-8'));
+  fastify.get('/origem-venda.js', async (_request, reply) => sendStatic(reply, 'origem-venda.js', 'text/javascript; charset=utf-8'));
+  fastify.get('/contas-loja.js', async (_request, reply) => sendStatic(reply, 'contas-loja.js', 'text/javascript; charset=utf-8'));
   fastify.get('/contrato-equipe.js', async (_request, reply) => sendStatic(reply, 'contrato-equipe.js', 'text/javascript; charset=utf-8'));
   fastify.get('/configuracao-loja.js', async (_request, reply) => sendStatic(reply, 'configuracao-loja.js', 'text/javascript; charset=utf-8'));
   fastify.get('/filiais.js', async (_request, reply) => sendStatic(reply, 'filiais.js', 'text/javascript; charset=utf-8'));

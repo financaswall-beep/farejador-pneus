@@ -1,5 +1,33 @@
 # Farejador | Gestão de lojas e login único
 
+## Revisão 18 · 14 de dezembro de 2026
+
+**Antes de programar**, conferir o código, as telas, o banco e os testes do fluxo. Reproduzir primeiro em ambiente isolado. Manter o que já funciona, melhorar as partes incompletas e criar apenas o que faltar. Usar os componentes do painel moderno e o padrão visual 2W do app. Preservar a separação entre Matriz, lojas e perfis. Só considerar uma publicação concluída após conferir a revisão em /readyz e as funções publicadas.
+
+### Plano principal
+
+| Etapa | Entrega | Conferência que permanece |
+| --- | --- | --- |
+| 1. Comissões e privacidade | A folha da Matriz e a das lojas respeitam a data de saída. A equipe vê os dados permitidos por vínculo. Conversas do bot e da Milly permanecem fora do parceiro. | Observar uma entrada real do WhatsApp com resposta confirmada. |
+| 2. Login único | O seletor fica dentro do sistema. Suspender o acesso de uma unidade preserva a relação de trabalho. Convite pessoal de 48 horas para outra loja da mesma empresa. | Testar a troca na conexão móvel e o envio privado de foto com conta de demonstração. |
+| 3. Contrato e salário | Adesão explícita à folha mensal compartilhada da mesma empresa. Uma pagadora e comissões por loja de origem. Edição da comissão por tipo no moderno. | Revisar vínculos antigos individualmente. Manter os critérios atuais para a semana inicial e o mês parcial enquanto não houver decisão. |
+| 4. Gestão da loja | Resumo, Pedidos, Balcão, Vendas e Gestão para o dono no app. Gerente por unidade com permissões específicas para preço, cancelamento, margem e financeiro. Vendedor vê seus próprios resultados. | Piloto por perfil com casos de venda e devolução. O proprietário deve revisar quem já podia negociar e cancelar. |
+| 5. Várias unidades | Consulta comparativa autorizada, aviso de resultado parcial, origens identificadas. Cada operação grava na loja selecionada. | Comparar com duas lojas físicas, inclusive interrupção da rede e reabertura de venda na origem. |
+| 6. Aprovação da Rede | Pedido do dono, revisão e decisão exclusiva da Matriz. Configuração de endereço, horários, atendimento e cobertura no moderno. | A primeira filial real precisa passar pela revisão comercial. O deploy não cria nem aprova uma filial. |
+
+### O que mudou na última revisão
+
+- Perfis com apenas Clientes, Pedidos ou Avisos entram no painel moderno e encontram sua função. A lista de pedidos não entrega telefone, preço ou conversa. O servidor confere o cliente na loja da venda. A indicação manual 2W exige proprietário, filial habilitada e justificativa.
+- O gráfico considera o dia da entrega ou retirada em São Paulo. No teste de virada do mês, duas vendas somaram R$ 225 no dia correto. O histórico preserva a data de criação. A partir de 500 registros, o painel avisa que os indicadores podem ser parciais.
+- O Financeiro pede confirmação antes de receber, registrar perda ou recuperar dinheiro. Sair da janela não movimenta caixa. Uma segunda operação com saldo desatualizado é recusada. O saldo recuperável desconta os valores já recuperados. O painel preserva a origem dos títulos de compra, folha e Matriz.
+- Uma conta de R$ 100 com pagamento parcial de R$ 40 deve permanecer aberta em R$ 60 mesmo se outra tela tentar editar ou cancelar. O servidor verifica os eventos após obter a trava da conta.
+- A 0318 preserva negociação e cancelamento para vínculos antigos de venda com permissão registrada. Novos vínculos começam sem essas duas ações. Conferir no perfil de cada funcionário. A 0319 permite ao gatilho verificar a origem de uma conta sem dar ao portal leitura da tabela de salários. A 0318 deve entrar antes do novo servidor. A 0319 só entra após confirmar em /readyz a publicação do código que bloqueia edição e cancelamento depois de uma baixa e a retirada do processo antigo no Coolify. O código anterior não protege essa disputa.
+- Mantidos o clássico e o modo atual de confirmação do bot. Antes de retirar o clássico, validar relatórios completos por período, estoque, fotos, filas e o piloto. Planejar Lite e Premium após a validação das operações. A regra de estoque de cinco pneus exige teste separado com a configuração do atendimento. A falha de sincronização da Meta é independente.
+
+**Sequência de publicação** — validar os testes no GitHub, conferir a versão da base, integrar a revisão aprovada, aplicar a 0318 em transação, publicar no Coolify e conferir o commit. Aplicar a 0319 em transação após a troca, conferir as duas assinaturas, as permissões e os erros. Se já houver contratos compartilhados ou delegação em uso, não retornar a uma versão que ignore esses controles. Preservar a estrutura e corrigir com versão compatível.
+
+As revisões abaixo são o histórico do projeto. As informações sobre publicação e validação correspondem ao momento de cada registro.
+
 ## Revisão 17 · 14 de dezembro de 2026
 
 **Regra para todas as próximas tarefas** — conferir o código, as telas, as migrações e os testes antes de implementar. Reproduzir com dados fictícios. Se já estiver correto, registrar e manter. Se estiver incompleto, melhorar a solução existente primeiro. Reusar os componentes do painel moderno e o padrão 2W em metal e verde no app. Conferir celular, tablet em pé e deitado e computador.

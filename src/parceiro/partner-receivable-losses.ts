@@ -4,9 +4,10 @@ import { normalizeBusinessFactInstant } from '../shared/business-time.js';
 import type { PartnerContext } from './auth.js';
 import { withPartnerContext } from './db.js';
 import { assertPositiveCentMoney, normalizePartnerText } from './partner-finance-input.js';
-import { assertReceivableEventReplay, findReceivableEventReplay } from './partner-receivable-events.js';
+import { assertReceivableEventReplay, findReceivableEventReplay, lockReceivableBalance } from './partner-receivable-events.js';
 
 export interface WriteOffPartnerReceivableInput {
+  expected_open_amount?: number;
   occurred_at?: string | null;
   amount?: number | null;
   reason: string;
@@ -14,6 +15,7 @@ export interface WriteOffPartnerReceivableInput {
 }
 
 export interface RecoverPartnerReceivableInput {
+  expected_written_off_amount?: number;
   occurred_at?: string | null;
   amount: number;
   payment_method: string;
@@ -43,22 +45,9 @@ export async function writeOffPartnerReceivable(
     const occurredAt = normalizeBusinessFactInstant(
       input.occurred_at, new Date(), 'occurred_at_future',
     ) ?? new Date().toISOString();
-    const target = await client.query<{ open_amount: string }>(
-      `SELECT GREATEST(r.amount-COALESCE((SELECT sum(e.amount)
-          FROM finance.partner_receivable_events e
-         WHERE e.environment=r.environment AND e.receivable_id=r.id
-           AND e.installment_id IS NULL
-           AND e.event_kind IN ('receipt','writeoff')),0),0)::text open_amount
-         FROM finance.partner_receivables r
-        WHERE r.id=$1 AND r.environment=$2 AND r.unit_id=$3
-          AND r.status='open' AND r.deleted_at IS NULL
-          AND NOT EXISTS (SELECT 1 FROM finance.partner_receivable_installments i
-            WHERE i.environment=r.environment AND i.receivable_id=r.id
-              AND i.deleted_at IS NULL)
-        FOR UPDATE OF r`,
-      [receivableId, ctx.environment, ctx.unitId],
-    );
-    const openAmount = Number(target.rows[0]?.open_amount ?? 0);
+    const openAmount = await lockReceivableBalance(
+      client, ctx, receivableId, 'open', input.expected_open_amount,
+    ) ?? 0;
     if (openAmount <= 0) return { receivable_id: receivableId, written_off: false, amount: '0.00' };
     const amount = input.amount == null ? openAmount : assertPositiveCentMoney(input.amount);
     if (moneyCents(amount) > moneyCents(openAmount)) throw new Error('receivable_writeoff_exceeds_balance');
@@ -104,14 +93,11 @@ export async function recoverPartnerReceivable(
     const occurredAt = normalizeBusinessFactInstant(
       input.occurred_at, new Date(), 'occurred_at_future',
     ) ?? new Date().toISOString();
-    const target = await client.query(
-      `SELECT id FROM finance.partner_receivables
-        WHERE id=$1 AND environment=$2 AND unit_id=$3
-          AND status IN ('written_off','resolved') AND deleted_at IS NULL
-        FOR UPDATE`,
-      [receivableId, ctx.environment, ctx.unitId],
+    const recoveryBalance = await lockReceivableBalance(
+      client, ctx, receivableId, 'recovery', input.expected_written_off_amount,
     );
-    if (!target.rows[0]) return { receivable_id: receivableId, recovered: false, amount: '0.00' };
+    if (recoveryBalance === null) return { receivable_id: receivableId, recovered: false, amount: '0.00' };
+    if (moneyCents(amount) > moneyCents(recoveryBalance)) throw new Error('partner_receivable_recovery_exceeds_writeoff');
     const result = await client.query(
       `INSERT INTO finance.partner_receivable_events (
          environment,unit_id,receivable_id,event_kind,amount,occurred_at,

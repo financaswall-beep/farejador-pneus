@@ -15,6 +15,7 @@ export interface SettlePartnerReceivableInstallmentInput {
 }
 
 export interface SettlePartnerReceivableInput {
+  expected_open_amount?: number;
   received_at?: string | null;
   payment_method?: string | null;
   amount?: number | null;
@@ -122,6 +123,45 @@ export async function settlePartnerReceivableInstallment(
   });
 }
 
+// Após verificar a chave de idempotência, bloquear o título ANTES de consultar os eventos.
+// Em READ COMMITTED uma única consulta com soma e FOR UPDATE pode usar o saldo anterior à espera.
+export async function lockReceivableBalance(
+  client: PoolClient, ctx: PartnerContext, receivableId: string,
+  kind: 'open' | 'recovery', expected?: number,
+): Promise<number | null> {
+  const params = [receivableId, ctx.environment, ctx.unitId];
+  const target = await client.query<{ status: string }>(
+    `SELECT r.status FROM finance.partner_receivables r
+      WHERE r.id=$1 AND r.environment=$2 AND r.unit_id=$3 AND r.deleted_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM finance.partner_receivable_installments i
+          WHERE i.environment=r.environment AND i.receivable_id=r.id AND i.deleted_at IS NULL)
+      FOR UPDATE OF r`,
+    params,
+  );
+  const row = target.rows[0];
+  if (!row) return null;
+  const balances = await client.query<{ open_amount: string; recoverable_amount: string }>(
+    `SELECT r.open_amount,
+            GREATEST(r.written_off_amount-COALESCE((
+              SELECT sum(e.amount) FROM finance.partner_receivable_events e
+               WHERE e.environment=r.environment AND e.unit_id=r.unit_id
+                 AND e.receivable_id=r.receivable_id AND e.installment_id IS NULL
+                 AND e.event_kind='recovery'
+            ),0),0) AS recoverable_amount
+       FROM finance.partner_receivables_effective r
+      WHERE r.receivable_id=$1 AND r.environment=$2 AND r.unit_id=$3 AND r.installment_id IS NULL`,
+    params,
+  );
+  const current = balances.rows[0];
+  if (!current) return null;
+  const value = Number(kind === 'open' ? current.open_amount : current.recoverable_amount);
+  if (expected !== undefined && moneyCents(expected) !== moneyCents(value)) {
+    throw new Error('receivable_balance_changed');
+  }
+  if (kind === 'open') return row.status === 'open' ? value : null;
+  return ['written_off', 'resolved'].includes(row.status) ? value : null;
+}
+
 export async function settlePartnerReceivable(
   ctx: PartnerContext,
   receivableId: string,
@@ -138,22 +178,9 @@ export async function settlePartnerReceivable(
     const receivedAt = normalizeBusinessFactInstant(
       input.received_at, new Date(), 'received_at_future',
     ) ?? new Date().toISOString();
-    const target = await client.query<{ open_amount: string }>(
-      `SELECT GREATEST(r.amount-COALESCE((SELECT sum(e.amount)
-          FROM finance.partner_receivable_events e
-         WHERE e.environment=r.environment AND e.receivable_id=r.id
-           AND e.installment_id IS NULL
-           AND e.event_kind IN ('receipt','writeoff')),0),0)::text open_amount
-         FROM finance.partner_receivables r
-        WHERE r.id=$1 AND r.environment=$2 AND r.unit_id=$3
-          AND r.status='open' AND r.deleted_at IS NULL
-          AND NOT EXISTS (SELECT 1 FROM finance.partner_receivable_installments i
-            WHERE i.environment=r.environment AND i.receivable_id=r.id
-              AND i.deleted_at IS NULL)
-        FOR UPDATE OF r`,
-      [receivableId, ctx.environment, ctx.unitId],
-    );
-    const openAmount = Number(target.rows[0]?.open_amount ?? 0);
+    const openAmount = await lockReceivableBalance(
+      client, ctx, receivableId, 'open', input.expected_open_amount,
+    ) ?? 0;
     if (openAmount <= 0) return { receivable_id: receivableId, received: false };
     const amount = input.amount == null ? openAmount : assertPositiveCentMoney(input.amount);
     if (moneyCents(amount) > moneyCents(openAmount)) throw new Error('receivable_payment_exceeds_balance');
