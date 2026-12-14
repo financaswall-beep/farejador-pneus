@@ -1,5 +1,19 @@
 # Farejador | Gestão de lojas e login único
 
+## Revisão 14 · 14 de dezembro de 2026
+
+**Antes de escrever código em cada tarefa**, conferir o que já existe no servidor, nos painéis, no banco e nos testes. Tentar reproduzir a situação com dados fictícios. Se o comportamento já estiver correto, preservar e registrar a evidência. Se faltar uma parte, melhorar o fluxo existente e testar a diferença. Criar uma tela ou regra só quando houver uma lacuna comprovada. Usar os mesmos componentes, tipografia, acabamento e estados das telas aprovadas no respectivo app e painel. Conferir celular, tablet em pé e deitado e computador.
+
+- **Ponto de partida** — PR #186 publicado em 880e796b. Banco 0312 confirmado. As 24 consultas de equipe e financeiro de duas unidades de demonstração responderam. A conferência do servidor não substitui o teste visual autenticado. Faltam fotos privadas, troca em aparelho físico com rede lenta e uma conversa natural de WhatsApp com resposta recebida.
+- **Folha da Matriz** — no ensaio de julho, a saída dia 10 deve preservar R$ 2.500 se o reajuste para R$ 3.000 começa no dia 20. Conferir prévia, fechamento, pessoa ativa, recontratada e histórico encerrado. A 0312 protege a folha do parceiro.
+- **Acessos** — distinguir sair de todas as sessões da unidade, suspender temporariamente e desligar. Preservar remuneração, trabalho e entrada nas outras lojas. Mostrar o último acesso e separar cargo das autorizações.
+- **Contratos** — vincular uma conta pessoal existente com autorização. Identificar empregador e pagadora. Preservar comissões por unidade. Esperar um pagamento de R$ 5.300 no exemplo das três lojas sem somar o salário novamente. Conservar o cálculo em vigor até decisão sobre semana inicial e mês parcial.
+- **Painéis** — validar primeiro o proprietário no moderno e no app, depois o gerente e vendedor por vínculo. Somar apenas unidades autorizadas em consulta, indicar resultado incompleto, recuperar venda na origem e verificar o que ainda depende do clássico antes da retirada.
+- **Rede** — separar cadastro de filial e aprovação pela Matriz para receber pedidos do bot. Conferir cobertura, horários, equipe, catálogo, preços, reservas, estoque e cobrança por empresa. Lite e Premium ficam após o piloto.
+- **Prova por entrega** — conferir tipos, testes, build, isolamento e regressões. Registrar PR, migração quando cabível, revisão publicada, logs e validação pós-publicação. Preservar históricos, a privacidade do bot e o funcionamento das lojas.
+
+## Histórico da revisão 10
+
 Revisão 10, 13 de dezembro de 2026. A versão online de referência antes da publicação é [a02b6e9a](https://github.com/financaswall-beep/farejador-pneus/commit/a02b6e9aa2d83c7acfa12db4b534427ffcc59c36) com o banco na 0310. Esta entrega inclui as correções das etapas 1 e 2 e a migração 0311. A publicação pelo Coolify é manual e exige validação dos perfis depois do deploy.
 
 ## Login único em quatro passos
