@@ -1,5 +1,19 @@
 # Farejador | Gestão de lojas e login único
 
+## Revisão 15 · Provas e publicação de 14 de dezembro de 2026
+
+A conferência do existente continua obrigatória em cada entrega. Os resultados abaixo separam o que já entrou em produção das mudanças da branch.
+
+| Entrega | Resultado | Situação no momento do registro |
+| --- | --- | --- |
+| [#187](https://github.com/financaswall-beep/farejador-pneus/pull/187) | Teste reproduziu R$ 3.000 em vez de R$ 2.500. A prévia e o fechamento respeitam agora a última data de trabalho no mês. Testes com retorno, semanal e reexecução preservaram os históricos. | Publicado em b67535f. Saúde sem alertas, sem migração. |
+| [#188](https://github.com/financaswall-beep/farejador-pneus/pull/188) | Suspensão individual por unidade, último acesso, Resumo e Gestão do proprietário e comparação mensal com autorização e aviso de dados parciais. O clássico indica o estado e direciona a suspensão ao app. | Exige 0313 antes do deploy. Provas locais de login, isolamento e folha. Interface com dados fictícios em 320, 390, 768, 1024 e 1366 px. |
+| Convites | O proprietário das duas lojas envia o convite de Funcionários. A pessoa aceita no próprio perfil em até 48 horas. Novo ingresso pelo login comum. A senha pessoal não é copiada. | Exige 0314. Testes de recusa, expiração, isolamento e preservação de conta. |
+| Cargo de gerente | O cargo é da unidade. O modelo de permissões é revisável. Alterar só a função não concede acesso adicional. | Exige 0315. Nenhum perfil antigo é promovido automaticamente. |
+| Recuperação de venda | Após uma falha, consultar o envio pela mesma chave, no mesmo navegador, com a conta e a unidade de origem. O navegador conserva a chave, sem o corpo da venda nem telefone do cliente. | Prova local de concorrência no servidor e simulações de falha de rede e recarga no app e na web. |
+
+Os convites não consolidam contratos ou pagamentos. A unificação da folha exige autorização explícita de quem responde pelas unidades e preservação de todas as origens. As aprovações de filiais e a conferência de equivalência do clássico continuam independentes.
+
 ## Revisão 14 · 14 de dezembro de 2026
 
 **Antes de escrever código em cada tarefa**, conferir o que já existe no servidor, nos painéis, no banco e nos testes. Tentar reproduzir a situação com dados fictícios. Se o comportamento já estiver correto, preservar e registrar a evidência. Se faltar uma parte, melhorar o fluxo existente e testar a diferença. Criar uma tela ou regra só quando houver uma lacuna comprovada. Usar os mesmos componentes, tipografia, acabamento e estados das telas aprovadas no respectivo app e painel. Conferir celular, tablet em pé e deitado e computador.

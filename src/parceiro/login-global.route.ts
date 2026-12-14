@@ -13,6 +13,9 @@ async function sendStatic(reply: FastifyReply, file: string, type: string) {
 
 export async function registerLoginGlobalRoute(fastify: FastifyInstance): Promise<void> {
   fastify.get('/login', async (_request, reply) => sendStatic(reply, 'login.html', 'text/html; charset=utf-8'));
+  fastify.get('/venda-pendente.js', async (_request, reply) => sendStatic(reply, 'venda-pendente.js', 'text/javascript; charset=utf-8'));
+  fastify.get('/convites-unidades.js', async (_request, reply) => sendStatic(reply, 'convites-unidades.js', 'text/javascript; charset=utf-8'));
+  fastify.get('/convites-unidades.css', async (_request, reply) => sendStatic(reply, 'convites-unidades.css', 'text/css; charset=utf-8'));
   fastify.get('/login-unidades.js', async (_request, reply) => sendStatic(reply, 'login-unidades.js', 'text/javascript; charset=utf-8'));
   fastify.get('/login-unidades.css', async (_request, reply) => sendStatic(reply, 'login-unidades.css', 'text/css; charset=utf-8'));
   fastify.get('/login.js', async (_request, reply) => sendStatic(reply, 'login.js', 'text/javascript; charset=utf-8'));

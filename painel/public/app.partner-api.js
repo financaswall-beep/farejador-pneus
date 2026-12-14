@@ -3,6 +3,11 @@
 window.PAINEL_MODULES = window.PAINEL_MODULES || {};
 window.PAINEL_MODULES.partnerColaboradoresAccess = function () {
   return {
+    partnerPermissionPreview() {
+      const permissions = this.partnerColaboradores.detail.permissions;
+      const names = this.partnerColaboradoresVisiblePermissionKeys().filter(key => permissions?.[key]).map(key => this.partnerColaboradoresPermissionMeta(key)[0]);
+      return 'Acessos após salvar nesta unidade — ' + (names.join(', ') || 'Nenhum');
+    },
     async partnerStaffAccess(action) {
       const state = this.partnerColaboradores;
       const row = state.selected;
@@ -40,6 +45,7 @@ window.PAINEL_MODULES.partnerColaboradoresAccess = function () {
 window.PAINEL_MODULES.partnerApi = function () {
   let writes = 0;
   function clearPartnerSession(app, slug) {
+    window.FarejadorInvites?.close();
     app.partnerVendasClose?.(true);
     app.partnerVendasResetScope?.();
     if (slug) {
@@ -70,7 +76,7 @@ window.PAINEL_MODULES.partnerApi = function () {
         return false;
       }
       const response = await fetch(`/parceiro/${encodeURIComponent(slug)}/api/me`, {
-        credentials: 'same-origin', headers: { Authorization: `Bearer ${token}` },
+        credentials: 'same-origin', cache: 'no-store', headers: { Authorization: `Bearer ${token}` },
       });
       if (!response.ok) {
         this.partnerPanelUnauthorized(slug);
@@ -90,12 +96,20 @@ window.PAINEL_MODULES.partnerApi = function () {
         this.partnerVendasClose?.(true);
         this.partnerVendasResetScope?.();
       }
+      if (this.partnerVendas) {
+        if (!me.permissions.vendas) this.partnerVendasClose?.(true);
+        else {
+          const legacy = me.username && '2w_checkout_attempt:' + JSON.stringify(['partner', slug, me.username]);
+          this.partnerVendas.recovery ||= window.FarejadorSaleRecovery?.bind(me.sale_recovery_scope, legacy)
+            || { blocked: true, refresh: () => true };
+        }
+      }
       this.panelScope = 'partner';
       this.panelPartnerSlug = slug;
       this.panelPartnerToken = token;
       this.panelWorkplace = {
         id: selected.id, kind: 'partner', slug, name: me.unit_name || selected.name || slug,
-        role: me.role,
+        role: me.role, can_compare_units: me.can_compare_units === true,
       };
       this.panelModules = Object.entries(me.permissions)
         .filter(([, allowed]) => allowed === true).map(([module]) => module);
@@ -115,6 +129,8 @@ window.PAINEL_MODULES.partnerApi = function () {
           const sale = this.partnerVendas?.form;
           if (writes || sale?.saving || this.partnerColaboradores?.saving)
             return 'Aguarde a conclusão do envio antes de trocar de unidade.';
+          if (this.partnerVendas?.recovery?.refresh())
+            return 'Verifique a venda pendente em Vendas antes de trocar de unidade.';
           if (sale?.open || sale?.items?.length || sale?.idempotency_key)
             return 'Conclua ou cancele a venda antes de trocar de unidade.';
           const forms = [
@@ -164,7 +180,7 @@ window.PAINEL_MODULES.partnerApi = function () {
     },
 
     async partnerApiGet(resource) {
-      const response = await this.partnerApiFetch(resource);
+      const response = await this.partnerApiFetch(resource, { cache: 'no-store' });
       return response.json();
     },
 

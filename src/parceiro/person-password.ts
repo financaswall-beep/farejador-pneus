@@ -98,10 +98,12 @@ async function replacePersonPassword(
         WHERE id=$2 AND environment=$1 AND revoked_at IS NULL`,
       [environment, personId, passwordHash],
     );
+    // Atualiza os espelhos existentes sem criar uma senha local em unidades convidadas.
     await client.query(
       `UPDATE network.partner_access_tokens
           SET login_password_hash=$3,login_password_set_at=now()
-        WHERE person_id=$2 AND environment=$1 AND revoked_at IS NULL`,
+        WHERE person_id=$2 AND environment=$1 AND revoked_at IS NULL
+          AND login_password_hash IS NOT NULL`,
       [environment, personId, passwordHash],
     );
     await client.query(

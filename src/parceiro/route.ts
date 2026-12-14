@@ -1,6 +1,7 @@
+import { PARTNER_JOB_ROLES, isPartnerManager } from './job-role.js';
 import { compactTirePhoto } from '../photos/codec.js';
 import { cancelPartnerPickup } from './cancel-pickup.js';
-import { registerPartnerSaleRecovery } from './route-sale-recovery.js';
+import { partnerSaleRecoveryScope, registerPartnerSaleRecovery } from './route-sale-recovery.js';
 import { registerPartnerOperationPickupRoutes } from './route-operation-pickups.js';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -329,6 +330,7 @@ const configAreaSchema = z.object({
 // Permissões: módulos canônicos. 'config' NÃO está aqui (cadeado duro) — e mesmo se vier
 // no corpo, a query (upsertPartnerPermissions) ignora qualquer chave fora da allowlist.
 const configPermissoesSchema = z.object({
+  job_role: z.enum(PARTNER_JOB_ROLES).optional(),
   vendas: z.boolean().optional(),
   atribuir_vendas: z.boolean().optional(),
   minhas_vendas: z.boolean().optional(), faturamento: z.boolean().optional(),
@@ -566,6 +568,7 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
   // owner → tudo true; funcionário → lê a tabela (ou defaults da Etapa 4 se não há
   // linha). Nunca aceito do cliente. Configurações NÃO está aqui (segue isOwner).
   fastify.get('/parceiro/:slug/api/me', { preHandler: requirePartnerAuth }, async (request: PartnerAuthedRequest, reply) => {
+    reply.header('Cache-Control', 'no-store');
     const ctx = getPartnerContext(request);
     const [permissions, self, modernPanelEnabled] = await Promise.all([
       resolvePartnerPermissions(ctx),
@@ -573,11 +576,11 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
       getPartnerModernPanelEnabled(ctx),
     ]);
     // Rótulo da operação da loja. O cargo cadastrado e as autorizações continuam independentes.
-    const manager = ctx.role === 'funcionario' && self.job_role === 'colaborador'
-      && permissions.vendas && self.can_assign && permissions.resumo && permissions.faturamento;
+    const manager = ctx.role === 'funcionario' && isPartnerManager(self.job_role, permissions, self.can_assign);
     return reply.status(200).send({
       role: ctx.role,
       operation_role: ctx.role === 'owner' ? 'owner' : manager ? 'gerente' : self.job_role,
+      can_compare_units: ctx.role === 'owner' || manager,
       slug: ctx.slug,
       partner_name: ctx.partnerName,
       unit_name: ctx.unitName,
@@ -585,6 +588,7 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
       username: self.username,
       permissions,
       modern_panel_enabled: modernPanelEnabled,
+      sale_recovery_scope: permissions.vendas ? partnerSaleRecoveryScope(ctx) : undefined,
     });
   });
 
@@ -680,6 +684,7 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
       const { permissions } = await savePartnerOperationPermissions(getPartnerContext(request), params.data.tokenId, body.data);
       return reply.status(200).send({ permissions });
     } catch (err) {
+      if (err instanceof Error && err.message === 'collaborator_not_found') return reply.status(404).send({ error: 'funcionario_not_found' });
       if (err instanceof FuncionarioNotFoundError) return reply.status(404).send({ error: 'funcionario_not_found' });
       throw err;
     }

@@ -78,6 +78,57 @@ async function recover(store: PartnerFixture, key: string, token: string) {
 }
 
 describe('Venda local atribuída ao vendedor pelo operador autorizado', () => {
+  it('separa o marcador de /me por loja, ambiente e operador, sem expor o identificador do login', async () => {
+    const store = await createPartnerFixture(db.pool);
+    const employee = await staff(store, 'Vendas');
+    const { partnerSaleRecoveryScope } = await import('../../src/parceiro/route-sale-recovery.js');
+    async function scope(token: string) {
+      const result = await app.inject({
+        method: 'GET', url: '/parceiro/' + store.slug + '/api/me',
+        headers: { authorization: 'Bearer ' + token },
+      });
+      expect(result.statusCode).toBe(200);
+      return result.json().sale_recovery_scope;
+    }
+    const owner = await scope(store.tokenPlain);
+    expect(owner).toMatch(/^[a-f0-9]{64}$/);
+    expect(owner).toBe(partnerSaleRecoveryScope(store.ctx));
+    expect(owner).not.toBe(partnerSaleRecoveryScope({ ...store.ctx, environment: 'prod' }));
+    expect(owner).not.toBe(partnerSaleRecoveryScope({ ...store.ctx, unitId: randomUUID() }));
+    expect(await scope(employee.token)).not.toBe(owner);
+    await sales.upsertPartnerTokenPermissions(store.ctx, employee.ctx.tokenId, { vendas: false }, db.pool);
+    expect(await scope(employee.token)).toBeUndefined();
+  });
+
+  it('a consulta por chave espera a transação concorrente e encontra a venda depois do commit', async () => {
+    const store = await createPartnerFixture(db.pool);
+    const { lockPartnerSaleIdempotency } = await import('../../src/parceiro/partner-finance-input.js');
+    const key = randomUUID();
+    const client = await db.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const pid = (await client.query('SELECT pg_backend_pid() pid')).rows[0].pid;
+      await lockPartnerSaleIdempotency(client, store.ctx, key);
+      const pending = recover(store, key, store.tokenPlain);
+      await expect.poll(async () => (await db.pool.query(
+        'SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))) waiting', [pid],
+      )).rows[0].waiting, { timeout: 3000 }).toBe(true);
+      const items = [{ partner_stock_id: store.stockId, quantity: 1, unit_price: 150 }];
+      const order = (await client.query(
+        `SELECT commerce.register_partner_local_order(
+          'test',$1,'Teste',NULL,$2::jsonb,'Pix','pickup',NULL,
+          'teste',$3,'porta',0,0,true) order_id`,
+        [store.unitId, JSON.stringify(items), key])).rows[0];
+      await client.query('UPDATE commerce.partner_orders SET operator_token_id=$1 WHERE id=$2',
+        [store.tokenId, order.order_id]);
+      await client.query('COMMIT');
+      expect(await pending).toMatchObject({ found: true, order_id: order.order_id });
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
+  });
+
   it('exibe somente nomes e IDs autorizados e exige permissão explícita da loja', async () => {
     const store = await createPartnerFixture(db.pool);
     const manager = await staff(store, 'Gerente');

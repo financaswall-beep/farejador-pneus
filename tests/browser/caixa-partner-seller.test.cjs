@@ -15,11 +15,13 @@ async function exercise(page) {
     if (url.pathname.endsWith('/vendas/vendedores')) {
       return route.fulfill({ json: { can_assign: true, sellers: [seller] } });
     }
-    if (url.pathname.includes('/vendas/por-chave/')) return route.fulfill({ json: { found: false } });
+    if (url.pathname.includes('/vendas/por-chave/')) {
+      assert.ok(url.pathname.endsWith('/' + sends[0].idempotency_key));
+      return route.fulfill({ json: sends.length === 1 ? { found: false } : { found: true, order_id: 'teste' } });
+    }
     if (req.method() === 'POST' && url.pathname.endsWith('/api/vendas')) {
       sends.push(req.postDataJSON());
-      if (sends.length === 1) return route.abort();
-      return route.fulfill({ json: { order_id: 'teste', status: 'paid' } });
+      return route.abort();
     }
     return route.continue();
   });
@@ -53,14 +55,20 @@ async function exercise(page) {
   await confirm.click();
   await modal.getByRole('button', { name: /verificar venda/i }).waitFor();
   assert.equal(sends[0].seller_token_id, seller.id);
-  await page.reload();
-  await select.waitFor();
   assert.equal(await select.inputValue(), seller.id);
   assert(await select.isDisabled());
-  await review.click();
   assert.match(await meta.innerText(), /Ana Santos/);
   await confirm.click();
-  await modal.waitFor({ state: 'hidden' });
+  await modal.getByRole('button', { name: /verificar venda/i }).waitFor();
+  const persisted = await page.evaluate(() => Object.entries(localStorage)
+    .filter(([key]) => key.startsWith('2w_sale_v1:')));
+  assert.deepEqual(persisted, [['2w_sale_v1:' + 'b'.repeat(64), sends[0].idempotency_key]]);
+  await page.reload();
+  await page.locator('#checkout-verify').waitFor();
+  assert.equal(await select.isVisible(), false);
+  assert.equal(await review.isVisible(), false);
+  await page.locator('#checkout-verify').click();
+  await page.locator('#checkout-recovery').waitFor({ state: 'hidden' });
   await select.waitFor();
   assert.equal(await select.inputValue(), '');
   assert(await select.isEnabled());

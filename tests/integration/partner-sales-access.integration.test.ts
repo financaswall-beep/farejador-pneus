@@ -192,6 +192,65 @@ describe('Consultas do parceiro por funcionário e unidade', () => {
     expect((await read('me', store.tokenPlain)).json().operation_role).toBe('owner');
   });
 
+
+  it('separa o cargo de gerente das permissões e da identidade em outra unidade', async () => {
+    const employeeA = await sales.createPartnerFuncionario(
+      store.ctx, 'Sandra', 'sandra.condicao', randomUUID(), undefined, db.pool, 'vendedor',
+    );
+    const id = employeeA.id;
+    await sales.upsertPartnerTokenPermissions(store.ctx, id, { vendas: true, minhas_vendas: true }, db.pool);
+    const otherId = (await db.pool.query(
+      `INSERT INTO network.partner_access_tokens
+         (environment,partner_unit_id,token_hash,label,created_by,role,person_id,job_role,
+          login_username,login_password_hash,login_password_set_at)
+       SELECT environment,$1,network.hash_partner_token($2),label,created_by,role,person_id,job_role,
+              login_username,login_password_hash,login_password_set_at
+         FROM network.partner_access_tokens WHERE environment='test' AND id=$3 RETURNING id`,
+      [other.partnerUnitId, randomUUID(), id],
+    )).rows[0].id;
+    await sales.upsertPartnerTokenPermissions(other.ctx, otherId, { vendas: true, minhas_vendas: true }, db.pool);
+    const token = async (staffId = id) => (await sales.mintPartnerSession('test', staffId))!.session_token;
+    const first = await token(), second = await token(otherId);
+    const change = (route: string, payload: object, bearer = store.tokenPlain) => app.inject({
+      method: 'PUT', url: path(route), headers: { authorization: 'Bearer ' + bearer }, payload,
+    });
+    const mobile = 'funcionarios/' + id + '/permissoes';
+    const modern = 'equipe/' + id + '/permissoes';
+    const promotion = { job_role: 'gerente' };
+    expect((await change(mobile, promotion, first)).statusCode).toBe(403);
+    expect((await change(mobile, { job_role: 'owner' })).statusCode).toBe(400);
+    expect((await change('funcionarios/' + otherId + '/permissoes', promotion)).statusCode).toBe(404);
+    const before = (await read(modern, store.tokenPlain)).json().permissions;
+    const promoted = await change(mobile, promotion);
+    expect(promoted.statusCode, promoted.body).toBe(200);
+    expect(promoted.json().permissions).toEqual(before);
+    expect((await read('me', first)).statusCode).toBe(401);
+    const next = await token();
+    expect((await read('me', next)).json()).toMatchObject({
+      role: 'funcionario', operation_role: 'gerente', can_compare_units: false,
+      permissions: { vendas: true, minhas_vendas: true, faturamento: false, resumo: false, financeiro: false },
+    });
+    expect((await read('me', second, other)).json().operation_role).toBe('vendedor');
+    expect((await read('faturamento', next)).statusCode).toBe(403);
+    expect((await read('funcionarios', next)).statusCode).toBe(403);
+    expect((await read('vendas', next)).json().rows).toHaveLength(0);
+    const edited = await change(modern, {
+      ...before, ...promotion, atribuir_vendas: true, resumo: true, faturamento: true,
+    });
+    expect(edited.statusCode, edited.body).toBe(200);
+    expect(edited.json().member).toMatchObject({ role: 'Gerente', job_role: 'gerente' });
+    const authorized = await token();
+    expect((await read('me', authorized)).json().can_compare_units).toBe(true);
+    expect((await read('comissao/equipe', authorized)).statusCode).toBe(403);
+    expect((await read('fluxo-caixa', authorized)).statusCode).toBe(403);
+    expect((await read('equipe', store.tokenPlain)).json().members).toContainEqual(
+      expect.objectContaining({ id, role: 'Gerente' }),
+    );
+    expect((await change(modern, { ...before, job_role: 'vendedor' })).statusCode).toBe(200);
+    expect((await read('me', await token())).json()).toMatchObject({ operation_role: 'vendedor', can_compare_units: false });
+    expect((await read('me', second, other)).statusCode).toBe(200);
+  });
+
   it('foto do vínculo ativo só é lida pelo dono da própria unidade', async () => {
     const { ProfilePhotoStorage, profilePhotoPath } = await import('../../src/photos/profile-storage.js');
     const fake = vi.spyOn(ProfilePhotoStorage.prototype, 'read').mockResolvedValue(null);

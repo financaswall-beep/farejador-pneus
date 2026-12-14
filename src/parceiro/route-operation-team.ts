@@ -1,3 +1,4 @@
+import { PARTNER_JOB_ROLES } from './job-role.js';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { logger } from '../shared/logger.js';
@@ -71,16 +72,17 @@ const permissions = z.object({
   resumo: z.boolean(), financeiro: z.boolean(), compras: z.boolean(),
   colaboradores: z.boolean(), catalogo: z.boolean(),
 });
+const accessUpdate = permissions.extend({ job_role: z.enum(PARTNER_JOB_ROLES).optional() });
 const newMember = z.object({
   name: z.string().trim().min(2).max(120),
   username: z.string().trim().min(3).max(60)
     .regex(/^[a-zA-Z0-9._-]+$/, 'usuario_invalido'),
   password: z.string().min(12).max(200),
-  role: z.enum(['vendedor', 'estoque', 'entregador', 'colaborador']),
+  role: z.enum(PARTNER_JOB_ROLES),
 });
 const configuration = z.object({
   sections: z.array(z.enum(['access', 'compensation', 'commission'])).min(1).max(3).optional(),
-  job_role: z.enum(['vendedor', 'estoque', 'entregador', 'colaborador']),
+  job_role: z.enum(PARTNER_JOB_ROLES),
   permissions,
   compensation,
   commission,
@@ -192,7 +194,7 @@ export function registerPartnerOperationTeamRoutes(fastify: FastifyInstance): vo
   });
 
   fastify.put('/parceiro/:slug/api/equipe/:collaboratorId/permissoes', { preHandler: owner }, async (request: PartnerAuthedRequest, reply) => {
-    const id = params.safeParse(request.params ?? {}); const body = permissions.safeParse(request.body ?? {});
+    const id = params.safeParse(request.params ?? {}); const body = accessUpdate.safeParse(request.body ?? {});
     if (!id.success || !body.success) return reply.status(400).send({ error: 'invalid_request' });
     try {
       return reply.status(200).send(await savePartnerOperationPermissions(

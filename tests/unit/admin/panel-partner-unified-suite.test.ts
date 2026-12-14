@@ -13,7 +13,18 @@ function factory(file: string, name: string) {
     lucide: { createIcons() {} },
   };
   runInNewContext(source(file), sandbox, { filename: file });
-  return sandbox.window.PAINEL_MODULES[name]();
+  const module = sandbox.window.PAINEL_MODULES[name]();
+  if (name === 'partnerVendas') {
+    const storage = new Map();
+    sandbox.localStorage = {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    };
+    runInNewContext(source('parceiro/public/venda-pendente.js'), sandbox);
+    module.partnerVendas.recovery = sandbox.window.FarejadorSaleRecovery.bind('a'.repeat(64));
+  }
+  return module;
 }
 
 function appWith(module: Record<string, unknown>, overrides: Record<string, unknown> = {}) {
@@ -71,7 +82,7 @@ describe('painel único completo da unidade parceira', () => {
   });
 
   it('fecha R$ 135,02 exatamente e registra entrega sem fingir caixa recebido', async () => {
-    const write = vi.fn().mockResolvedValue({ created: true });
+    const write = vi.fn().mockResolvedValue({ order_id: 'saved-order' });
     const app = appWith(factory(
       'painel/public/app.partner-vendas.js', 'partnerVendas',
     ), { partnerApiWrite: write });

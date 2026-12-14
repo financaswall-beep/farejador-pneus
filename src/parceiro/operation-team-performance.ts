@@ -107,7 +107,7 @@ export async function getPartnerTeamPerformance(
            FROM realized WHERE collaborator_id IS NOT NULL GROUP BY collaborator_id
        )
        SELECT pat.id,pat.name,
-              pat.role_name role,
+              CASE WHEN pat.job_role='gerente' THEN 'Gerente' ELSE pat.role_name END role,
               CASE pat.job_role WHEN 'vendedor' THEN 'sales' WHEN 'estoque' THEN 'stock'
                 WHEN 'entregador' THEN 'delivery' ELSE 'other' END work_area,
               pat.active,COALESCE(t.sales_count,0)::int sales_count,

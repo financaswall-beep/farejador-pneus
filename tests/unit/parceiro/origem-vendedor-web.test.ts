@@ -32,13 +32,22 @@ function classic() {
   return { app, sent };
 }
 
-function modern() {
-  const env: Record<string, any> = { window: {}, crypto: { randomUUID: () => '12345678' } };
+function modern(storage = new Map<string, string>(), scope = 'a'.repeat(64)) {
+  const env: Record<string, any> = { window: {}, crypto: { randomUUID: () => '12345678' },
+    localStorage: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    },
+  };
+  runInNewContext(readFileSync('parceiro/public/venda-pendente.js', 'utf8'), env);
   runInNewContext(readFileSync('painel/public/app.partner-vendas.js', 'utf8'), env);
+  const module = env.window.PAINEL_MODULES.partnerVendas();
+  module.partnerVendas.recovery = env.window.FarejadorSaleRecovery.bind(scope);
   return {
-    ...env.window.PAINEL_MODULES.partnerVendas(),
+    ...module,
     partnerApiGet: vi.fn().mockResolvedValue(choices),
-    partnerApiWrite: vi.fn(), loadPartnerVendas: vi.fn(),
+    partnerApiWrite: vi.fn().mockResolvedValue({ order_id: 'saved-order' }), loadPartnerVendas: vi.fn(),
     panelPartnerSlug: 'loja', panelPartnerToken: 'sessao',
   };
 }
@@ -176,10 +185,103 @@ describe('balcão do painel moderno', () => {
     expect(app.partnerVendas.form.seller_token_id).toBe(seller.id);
     app.partnerVendasSetFulfillment('pickup');
     expect(app.partnerVendas.form.idempotency_key).toBe(payload.idempotency_key);
+    app.partnerVendas.form.items[0].unit_price = 1;
+    app.partnerApiGet.mockResolvedValueOnce({ found: false });
     await app.partnerVendasSubmit();
+    expect(app.partnerApiGet).toHaveBeenLastCalledWith('vendas/por-chave/' + payload.idempotency_key);
     expect(app.partnerApiWrite.mock.calls[1][2]).toEqual(payload);
     app.partnerVendasClose(true);
     expect(app.partnerVendas.form.sellers).toEqual([]);
+  });
+
+  it('mantém somente a chave e não refaz a venda após recarga ou troca de loja', async () => {
+    const storage = new Map<string,string>();
+    const app = modern(storage);
+    await app.partnerVendasNew();
+    app.partnerVendasAdd({ stock_id: 'produto', quantity_on_hand: 2, sale_price: 60 });
+    Object.assign(app.partnerVendas.form, { customer_phone: '21999999999', seller_token_id: seller.id });
+    app.partnerApiWrite.mockResolvedValueOnce({});
+    await app.partnerVendasSubmit();
+    const key = app.partnerApiWrite.mock.calls[0][2].idempotency_key;
+    expect([...storage.entries()]).toEqual([['2w_sale_v1:' + 'a'.repeat(64), key]]);
+    app.partnerVendasClose(true);
+    const other = modern(storage, 'b'.repeat(64));
+    expect(other.partnerVendas.recovery.key).toBeNull();
+    const next = modern(storage);
+    await next.partnerVendasNew();
+    expect(next.partnerVendas.form.open).toBe(false);
+    next.partnerApiGet.mockRejectedValueOnce(Object.assign(new Error('recusado'), { status: 403 }))
+      .mockResolvedValueOnce({ found: true }).mockResolvedValueOnce({ found: false });
+    for (let n = 0; n < 3; n++) {
+      await next.partnerVendasSubmit();
+      expect(next.partnerVendas.recovery.missing).toBe(n === 2);
+      expect(next.partnerApiWrite).not.toHaveBeenCalled();
+      expect(storage.size).toBe(1);
+    }
+    await next.partnerVendasNew(true);
+    expect(next.partnerVendas.form.open).toBe(true);
+    next.partnerVendasAdd({ stock_id: 'produto', quantity_on_hand: 2, sale_price: 60 });
+    next.partnerApiGet.mockResolvedValueOnce({ found: true, order_id: 'anterior', status: 'cancelled' });
+    await next.partnerVendasSubmit();
+    expect(next.partnerApiGet).toHaveBeenLastCalledWith('vendas/por-chave/' + key);
+    expect(next.partnerApiWrite).not.toHaveBeenCalled();
+    expect(next.partnerVendas.notice).toContain('cancelada');
+    expect(storage.size).toBe(0);
+  });
+
+  it('bloqueia antes do POST quando o navegador não consegue guardar a chave', async () => {
+    const storage = new Map<string, string>();
+    storage.set = () => { throw new Error('quota'); };
+    const app = modern(storage);
+    await app.partnerVendasNew();
+    app.partnerVendasAdd({ stock_id: 'produto', quantity_on_hand: 2, sale_price: 60 });
+    await app.partnerVendasSubmit();
+    expect(app.partnerApiWrite).not.toHaveBeenCalled();
+    expect(app.partnerVendas.form.error).toContain('não foi enviada');
+  });
+
+  it('preserva conflito e exige revisão manual sem mudar a chave ao refazer após recarga', async () => {
+    const storage = new Map<string, string>();
+    const actor = modern(storage);
+    await actor.partnerVendasNew();
+    actor.partnerVendasAdd({ stock_id: 'produto', quantity_on_hand: 2, sale_price: 60 });
+    actor.partnerApiWrite.mockRejectedValueOnce({ status: 409, code: 'partner_sale_conflict' });
+    await actor.partnerVendasSubmit();
+    const key = actor.partnerApiWrite.mock.calls[0][2].idempotency_key;
+    expect([...storage.values()]).toEqual([key]);
+    const app = modern(storage);
+    app.partnerApiGet.mockResolvedValueOnce({ found: false });
+    await app.partnerVendasSubmit();
+    expect(app.partnerApiWrite).not.toHaveBeenCalled();
+    await app.partnerVendasNew(true);
+    app.partnerVendasAdd({ stock_id: 'produto', quantity_on_hand: 2, sale_price: 60 });
+    app.partnerApiGet.mockResolvedValueOnce({ found: false });
+    await app.partnerVendasSubmit();
+    expect(app.partnerApiGet).toHaveBeenLastCalledWith('vendas/por-chave/' + key);
+    expect(app.partnerApiWrite).toHaveBeenCalledWith('vendas', 'POST', expect.objectContaining({ idempotency_key: key }));
+    expect(storage.size).toBe(0);
+  });
+
+  it('um POST atrasado não limpa outra chave e uma consulta antiga não reenvia na loja nova', async () => {
+    const storage = new Map<string,string>();
+    const app = modern(storage);
+    await app.partnerVendasNew();
+    app.partnerVendasAdd({ stock_id: 'produto', quantity_on_hand: 2, sale_price: 60 });
+    app.partnerApiWrite.mockImplementationOnce(async () => {
+      storage.set('2w_sale_v1:' + 'a'.repeat(64), 'caixa-pendente-0000');
+      return { order_id: 'concluida' };
+    });
+    await app.partnerVendasSubmit();
+    expect([...storage.values()]).toEqual(['caixa-pendente-0000']);
+    const next = modern(storage);
+    next.partnerApiGet.mockImplementationOnce(async () => {
+      next.panelPartnerSlug = 'outra-loja';
+      return { found: false };
+    });
+    await next.partnerVendasSubmit();
+    expect(next.partnerApiWrite).not.toHaveBeenCalled();
+    expect(next.partnerVendas.recovery.missing).toBe(false);
+    expect(storage.size).toBe(1);
   });
 
   it('oculta escolhas sem permissão e mantém o checkout normal', async () => {

@@ -7,8 +7,7 @@ window.PAINEL_MODULES.partnerColaboradores = function () {
     compras: false, colaboradores: false, catalogo: false,
   });
   const rules = () => ({
-    tire: { kind: 'none', value: 0 }, service: { kind: 'none', value: 0 },
-    other: { kind: 'none', value: 0 },
+    tire: { kind: 'none', value: 0 }, service: { kind: 'none', value: 0 }, other: { kind: 'none', value: 0 },
   });
   const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const emptyDetail = () => ({
@@ -155,10 +154,11 @@ window.PAINEL_MODULES.partnerColaboradores = function () {
         if (!current()) return;
         if (![access, compensation, commission].every((data) => data?.member?.id === row.id)
             || !access.permissions || access.locked) throw new Error('collaborator_not_found');
+        const job = access.member.job_role || row.job_role || 'colaborador';
         state.detail = {
           loadedFor: row.id, currentPay: compensation.member,
           permissions: { ...permissions(), ...(access.permissions || {}) },
-          job_role: access.member.job_role || row.job_role || 'colaborador',
+          job_role: job, originalJob: job,
           compensation: {
             employment_type: compensation.employment_type || 'outro',
             base_salary: Number(compensation.base_salary || 0),

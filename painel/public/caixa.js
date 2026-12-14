@@ -7,7 +7,7 @@
   function canSwitchUnit() {
     const sale = Caixa.checkoutRuntime?.state;
     if (sale?.busy) return 'Aguarde a confirmação da venda para trocar de unidade.';
-    if (sale?.pendingAttempt || sale?.recoveryBlocked) {
+    if (sale?.pendingAttempt || sale?.recoveryBlocked || sale?.recovery?.refresh?.()) {
       return 'Há uma venda pendente de conferência. Verifique a venda nesta unidade antes de trocar.';
     }
     if (sale?.cart.size) return 'Conclua a venda ou retire os itens do carrinho antes de trocar de unidade.';

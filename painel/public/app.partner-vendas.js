@@ -23,12 +23,11 @@ window.PAINEL_MODULES.partnerVendas = function () {
         && this.source_tag !== '2w' && this.sellers.length > 0;
     },
   });
-  const key = () => `panel-sale-${crypto.randomUUID()}`;
   return {
     partnerVendas: {
       rows: [], products: [], loading: false, error: '', notice: '', request: 0, actionError: '',
       busca: '', filtro: 'todos', period: 'month', page: 1, pageSize: 10,
-      form: freshForm(), commissions: [], commissionError: '',
+      form: freshForm(), recovery: null, commissions: [], commissionError: '',
       returnRequired(row) {
         return row.status !== 'cancelled' && row.fulfillment_mode === 'delivery'
           && ['dispatched', 'failed'].includes(row.delivery_status);
@@ -126,8 +125,13 @@ window.PAINEL_MODULES.partnerVendas = function () {
         - Number(product.quantity_reserved || 0));
     },
 
-    async partnerVendasNew() {
-      if (this.hasPanelModule?.('vendas') === false) return;
+    async partnerVendasNew(refill = false) {
+      if (this.hasPanelModule?.('vendas') === false || this.partnerVendas.form.saving) return;
+      const store = this.partnerVendas.recovery;
+      if (store?.refresh()) {
+        if (!store.missing || !refill || store.blocked) return;
+        store.refilling = true;
+      }
       this.partnerVendas.form = freshForm();
       const form = this.partnerVendas.form;
       form.open = true;
@@ -143,7 +147,10 @@ window.PAINEL_MODULES.partnerVendas = function () {
     },
 
     partnerVendasClose(resetSession = false) {
-      if (resetSession || !this.partnerVendas.form.saving) this.partnerVendas.form = freshForm();
+      if (!resetSession && this.partnerVendas.form.saving) return;
+      if (resetSession) this.partnerVendas.recovery = null;
+      else if (this.partnerVendas.recovery) this.partnerVendas.recovery.refilling = false;
+      this.partnerVendas.form = freshForm();
     },
 
     partnerVendasAdd(product) {
@@ -221,54 +228,31 @@ window.PAINEL_MODULES.partnerVendas = function () {
     async partnerVendasSubmit() {
       if (this.hasPanelModule?.('vendas') === false) return;
       const form = this.partnerVendas.form;
-      form.error = this.partnerVendasValidation();
-      if (form.error || form.saving) return;
-      form.saving = true;
-      // Uma tentativa sem resposta deve conservar a chave, inclusive após editar os dados.
-      form.idempotency_key = form.idempotency_key || key();
       const total = this.partnerVendasTotalCents();
-      try {
-        await this.partnerApiWrite('vendas', 'POST', {
-          customer_name: String(form.customer_name || '').trim() || null,
-          customer_phone: String(form.customer_phone || '').trim() || null,
-          items: form.items.map((item) => ({
-            partner_stock_id: item.partner_stock_id, quantity: Number(item.quantity),
-            unit_price: cents(item.unit_price) / 100,
-            reference_unit_price: cents(item.reference_unit_price) / 100,
-            discount_amount: cents(item.discount_amount || 0) / 100,
-          })),
-          payment_method: form.payment_status === 'receivable' ? null : form.payment_method,
-          payment_status: form.payment_status, receivable_installments: 1,
-          receivable_due_date: form.payment_status === 'receivable'
-            && form.fulfillment_mode !== 'delivery' ? form.receivable_due_date : null,
-          fulfillment_mode: form.fulfillment_mode,
-          delivery_address: form.fulfillment_mode === 'delivery'
-            ? String(form.delivery_address).trim() : null,
-          notes: String(form.notes || '').trim() || null,
-          received_amount: form.payment_status === 'receivable' ? null
-            : (form.received_amount === '' ? total / 100 : cents(form.received_amount) / 100),
-          discount_amount: cents(form.discount_amount || 0) / 100,
-          freight_amount: cents(form.freight_amount || 0) / 100,
-          source_tag: form.source_tag || 'walkin_balcao', idempotency_key: form.idempotency_key,
-          ...(form.seller_token_id ? { seller_token_id: form.seller_token_id } : {}),
-        });
-        if (form !== this.partnerVendas.form) return;
-        this.partnerVendas.notice = 'Venda registrada com estoque e financeiro conciliados.';
-        this.partnerVendas.form = freshForm();
-        await this.loadPartnerVendas();
-      } catch (error) {
-        const messages = {
-          partner_sale_price_changed: 'O preço oficial mudou. Atualize os produtos e revise a venda.',
-          partner_sale_price_missing: 'O preço oficial mudou. Atualize os produtos e revise a venda.',
-          partner_sale_seller_ineligible: 'Selecione um vendedor autorizado desta loja ou escolha seu próprio nome.',
-          partner_sale_seller_forbidden: 'Seu acesso não permite atribuir esta venda.',
-          partner_sale_seller_immutable: 'Esta venda já tem vendedor. Confira o histórico antes de tentar de novo.',
-          partner_sale_conflict: 'Os dados desta venda mudaram. Confira o histórico antes de tentar de novo.',
-        };
-        form.error = messages[error?.code] || 'Não foi possível registrar. Nenhuma confirmação foi assumida.';
-      } finally {
-        form.saving = false;
-      }
+      return window.FarejadorSaleRecovery?.submitPanel(this, () => ({
+        customer_name: String(form.customer_name || '').trim() || null,
+        customer_phone: String(form.customer_phone || '').trim() || null,
+        items: form.items.map((item) => ({
+          partner_stock_id: item.partner_stock_id, quantity: Number(item.quantity),
+          unit_price: cents(item.unit_price) / 100,
+          reference_unit_price: cents(item.reference_unit_price) / 100,
+          discount_amount: cents(item.discount_amount || 0) / 100,
+        })),
+        payment_method: form.payment_status === 'receivable' ? null : form.payment_method,
+        payment_status: form.payment_status, receivable_installments: 1,
+        receivable_due_date: form.payment_status === 'receivable'
+          && form.fulfillment_mode !== 'delivery' ? form.receivable_due_date : null,
+        fulfillment_mode: form.fulfillment_mode,
+        delivery_address: form.fulfillment_mode === 'delivery'
+          ? String(form.delivery_address).trim() : null,
+        notes: String(form.notes || '').trim() || null,
+        received_amount: form.payment_status === 'receivable' ? null
+          : (form.received_amount === '' ? total / 100 : cents(form.received_amount) / 100),
+        discount_amount: cents(form.discount_amount || 0) / 100,
+        freight_amount: cents(form.freight_amount || 0) / 100,
+        source_tag: form.source_tag || 'walkin_balcao', idempotency_key: form.idempotency_key,
+        ...(form.seller_token_id ? { seller_token_id: form.seller_token_id } : {}),
+      }), freshForm);
     },
 
     async partnerVendasCancel(row, reason) {

@@ -1,3 +1,4 @@
+import { partnerJobLabel, type PartnerJobRole } from './job-role.js';
 import type { Pool } from 'pg';
 import { pool as defaultPool } from '../persistence/db.js';
 import type { SimpleFinanceRange } from '../shared/simple-finance.js';
@@ -17,7 +18,7 @@ type Queryable = Pick<Pool, 'query'>;
 
 type TeamRow = {
   token_id: string; label: string | null; username: string | null; active: boolean;
-  job_role: 'vendedor' | 'estoque' | 'entregador' | 'colaborador';
+  job_role: PartnerJobRole;
   commission_kind: 'percent' | 'fixed' | null; commission_value: string;
   commission_itemized: boolean; commission_item_rules: unknown;
   settlement_frequency: 'weekly' | 'monthly';
@@ -110,8 +111,7 @@ function collaboratorOf(row: TeamRow, settlements: SettlementRow[]): OperationCo
     id: row.token_id,
     name: row.label?.trim() || row.username?.trim() || 'Colaborador',
     username: row.username,
-    role: row.job_role === 'vendedor' ? 'Vendedor' : row.job_role === 'estoque' ? 'Estoque'
-      : row.job_role === 'entregador' ? 'Entregador' : 'Colaborador',
+    role: partnerJobLabel(row.job_role),
     active: row.active,
     sales_count: Number(row.sales_count || 0),
     gross_sales: money(row.gross_sales),

@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { revokePartnerSse } from './sse-ticket.js';
+import { registerPartnerStaffInvitationRoutes } from './route-staff-invitations.js';
 import { getPartnerContext, requireOwner, requirePartnerAuth, type PartnerAuthedRequest } from './auth.js';
 import { PartnerUsernameConflictError, reactivatePartnerFuncionario, setStaffAccessSuspension } from './queries.js';
 
@@ -8,6 +9,7 @@ const paramsSchema = z.object({ slug: z.string(), tokenId: z.string().uuid() });
 
 /** Fecha o ciclo de vida do funcionário sem apagar vendas, comissões ou auditoria. */
 export function registerPartnerFuncionarioReactivationRoute(fastify: FastifyInstance): void {
+  registerPartnerStaffInvitationRoutes(fastify);
   const accessSchema = z.object({ suspended: z.boolean() }).strict();
   fastify.put('/parceiro/:slug/api/funcionarios/:tokenId/acesso', {
     preHandler: [requirePartnerAuth, requireOwner],

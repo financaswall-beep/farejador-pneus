@@ -73,6 +73,30 @@
     const fields = {};
     const form = U.node('form', null, 'ps-access-form');
     form.appendChild(person(row));
+    const initialRole = row.job_role || 'colaborador';
+    const role = U.node('select');
+    role.setAttribute('aria-label', 'Função nesta unidade');
+    for (const [value, label] of Object.entries({
+      vendedor: 'Vendedor', gerente: 'Gerente', estoque: 'Estoque', entregador: 'Entregador', colaborador: 'Colaborador',
+    })) {
+      const item = U.node('option', label); item.value = value; role.appendChild(item);
+    }
+    role.value = initialRole;
+    const panel = C.partnerStore.plate();
+    panel.classList.add('ps-access-role');
+    const label = U.node('label', 'Função nesta unidade'); label.appendChild(role);
+    const preset = C.partnerStore.action('Aplicar modelo de gerente', () => {
+      role.value = 'gerente';
+      const enabled = ['vendas', 'atribuir_vendas', 'minhas_vendas', 'faturamento', 'comissoes_equipe',
+        'resumo', 'estoque', 'pedidos', 'clientes', 'entregas', 'retiradas', 'compras', 'colaboradores', 'catalogo'];
+      Object.entries(fields).forEach(([key, input]) => { input.checked = enabled.includes(key); });
+      syncDependencies();
+    }, 'secondary');
+    preset.type = 'button';
+    panel.append(label, preset, U.node('p', 'Mudar a função mantém os acessos. O modelo também preenche as permissões. Confira antes de salvar.'));
+    const preview = U.node('p'); preview.setAttribute('aria-live', 'polite');
+    panel.appendChild(preview);
+    form.appendChild(panel);
     function group(parent, choices) {
       const panel = C.partnerStore.plate();
       panel.classList.add('ps-access-options');
@@ -95,14 +119,19 @@
         fields[child].disabled = !fields[parent].checked;
         if (fields[child].disabled) fields[child].checked = false;
       }
+      const active = [...counter, ...reports, ...extras].filter(([key]) => fields[key].checked);
+      preview.textContent = 'Acessos após salvar — ' + (active.map(([, name]) => name).join(', ') || 'Nenhum');
+      preview.hidden = role.value !== 'gerente' && role.value === initialRole;
     }
-    fields.vendas.addEventListener('change', syncDependencies);
-    fields.faturamento.addEventListener('change', syncDependencies);
+    role.addEventListener('change', syncDependencies);
+    Object.values(fields).forEach(input => input.addEventListener('change', syncDependencies));
     syncDependencies();
     form.addEventListener('submit', event => {
       event.preventDefault();
       syncDependencies();
-      save(Object.fromEntries(Object.entries(fields).map(([key, input]) => [key, input.checked])));
+      const permissions = Object.fromEntries(Object.entries(fields).map(([key, input]) => [key, input.checked]));
+      if (role.value !== initialRole) permissions.job_role = role.value;
+      save(permissions);
     });
     return form;
   }

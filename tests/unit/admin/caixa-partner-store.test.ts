@@ -101,6 +101,29 @@ describe('Minha loja do parceiro', () => {
     expect(Object.keys(payload)).toHaveLength(16);
     expect(payload).toMatchObject({ vendas: false, atribuir_vendas: false, pedidos: true, clientes: true });
   });
+  it('distingue mudar a função e aplicar o modelo no app antes de salvar', async () => {
+    const screen = await loaded();
+    screen.C.partnerData.api.mockImplementation(async (resource: string) => resource === 'funcionarios'
+      ? { rows: [{ id: 'x', label: 'João', job_role: 'vendedor', revoked_at: null }] }
+      : resource.endsWith('/config') ? { permissions: { vendas: true, minhas_vendas: true } } : {});
+    await screen.C.partnerTeam.open(); await screen.button('João').click(); await settle();
+    const role = screen.root.querySelector('select')!;
+    expect(role.value).toBe('vendedor');
+    role.value = 'gerente'; await role.fire('change');
+    const switches = Object.fromEntries(screen.root.querySelectorAll('input').map((el: any) => [el.name, el]));
+    expect(switches.faturamento.checked).toBe(false);
+    await screen.button('Aplicar modelo de gerente').click();
+    expect(switches.faturamento.checked).toBe(true);
+    expect(switches.financeiro.checked).toBe(false);
+    expect(screen.root.textContent).toContain('Acessos após salvar — Registrar vendas, Atribuir vendas');
+    expect(screen.C.partnerData.api.mock.calls.some(([path]: any[]) => path.endsWith('/permissoes'))).toBe(false);
+    await submit(screen); await settle();
+    const call = screen.C.partnerData.api.mock.calls.find(([path]: any[]) => path.endsWith('/permissoes'));
+    expect(JSON.parse(call[1].body)).toMatchObject({
+      job_role: 'gerente', atribuir_vendas: true, minhas_vendas: true, faturamento: true, resumo: true,
+      financeiro: false, batepapo: false, comissoes_equipe: true,
+    });
+  });
   it('edita consultas independentes no balcão e exige faturamento para o resumo', async () => {
     const screen = await loaded();
     screen.C.partnerData.api.mockImplementation(async (resource: string) => resource === 'funcionarios'

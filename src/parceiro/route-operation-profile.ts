@@ -21,7 +21,7 @@ interface ProfileRequest extends PartnerAuthedRequest {
   profile?: OperationProfile;
 }
 
-async function requirePersonalSession(request: ProfileRequest, reply: FastifyReply): Promise<void> {
+export async function requirePersonalSession(request: ProfileRequest, reply: FastifyReply): Promise<void> {
   reply.header('Cache-Control', 'private, no-store');
   const profile = isSessionToken(bearerFrom(request))
     ? await operationProfile.read(getPartnerContext(request))

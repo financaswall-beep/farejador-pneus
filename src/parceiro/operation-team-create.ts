@@ -1,9 +1,10 @@
+import type { PartnerJobRole } from './job-role.js';
 import type { PartnerContext, PartnerPermissions } from './auth.js';
 import { createPartnerFuncionario } from './queries.js';
 
 export async function createPartnerOperationMember(ctx: PartnerContext, input: {
   name: string; username: string; password: string;
-  role: 'vendedor' | 'estoque' | 'entregador' | 'colaborador';
+  role: PartnerJobRole;
 }) {
   const permissions: PartnerPermissions = {
     minhas_vendas: input.role === 'vendedor', faturamento: false, comissoes_equipe: false,

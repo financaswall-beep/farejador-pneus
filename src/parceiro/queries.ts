@@ -36,6 +36,7 @@ import { PERMISSION_COLUMNS, permissionsForRole, type PermissionRow } from './pe
 import { pool } from '../persistence/db.js';
 import { changeStaffAccess } from './staff-access.js';
 import { createOperationProfile } from './operation-profile.js';
+import { createStaffInvitations } from './staff-invitations.js';
 import { withTeamTransaction } from './team-transaction.js';
 import { normalizeBrazilianPhone } from '../shared/phone.js';
 import {
@@ -2880,7 +2881,7 @@ export async function createPartnerFuncionario(
   password: string,
   initialPermissions?: PartnerPermissions,
   dbPool: Pool = pool,
-  jobRole: 'vendedor' | 'estoque' | 'entregador' | 'colaborador' = 'colaborador',
+  jobRole: PartnerTokenRow['job_role'] = 'colaborador',
 ): Promise<CreatedFuncionario> {
   assertStrongNewPassword(password);
   const fillerToken = randomBytes(32).toString('hex');
@@ -3314,6 +3315,7 @@ export async function upsertPartnerTokenCommission(
 }
 
 export const operationProfile = createOperationProfile(pool);
+export const staffInvitations = createStaffInvitations(pool);
 
 /** Identidade do vínculo atual, inclusive quando a pessoa trabalha em outras lojas. */
 export async function getPartnerSelfIdentity(

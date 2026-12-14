@@ -1,9 +1,10 @@
+import type { PartnerJobRole } from './job-role.js';
 export interface PartnerTokenRow {
   id: string;
   label: string | null;
   username: string | null;
   role: string;
-  job_role: 'vendedor' | 'estoque' | 'entregador' | 'colaborador';
+  job_role: PartnerJobRole;
   created_at: string;
   last_used_at: string | null;
   access_suspended_at: string | null;

@@ -8,7 +8,10 @@ const source = (file: string) => readFileSync(resolve(file), 'utf8');
 function moduleOf(file: string, name: string) {
   const sandbox: any = { window: { PAINEL_MODULES: {} }, Date, Intl, Set, Object, encodeURIComponent };
   vm.runInNewContext(source(file), sandbox, { filename: file });
-  return sandbox.window.PAINEL_MODULES[name]();
+  const api = sandbox.window.PAINEL_MODULES[name]();
+  if (name !== 'partnerColaboradoresPermissions') return api;
+  vm.runInNewContext(source('painel/public/app.partner-api.js'), sandbox);
+  return Object.assign(api, sandbox.window.PAINEL_MODULES.partnerColaboradoresAccess());
 }
 
 function appWith(module: object, extra: object) {
@@ -63,8 +66,14 @@ describe('aba de permissões dos colaboradores', () => {
       comissoes_equipe: false, resumo: false, financeiro: false, batepapo: false,
     });
     expect(app.partnerPermissionDisabled('resumo')).toBe(true);
+    state.detail.job_role = 'gerente';
+    expect(app.partnerPermissionPreview()).not.toContain('Faturamento da loja');
+    state.detail.job_role = 'vendedor';
     state.permissionModel = 'gerente';
     app.partnerColaboradoresApplyPermissionModel();
+    expect(state.detail.job_role).toBe('gerente');
+    expect(app.partnerPermissionPreview()).toContain('Comissões da equipe');
+    expect(app.partnerPermissionPreview()).not.toContain('Financeiro');
     expect(state.detail.permissions).toMatchObject({
       vendas: true, minhas_vendas: true, atribuir_vendas: true, faturamento: true,
       comissoes_equipe: true, resumo: true, financeiro: false, batepapo: false,
@@ -80,6 +89,25 @@ describe('aba de permissões dos colaboradores', () => {
     expect(state.permissionModel).toBe('custom');
     expect(Array.from(app.partnerColaboradoresPermissionMeta('batepapo')).slice(0, 2))
       .toEqual(['Avisos', 'Pedidos de foto da unidade']);
+  });
+
+  it('salva somente depois da prévia e respeita ajustes no modelo de gerente', async () => {
+    const write = vi.fn().mockResolvedValue({});
+    const app = appWith(moduleOf(
+      'painel/public/app.partner-colaboradores.permissions.js', 'partnerColaboradoresPermissions',
+    ), {
+      partnerApiWrite: write, loadPartnerColaboradores: vi.fn(),
+      partnerColaboradores: { permissionModel: 'gerente', selected: { id: 'x', active: true },
+        detail: { loadedFor: 'x', job_role: 'vendedor', originalJob: 'vendedor', permissions: {} } },
+    });
+    app.partnerColaboradoresApplyPermissionModel();
+    expect(write).not.toHaveBeenCalled();
+    app.partnerColaboradores.detail.permissions.comissoes_equipe = false;
+    expect(app.partnerPermissionPreview()).not.toContain('Comissões da equipe');
+    await app.partnerColaboradoresSavePermissions();
+    expect(write).toHaveBeenCalledWith('equipe/x/permissoes', 'PUT', expect.objectContaining({
+      job_role: 'gerente', resumo: true, atribuir_vendas: true, financeiro: false, comissoes_equipe: false,
+    }));
   });
 
   it('mostra ao proprietário todas as permissões efetivas do parceiro', () => {
