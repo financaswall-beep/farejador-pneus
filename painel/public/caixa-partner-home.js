@@ -123,6 +123,7 @@
     C.partnerOrientation?.start();
     const name = data.display_name || C.stored(C.keys.name) || data.username;
     id('operator').dataset.operationRole = operationRole(data);
+    id('operator').dataset.canCompareUnits = String(data.can_compare_units !== false);
     id('operator').textContent = name ? roleLabel(data) + ': ' + name : '';
     id('store').textContent = data.store_name || data.unit_name || C.stored(C.keys.store) || 'Minha loja';
     id('store').title = id('store').textContent;
@@ -199,6 +200,7 @@
     C.partnerOwner?.leave();
     id('profile').removeAttribute('aria-current');
     delete id('operator').dataset.operationRole;
+    delete id('operator').dataset.canCompareUnits;
     id('operator').textContent = '';
     C.partnerOrientation?.reset();
     syncViewport(false);

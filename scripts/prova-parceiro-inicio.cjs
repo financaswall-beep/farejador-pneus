@@ -14,6 +14,7 @@ function previewIdentity(access, partner) {
   const restricted = partner && (access === 'vendas' || access === 'retiradas');
   return {
     display_name: 'João Meier', username: 'joao', role: restricted ? 'funcionario' : 'owner',
+    sale_recovery_scope: partner && access !== 'retiradas' ? (restricted ? 'a' : 'b').repeat(64) : undefined,
     store_name: partner ? 'Borracharia Meier' : 'Matriz 2W',
     modules: { vendas: !restricted || access === 'vendas', estoque: !restricted,
       retiradas: !restricted || access === 'retiradas', entregas: !restricted, financeiro: !restricted },
@@ -23,6 +24,10 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost:' + port);
   const fixture = url.pathname.startsWith('/_preview/');
   try {
+    if (url.pathname === '/venda-pendente.js') {
+      const script = await readFile(path.resolve(__dirname, '../parceiro/public/venda-pendente.js'));
+      res.writeHead(200, { 'Content-Type': 'text/javascript', 'Cache-Control': 'no-store' }); res.end(script); return;
+    }
     if (url.pathname === '/operacao/som-pedido-novo.mp3') {
       const audio = await readFile(path.resolve(__dirname, '../parceiro/public/assets/som-pedido-novo.mp3'));
       res.writeHead(200, { 'Content-Type': 'audio/mpeg' }); res.end(audio); return;

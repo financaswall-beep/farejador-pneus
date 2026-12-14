@@ -10,6 +10,7 @@ window.partnerUnitComparison = function () {
     },
     partnerUnits: { open: false, loading: false, data: null, error: '', version: 0 },
     partnerCanCompare() {
+      if (this.panelWorkplace?.can_compare_units === false) return false;
       if (!this.isPartnerPanel() || !this.hasPanelModule('resumo') || !this.hasPanelModule('faturamento')) return false;
       try { return !!sessionStorage.getItem('farejador_unit_access'); } catch (_) { return false; }
     },

@@ -89,7 +89,7 @@
         if (current !== request || version !== S().generation() || session !== C.sessionFingerprint()) return;
         void S().run(page, () => C.partnerData.api(path(row) + '/permissoes', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(permissions),
-        }), () => { C.showToast('Acessos salvos.'); list(); }, error);
+        }), () => { if (permissions.job_role) row.job_role = permissions.job_role; C.showToast('Acessos salvos.'); list(); }, error);
       });
       const more = form.querySelector('details');
       more.appendChild(S().action('Redefinir senha', () => resetPassword(row), 'secondary'));
@@ -98,6 +98,7 @@
         timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short',
       }) : 'Nenhum registro';
       more.appendChild(U.node('p', 'Último acesso · ' + date, 'ps-store-help'));
+      if (!row.access_suspended_at) more.appendChild(S().action('Vincular a outra loja', () => window.FarejadorInvites.mobile(row), 'secondary'));
       more.appendChild(S().action('Encerrar sessões', () => confirmAccess(row, 'sessions'), 'secondary'));
       more.appendChild(S().action(row.access_suspended_at ? 'Liberar acesso' : 'Suspender acesso', () => confirmAccess(row, 'access'), 'secondary'));
       more.appendChild(S().action('Desligar da unidade', () => confirmAccess(row, 'end'), 'secondary'));

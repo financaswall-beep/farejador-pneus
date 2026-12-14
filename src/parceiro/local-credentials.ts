@@ -17,8 +17,10 @@ export class PersonalPasswordRequiredError extends Error {
 export async function lockLocalPerson(
   db: PoolClient, ctx: PartnerContext, tokenId: string, employeeOnly: boolean,
 ): Promise<string | null> {
-  const person = await db.query<{ id: string }>(
-    `SELECT p.id FROM network.partner_people p
+  const person = await db.query<{ id: string; personal_only: boolean }>(
+    `SELECT p.id, t.role='funcionario' AND t.login_password_hash IS NULL
+            AND p.password_hash IS NOT NULL AS personal_only
+       FROM network.partner_people p
        JOIN network.partner_access_tokens t ON t.person_id=p.id AND t.environment=p.environment
       WHERE t.environment=$1 AND t.partner_unit_id=$2 AND t.id=$3
         AND (NOT $4 OR t.role='funcionario') AND t.revoked_at IS NULL AND p.revoked_at IS NULL
@@ -27,6 +29,9 @@ export async function lockLocalPerson(
   );
   const id = person.rows[0]?.id;
   if (!id) return null;
+  // Um vínculo por convite usa só a senha da pessoa. Mesmo que a loja de origem
+  // tenha desligado o funcionário, a nova loja não é dona dessa credencial.
+  if (person.rows[0]!.personal_only) throw new PersonalPasswordRequiredError();
 
   // Ler após obter o bloqueio, com snapshot novo. Incluir vínculos revogados
   // para serializar também uma eventual reativação até o fim da transação.

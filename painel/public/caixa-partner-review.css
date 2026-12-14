@@ -116,6 +116,17 @@
   .is-partner-checkout #checkout-review-modal .checkout-negotiated-field {width:100%;max-width:180px}
   .is-partner-checkout #checkout-review-modal .checkout-review-actions button {min-height:58px}
 }
+.is-partner-checkout .ps-screen:has(#checkout-recovery:not([hidden])) :is(.ph-counter-subtitle,.co-checkout-bar),
+.is-partner-checkout #cash-panel:has(#checkout-recovery:not([hidden])) > :not(#checkout-recovery),
+#checkout-recovery [hidden], #checkout-recovery[hidden] {display:none !important}
+.is-partner-checkout #checkout-recovery {
+  grid-column:1/-1; align-self:start; display:grid; gap:12px; padding:clamp(16px,3vw,26px);
+  border:1px solid var(--pc-line); border-radius:10px; box-shadow:var(--pc-shadow);
+  background:var(--pc-plate); background-size:cover;
+}
+.is-partner-checkout #checkout-recovery h3 {margin:0;font-size:clamp(24px,3.8vw,34px); line-height:1.15}
+.is-partner-checkout #checkout-recovery p {margin:0;color:var(--pc-muted);font:600 clamp(18px,2.8vw,24px)/1.35 'Partner Condensed',Arial,sans-serif}
+.is-partner-checkout #checkout-rebuild {min-height:48px;padding:7px;border:1px solid var(--pc-line);border-radius:7px;color:var(--pc-green);font:750 clamp(18px,3vw,24px)/1.2 'Partner Condensed',Arial,sans-serif !important;background:var(--pc-plate);box-shadow:var(--pc-shadow)}
 @media(max-height:480px) {
   .is-partner-checkout #checkout-review-modal .checkout-review-sheet {overflow:auto;display:block}
   .is-partner-checkout #checkout-review-content {overflow:visible}

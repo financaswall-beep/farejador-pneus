@@ -7,7 +7,9 @@
   }
   function allowed() {
     if (!C.isPartner() || !C.token() || !proof() || !C.canModule('faturamento') || !C.canModule('resumo')) return false;
-    const role = document.getElementById('partner-home-operator').dataset.operationRole;
+    const operator = document.getElementById('partner-home-operator').dataset;
+    if (operator.canCompareUnits === 'false') return false;
+    const role = operator.operationRole;
     return (role === 'owner' && C.canModule('partnerOwner')) || (role === 'gerente' && C.stored(C.keys.role) === 'funcionario');
   }
   function request(signal) {

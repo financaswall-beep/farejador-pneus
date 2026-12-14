@@ -1,3 +1,4 @@
+import type { PartnerJobRole } from './job-role.js';
 import { pool as defaultPool } from '../persistence/db.js';
 import { withTeamTransaction } from './team-transaction.js';
 import type { PartnerContext, PartnerPermissions } from './auth.js';
@@ -12,7 +13,7 @@ import {
 
 export async function savePartnerOperationConfiguration(ctx: PartnerContext, tokenId: string, input: {
   sections?: ('access' | 'compensation' | 'commission')[];
-  job_role: 'vendedor' | 'estoque' | 'entregador' | 'colaborador';
+  job_role: PartnerJobRole;
   permissions: Partial<PartnerPermissions>;
   compensation: PartnerCompensationInput;
   commission: PartnerCommissionRuleInput;

@@ -1,5 +1,4 @@
-// Gestão visual das permissões reais do parceiro. A autorização continua no
-// servidor; os modelos são apenas atalhos de preenchimento da allowlist.
+// Os modelos preenchem o formulário. A autorização permanece no servidor.
 window.PAINEL_MODULES = window.PAINEL_MODULES || {};
 window.PAINEL_MODULES.partnerColaboradoresPermissions = function () {
   const groups = [
@@ -28,9 +27,7 @@ window.PAINEL_MODULES.partnerColaboradoresPermissions = function () {
     partnerColaboradoresPermissionRows() { return this.partnerColaboradoresFiltered(); },
     partnerColaboradoresPermissionCountLabel(row) {
       if (row?.access_suspended_at && row.active) return 'Acesso suspenso';
-      const allowed = new Set(keys);
-      return `${Object.entries(row?.permissions || {})
-        .filter(([key, enabled]) => allowed.has(key) && enabled).length} módulos`;
+      return `${keys.filter(key => row?.permissions?.[key]).length} módulos`;
     },
     partnerColaboradoresWithoutPanelAccess() {
       return this.partnerColaboradores.rows.filter((row) => !row.active || row.access_suspended_at).length;
@@ -79,10 +76,8 @@ window.PAINEL_MODULES.partnerColaboradoresPermissions = function () {
       };
       const selected = presets[this.partnerColaboradores.permissionModel];
       if (!selected) return;
-      const enabled = new Set(selected);
-      this.partnerColaboradores.detail.permissions = Object.fromEntries(
-        keys.map((key) => [key, enabled.has(key)]),
-      );
+      if (this.partnerColaboradores.permissionModel === 'gerente') this.partnerColaboradores.detail.job_role = 'gerente';
+      this.partnerColaboradores.detail.permissions = Object.fromEntries(keys.map(key => [key, selected.includes(key)]));
     },
     async partnerColaboradoresOpenPermissions(row) {
       if (this.partnerColaboradores.saving) return;
@@ -95,8 +90,10 @@ window.PAINEL_MODULES.partnerColaboradoresPermissions = function () {
         || state.detail.loadedFor !== state.selected.id) return;
       state.saving = true; state.detailError = null;
       try {
-        await this.partnerApiWrite(`equipe/${encodeURIComponent(state.selected.id)}/permissoes`, 'PUT',
-          Object.fromEntries(keys.map((key) => [key, Boolean(state.detail.permissions[key])])));
+        const { job_role, originalJob, permissions } = state.detail;
+        const body = Object.fromEntries(keys.map(key => [key, Boolean(permissions[key])]));
+        if (job_role && job_role !== originalJob) body.job_role = job_role;
+        await this.partnerApiWrite(`equipe/${encodeURIComponent(state.selected.id)}/permissoes`, 'PUT', body);
         state.notice = `Permissões de ${state.selected.name || state.selected.username} atualizadas. A sessão anterior foi encerrada.`;
         await this.loadPartnerColaboradores();
       } catch (_) { state.detailError = 'Não foi possível salvar as permissões.'; }

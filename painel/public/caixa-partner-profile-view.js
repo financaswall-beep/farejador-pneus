@@ -245,6 +245,7 @@
       const password = button('pf-plate pf-action', 'Alterar senha', () => editPassword(screen, actions), 'lock', 'Alterar senha');
       password.append(icon('next'));
       screen.append(password);
+      if (actions.invitations) screen.append(button('pf-plate pf-action', 'Convites de unidades', actions.invitations, 'pickup-solid', 'Convites de unidades'));
     }
     screen.append(button('pf-plate pf-action pf-exit', 'Sair da conta', actions.logout, 'exit', 'Sair da conta'));
     const title = heading.querySelector('h3');

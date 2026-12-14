@@ -43,6 +43,21 @@
   box-shadow:inset 0 1px 1px #fff,inset 0 -1px #757f795e,0 2px 2px #17261e55,0 4px 5px #202a2421;
   border-radius:clamp(10px,2.4vw,15px);
 }
+.is-partner-home .ps-access-role {
+  display:grid; gap:10px; margin-top:var(--access-gap); padding:var(--access-gap) var(--access-space);
+  font:750 clamp(19px,4vw,29px)/1.16 'Partner Condensed','Arial Narrow',sans-serif;
+}
+.ps-access-role label { display:grid; gap:6px; }
+.ps-access-role select {
+  width:100%; min-height:44px; padding:6px 10px; font:inherit; color:inherit;
+  border:1px solid #7c8b85; border-radius:9px; background:linear-gradient(#fff,#d8dedb);
+}
+.ps-access-role p { margin:0; font-size:clamp(16px,3vw,22px); font-weight:550; color:#344c42; }
+.ps-access-role p[aria-live] { color:#004d30; font-weight:700; }
+@media(min-width:600px) {
+  .ps-access-role { grid-template-columns:1fr 1fr; align-items:end; }
+  .ps-access-role p { grid-column:1 / -1; }
+}
 .is-partner-home .ps-access-person {
   display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center;
   gap:var(--access-gap); padding:clamp(9px,1.45vh,16px) var(--access-space);
@@ -121,7 +136,22 @@
   .is-partner-home .ps-access-page .ps-screen-heading { margin-bottom:1.1vh; }
   .is-partner-home .ps-access-page .ps-screen-heading h3 { font-size:clamp(48px,5.75vh,68px); }
   .is-partner-home .ps-access-form h4 { font-size:clamp(29px,3.65vh,43px); margin:1.05vh 0 .65vh 5px; }
-  .is-partner-home .ps-access-person { padding-block:1vh; }
+  .is-partner-home .ps-access-role {
+  display:grid; gap:10px; margin-top:var(--access-gap); padding:var(--access-gap) var(--access-space);
+  font:750 clamp(19px,4vw,29px)/1.16 'Partner Condensed','Arial Narrow',sans-serif;
+}
+.ps-access-role label { display:grid; gap:6px; }
+.ps-access-role select {
+  width:100%; min-height:44px; padding:6px 10px; font:inherit; color:inherit;
+  border:1px solid #7c8b85; border-radius:9px; background:linear-gradient(#fff,#d8dedb);
+}
+.ps-access-role p { margin:0; font-size:clamp(16px,3vw,22px); font-weight:550; color:#344c42; }
+.ps-access-role p[aria-live] { color:#004d30; font-weight:700; }
+@media(min-width:600px) {
+  .ps-access-role { grid-template-columns:1fr 1fr; align-items:end; }
+  .ps-access-role p { grid-column:1 / -1; }
+}
+.is-partner-home .ps-access-person { padding-block:1vh; }
   .is-partner-home .ps-access-person .ps-team-avatar { width:clamp(74px,9vh,110px); }
   .ps-access-row { min-height:clamp(60px,6.8vh,86px); padding-block:.85vh; }
   .ps-access-row:has(small) { min-height:clamp(76px,8.2vh,114px); }

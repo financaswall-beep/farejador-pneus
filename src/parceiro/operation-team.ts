@@ -1,3 +1,4 @@
+import type { PartnerJobRole } from './job-role.js';
 import type { Pool, PoolClient } from 'pg';
 import { checkPayrollPayer } from './payroll-payer.js';
 import { PARTNER_LAST_ACCESS } from './partner-staff-account.js';
@@ -30,7 +31,7 @@ export interface PartnerCommissionRuleInput {
 type PartnerMemberRow = {
   id: string; name: string; username: string | null; active: boolean; role_name: string;
   access_suspended_at: string | null; last_used_at: string | null;
-  job_role: 'vendedor' | 'estoque' | 'entregador' | 'colaborador';
+  job_role: PartnerJobRole;
   base_salary: string; salary_frequency: 'weekly' | 'monthly';
   payment_day: number | null; starts_on: string | null;
   benefits: unknown; commission_kind: 'percent' | 'fixed' | null;
@@ -71,7 +72,7 @@ async function rows(ctx: PartnerContext, db: Queryable): Promise<PartnerMemberRo
             pat.login_username username,pat.revoked_at IS NULL active,pat.job_role,
             pat.access_suspended_at, ${PARTNER_LAST_ACCESS},
             CASE pat.job_role WHEN 'vendedor' THEN 'Vendedor' WHEN 'estoque' THEN 'Estoque'
-                 WHEN 'entregador' THEN 'Entregador' ELSE 'Colaborador' END role_name,
+                 WHEN 'entregador' THEN 'Entregador' WHEN 'gerente' THEN 'Gerente' ELSE 'Colaborador' END role_name,
             COALESCE(comp.base_salary,0)::text base_salary,
             COALESCE(comp.salary_frequency,'monthly') salary_frequency,comp.payment_day,
             comp.starts_on,COALESCE(comp.benefits,'[]'::jsonb) benefits,

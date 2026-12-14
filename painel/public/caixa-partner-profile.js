@@ -41,6 +41,7 @@
     }
   }
   function reset() {
+    window.FarejadorInvites?.close();
     session?.abort.abort();
     if (session?.photoUrl) URL.revokeObjectURL(session.photoUrl);
     session = page = null;
@@ -86,6 +87,7 @@
       phone: profile.phone, photoUrl: owner.photoUrl, personal: screen.personal,
     };
     screen.actions = {
+      invitations: owner.fallback.role === 'funcionario' ? () => window.FarejadorInvites.mobile() : null,
       back, logout, store: () => C.partnerHome.open('partner-profile'), preparePhoto,
       savePhone: phone => save(owner, screen, 'phone', { phone }),
       savePhoto: blob => save(owner, screen, 'photo', blob),

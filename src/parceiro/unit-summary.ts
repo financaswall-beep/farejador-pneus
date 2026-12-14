@@ -1,3 +1,4 @@
+import { isPartnerManager } from './job-role.js';
 import type { PoolClient } from 'pg';
 import { logger } from '../shared/logger.js';
 import type { PartnerContext } from './auth.js';
@@ -47,8 +48,8 @@ export async function managedUnits(
   // Mesma regra de gerente de /me. Um vendedor em outra unidade mantém sua visão pessoal.
   const managed = rows.flatMap(row => {
     const permissions = permissionsForRole(row.role, row);
-    const manager = row.role === 'funcionario' && row.job_role === 'colaborador'
-      && permissions.vendas && row.allow_atribuir_vendas && permissions.resumo && permissions.faturamento;
+    const manager = row.role === 'funcionario'
+      && isPartnerManager(row.job_role, permissions, row.allow_atribuir_vendas);
     return row.role === 'owner' || manager ? [{ row, permissions }] : [];
   });
   const current = managed.find(item => item.row === origin);

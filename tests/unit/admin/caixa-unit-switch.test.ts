@@ -120,6 +120,9 @@ describe('Troca de unidade dentro da Operação', () => {
     sale.pendingAttempt = null;
     sale.recoveryBlocked = true;
     expect(menu.canSwitch()).toMatch(/conferência/);
+    sale.recoveryBlocked = false;
+    Object.assign(sale, { recovery: { refresh: () => true } });
+    expect(menu.canSwitch()).toMatch(/conferência/);
     expect(sessionStorage.getItem('2w_caixa_token')).toBe(token);
   });
 

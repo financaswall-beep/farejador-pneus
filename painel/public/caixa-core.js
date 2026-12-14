@@ -111,6 +111,7 @@
     if (Caixa.financeMatrix) Caixa.financeMatrix.reset();
     Caixa.marketing?.reset(); Caixa.teamClean?.reset(); Caixa.profilePhoto?.reset();
     if (Caixa.purchases) Caixa.purchases.reset();
+    Caixa.saleRecoveryScope = null;
     if (Caixa.resetCheckout) Caixa.resetCheckout();
     if (Caixa.resetSales) Caixa.resetSales();
     const partnerSlug = stored(keys.slug);
@@ -165,6 +166,7 @@
     byId('profile-sales-summary').classList.toggle('hidden', courier);
     elements.operationUnitLabel.textContent = unitName;
     elements.sessionView.dataset.scope = scope();
+    Caixa.saleRecoveryScope = Caixa.isPartner() ? data.sale_recovery_scope : null;
     if (Caixa.isPartner() && Caixa.partnerHome) Caixa.partnerHome.start(data);
     if (Caixa.bindCheckoutSession) Caixa.bindCheckoutSession(sessionFingerprint());
     elements.sessionView.classList.remove('hidden');

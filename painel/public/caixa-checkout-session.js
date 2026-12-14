@@ -109,6 +109,8 @@
     checkout.idempotencyKey = null;
     checkout.busy = false;
     checkout.pendingAttempt = null;
+    checkout.recovery = null;
+    Caixa.renderCheckoutRecovery?.();
     checkout.recoveryBlocked = false;
     checkout.request = null;
     ui.search.value = '';

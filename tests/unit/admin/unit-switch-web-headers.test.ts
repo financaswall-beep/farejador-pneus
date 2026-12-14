@@ -9,7 +9,7 @@ const key = 'farejador_partner_token_meier';
 
 function panel() {
   const data = new Map([[key, token], ['farejador_unit_access', 'unidades'], ['farejador_unified_entry', 'entrada']]);
-  const storage = { getItem: (k: string) => data.get(k), removeItem: (k: string) => data.delete(k) };
+  const storage = { getItem: (k: string) => data.get(k) ?? null, removeItem: (k: string) => data.delete(k) };
   const units = { mount: vi.fn(), unmount: vi.fn() };
   const sandbox: Record<string, any> = {
     window: { FarejadorUnits: units },
@@ -17,7 +17,7 @@ function panel() {
     location: { replace: vi.fn() },
     sessionStorage: storage, localStorage: storage, fetch: vi.fn(),
   };
-  for (const file of ['painel/public/app.api.js', 'painel/public/app.partner-api.js', 'parceiro/public/app.auth.js']) {
+  for (const file of ['painel/public/app.api.js', 'painel/public/app.partner-api.js', 'parceiro/public/app.auth.js', 'parceiro/public/venda-pendente.js']) {
     runInNewContext(source(file), sandbox);
   }
   const modules = sandbox.window.PAINEL_MODULES;
@@ -71,6 +71,20 @@ describe('seletor nas barras superiores dos painéis', () => {
     expect(data.has(key)).toBe(false);
     expect(state.adminAuthenticated).toBe(false);
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('uma tentativa nesta loja impede a troca após recarga, uma de outra loja não', async () => {
+    const { state, fetch, units, data } = panel();
+    const scope = 'a'.repeat(64);
+    state.partnerVendas = { form: {} };
+    data.set('2w_sale_v1:' + 'b'.repeat(64), 'caixa-outra-unidade');
+    fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ ...unit, sale_recovery_scope: scope }) });
+    await state.ensurePartnerPanelCredentials({ slug: unit.slug });
+    const selector = units.mount.mock.calls[0]![0];
+    expect(selector.canSwitch()).toBe(true);
+    data.set('2w_sale_v1:' + scope, 'caixa-minha-unidade');
+    expect(selector.canSwitch()).toMatch(/venda pendente/);
+    expect(data.get(key)).toBe(token);
   });
 
   it('no clássico protege carrinhos e rascunhos e limpa somente após confirmação', () => {

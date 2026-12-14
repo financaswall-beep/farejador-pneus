@@ -1,3 +1,4 @@
+import { partnerJobLabel, type PartnerJobRole } from './job-role.js';
 import type { Pool } from 'pg';
 import type { OperationTeamMember } from '../shared/operation-team.js';
 import type { PartnerContext } from './auth.js';
@@ -10,7 +11,7 @@ type PartnerDirectoryRow = {
   name: string;
   active: boolean;
   role_name: string;
-  job_role: 'vendedor' | 'estoque' | 'entregador' | 'colaborador';
+  job_role: PartnerJobRole;
 };
 
 export interface PartnerOperationTeamDirectoryPayload {
@@ -41,7 +42,7 @@ export async function getPartnerOperationTeamDirectory(
   const members = result.rows.map((row) => ({
     id: row.id,
     name: row.name,
-    role: row.role_name,
+    role: partnerJobLabel(row.job_role),
     work_area: row.job_role === 'entregador' ? 'delivery'
       : row.job_role === 'estoque' ? 'stock'
         : row.job_role === 'vendedor' ? 'sales' : 'other',
