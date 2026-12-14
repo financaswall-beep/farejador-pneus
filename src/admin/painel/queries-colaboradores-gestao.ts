@@ -28,8 +28,7 @@ export async function getMatrizCollaboratorManagement(
               CASE WHEN mc.panel_role='owner' THEN true ELSE COALESCE(op.allow_estoque,mc.job='vendedor' AND mc.work_area='sales') END AS allow_estoque,
               CASE WHEN mc.panel_role='owner' THEN true ELSE COALESCE(op.allow_entregas,mc.job='entregador') END AS allow_entregas,
               CASE WHEN mc.panel_role='owner' THEN true ELSE COALESCE(op.allow_financeiro,mc.panel_role IS NOT NULL) END AS allow_financeiro,
-              finance.matriz_collaborator_employed_in_competence(
-                mc.environment,mc.id,$2::date) AS eligible_in_competence,
+              employment.last_worked_day IS NOT NULL AS eligible_in_competence,
               cp.employment_type, COALESCE(cp.base_salary, 0) AS monthly_base_salary,
               CASE WHEN COALESCE(cp.salary_frequency,'monthly')='weekly' THEN 0 ELSE COALESCE(cp.base_salary,0) END AS base_salary,
               COALESCE(cp.salary_frequency,'monthly') AS salary_frequency,
@@ -47,10 +46,20 @@ export async function getMatrizCollaboratorManagement(
          LEFT JOIN LATERAL (SELECT max(s.last_used_at) AS last_used_at
            FROM network.matriz_staff_sessions s
           WHERE s.environment=mc.environment AND s.person_id=mc.person_id) sessions ON true
+         -- A saída conta como dia trabalhado. Em caso de retorno, vale o último vínculo do mês.
+         CROSS JOIN LATERAL (
+           SELECT max(least(month_end, coalesce((ep.ended_at AT TIME ZONE 'America/Sao_Paulo')::date, month_end)))
+                  AS last_worked_day
+             FROM network.matriz_collaborator_employment_periods ep
+             CROSS JOIN (SELECT ($2::date + interval '1 month')::date - 1 AS month_end) calendar
+            WHERE ep.environment=mc.environment AND ep.collaborator_id=mc.id
+              AND (ep.started_at AT TIME ZONE 'America/Sao_Paulo')::date <= month_end
+              AND (ep.ended_at IS NULL OR (ep.ended_at AT TIME ZONE 'America/Sao_Paulo')::date >= $2::date)
+         ) employment
          LEFT JOIN LATERAL (
            SELECT h.* FROM network.matriz_collaborator_compensation h
             WHERE h.collaborator_id=mc.id AND h.environment=mc.environment
-              AND h.starts_on < ($2::date + interval '1 month')::date
+              AND h.starts_on <= employment.last_worked_day
             ORDER BY h.starts_on DESC LIMIT 1
          ) cp ON true
          LEFT JOIN LATERAL (
