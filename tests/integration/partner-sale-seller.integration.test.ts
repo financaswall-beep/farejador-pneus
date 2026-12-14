@@ -139,6 +139,80 @@ describe('Venda local atribuída ao vendedor pelo operador autorizado', () => {
     expect(audit.rows).toMatchObject([{ payload_after: { source_reason: reason, source_tag: '2w' } }]);
   });
 
+  it('distingue entregas e retiradas pendentes das efetivadas no histórico e no detalhe', async () => {
+    const { getPartnerMySales, getPartnerMySaleDetail } = await import('../../src/parceiro/my-sales.js');
+    const { withPartnerContext } = await import('../../src/parceiro/db.js');
+    const store = await createPartnerFixture(db.pool, { initialStockQty: 5 });
+    const items = [{ partner_stock_id: store.stockId, quantity: 1, unit_price: 150 }];
+    const delivery = await sales.registerPartnerSale(store.ctx, {
+      items, payment_method: 'A receber', payment_status: 'receivable', fulfillment_mode: 'delivery',
+      delivery_address: 'Endereço fictício', source_tag: 'porta', idempotency_key: randomUUID(),
+    });
+    const pickup = (await db.pool.query(
+      `SELECT commerce.register_partner_local_order(
+        'test',$1,'Teste',NULL,$2::jsonb,'A receber','pickup',NULL,
+        'teste',$3,'porta',0,0,true) order_id`,
+      [store.unitId, JSON.stringify(items), randomUUID()])).rows[0];
+    const detail = (id: string) => getPartnerMySaleDetail(store.ctx, id, db.pool);
+    expect(await detail(pickup.order_id)).toBeNull();
+    // Uma reserva só aparece em Minhas vendas se já tiver um operador.
+    await db.pool.query('UPDATE commerce.partner_orders SET operator_token_id=$1 WHERE id=$2',
+      [store.tokenId, pickup.order_id]);
+    const check = async (delivered: boolean, retrieved: boolean) => {
+      const { sales: history, summary } = await getPartnerMySales(store.ctx, 0, db.pool);
+      const count = Number(delivered) + Number(retrieved);
+      expect(summary).toMatchObject({ sales_count: count, revenue: 150 * count });
+      expect(history).toHaveLength(2);
+      for (const [order_id, is_realized] of [[delivery.order_id, delivered], [pickup.order_id, retrieved]] as const) {
+        const expected = { order_id, is_realized, status: is_realized ? 'paid' : 'confirmed',
+          payment_method: is_realized ? 'Pix' : 'A receber' };
+        expect(history.find(row => row.order_id === order_id)).toMatchObject(expected);
+        expect(await detail(order_id)).toMatchObject(expected);
+      }
+    };
+    await check(false, false);
+    await sales.updatePartnerDeliveryStatus(store.ctx, delivery.order_id, { delivery_status: 'dispatched' });
+    await check(false, false);
+    await sales.updatePartnerDeliveryStatus(store.ctx, delivery.order_id,
+      { delivery_status: 'delivered', payment_method: 'Pix' });
+    await check(true, false);
+    await sales.markPartnerPickupRetrieved(store.ctx, pickup.order_id, { payment_method: 'Pix' });
+    await check(true, true);
+    const original = await db.pool.query(
+      `SELECT po.payment_method AS pedido, r.payment_method AS recebido
+         FROM commerce.partner_orders po JOIN finance.partner_receivables r
+           ON r.source_order_id=po.id AND r.environment=po.environment AND r.unit_id=po.unit_id
+        WHERE po.id=$1 AND r.status='received' AND r.deleted_at IS NULL`, [delivery.order_id]);
+    expect(original.rows).toEqual([{ pedido: 'A receber', recebido: 'Pix' }]);
+    const restricted = await withPartnerContext(store.partnerUnitId, client => getPartnerMySales(store.ctx, 0, client));
+    expect(restricted.sales).toHaveLength(2);
+    expect(restricted.sales.find(row => row.order_id === delivery.order_id)?.payment_method).toBe('Pix');
+  });
+
+  it('não atribui à entrega inteira o último meio de um pagamento misto', async () => {
+    const { getPartnerMySales, getPartnerMySaleDetail } = await import('../../src/parceiro/my-sales.js');
+    const { settlePartnerReceivable } = await import('../../src/parceiro/partner-receivable-events.js');
+    const store = await createPartnerFixture(db.pool);
+    const { order_id } = await sales.registerPartnerSale(store.ctx, {
+      items: [{ partner_stock_id: store.stockId, quantity: 1, unit_price: 150 }],
+      payment_method: 'A receber', payment_status: 'receivable', fulfillment_mode: 'delivery',
+      delivery_address: 'Endereço fictício', source_tag: 'porta', idempotency_key: randomUUID(),
+    });
+    const title = await db.pool.query(
+      `INSERT INTO finance.partner_receivables
+       (environment,unit_id,description,amount,status,source_tag,idempotency_key,source_order_id)
+       VALUES ('test',$1,'Entrega',150,'open','porta',$2,$3) RETURNING id`,
+      [store.unitId, 'order:' + order_id + ':receivable', order_id]);
+    const id = title.rows[0].id;
+    await settlePartnerReceivable(store.ctx, id, { amount: 50, payment_method: 'Dinheiro' });
+    expect((await getPartnerMySaleDetail(store.ctx, order_id, db.pool))?.payment_method).toBe('A receber');
+    await settlePartnerReceivable(store.ctx, id, { amount: 100, payment_method: 'Pix' });
+    await sales.updatePartnerDeliveryStatus(store.ctx, order_id, { delivery_status: 'delivered', payment_method: 'Pix' });
+    const history = await getPartnerMySales(store.ctx, 0, db.pool);
+    expect(history.sales).toMatchObject([{ order_id, payment_method: 'Recebido' }]);
+    expect((await getPartnerMySaleDetail(store.ctx, order_id, db.pool))?.payment_method).toBe('Recebido');
+  });
+
   it.each(['porta','walkin_balcao','walkin_telefone','outro','2w'] as const)(
     'preserva a origem %s em entrega e retirada e concilia a comissão da Rede', async source => {
       const store = await createPartnerFixture(db.pool, { initialStockQty: 8 });
@@ -274,7 +348,7 @@ describe('Venda local atribuída ao vendedor pelo operador autorizado', () => {
       .toMatchObject({ sales_count: 1, revenue: 300, commission_amount: 20 });
     expect((await getPartnerMySales(manager.ctx, 0, db.pool)).sales).toHaveLength(0);
     expect(await getPartnerMySaleDetail(seller.ctx, order_id, db.pool))
-      .toMatchObject({ order_id, seller_name: 'Joana', commission_amount: 20 });
+      .toMatchObject({ order_id, seller_name: 'Joana', commission_amount: 20, status: 'confirmed', is_realized: true });
     expect(await getPartnerMySaleDetail(manager.ctx, order_id, db.pool)).toBeNull();
     const performance = await getPartnerTeamPerformance(store.ctx, 'month');
     expect(performance.collaborators.find(row => row.id === id))

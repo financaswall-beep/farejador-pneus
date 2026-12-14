@@ -173,6 +173,34 @@ describe('Vendas metálicas do parceiro reutilizando os motores existentes', () 
     C.clearSalesDay(); expect(elements.salesList.children).toHaveLength(1);
     expect(elements.weeklyTotal.textContent).toContain('180,00');
   });
+  it.each([
+    ['confirmed', false, 'Em andamento'],
+    ['confirmed', true, 'Concluída'],
+    ['paid', true, 'Concluída'],
+    ['cancelled', false, 'Cancelada'],
+    ['delivered', undefined, 'Concluída'],
+  ] as const)('mostra %s com efetivação %s na lista e no recibo sem alterar o pedido', (status, is_realized, label) => {
+    const { C, elements } = screen();
+    const order = Object.freeze({ ...sale, status, is_realized, items: [],
+      commission_amount: is_realized === false ? 0 : 9,
+      commission_status: status === 'cancelled' ? 'reversed' : 'receivable' });
+    C.partnerSales.render();
+    C.renderSales({ ...payload, sales: [order] });
+    C.renderReceipt(order);
+    for (const view of [elements.salesList, elements.receiptContent]) {
+      expect(view.textContent).toContain(label);
+      if (is_realized === false) expect(view.textContent).not.toContain('Concluída');
+      expect(view.textContent.includes('Comissão aguardando conclusão')).toBe(label === 'Em andamento');
+    }
+    if (label === 'Em andamento') {
+      expect(elements.salesList.textContent).not.toContain('Sua comissão:');
+      expect(elements.receiptContent.textContent).not.toMatch(/Você ganhou|A receber|Sem comissão configurada/);
+    } else if (label === 'Concluída') {
+      expect(elements.receiptContent.textContent).toContain('Você ganhou');
+      expect(elements.receiptContent.textContent).toContain('A receber');
+    }
+    expect(C.state.salesPayload.sales[0].status).toBe(status);
+  });
   it('abre detalhes pelo pedido e fecha o recibo ao sair da tela', async () => {
     const { C, elements } = screen(); C.partnerSales.render(); C.renderSales(payload);
     C.authenticatedFetch.mockResolvedValue(response({ ...sale, items: [], seller_name: 'João' }));

@@ -40,8 +40,7 @@
     el.append(U.node('small', label), U.node('strong', value));
     return el;
   }
-  function statusBadge(status) {
-    const info = C.statusInfo(status);
+  function statusBadge(info) {
     const el = U.node('span', null, 'pr-status pr-status--' + info.className);
     if (info.className === 'done') el.appendChild(U.icon('check'));
     el.appendChild(U.node('span', info.label));
@@ -74,9 +73,13 @@
     });
     return el;
   }
-  function commission(receipt, labels) {
+  function commission(receipt, labels, info) {
     const el = U.node('section', null, 'pr-commission');
     const heading = U.node('h3', 'Minha comissão');
+    if (info.commissionLabel) {
+      el.append(heading, U.node('strong', info.commissionLabel));
+      return el;
+    }
     const amount = U.node('strong', 'Você ganhou ' + C.currency.format(Number(receipt.commission_amount || 0)));
     const rule = U.node('span', labels.commissionRule(receipt));
     const badge = U.node('span', null, 'pr-commission-status');
@@ -99,7 +102,8 @@
     const number = labels.orderLabel(receipt.order_number);
     const title = U.node('strong');
     title.append(U.node('span', 'Venda ' + number, 'pr-sale-title'), U.node('span', 'Pedido ' + number, 'pr-paper-title'));
-    heading.append(title, statusBadge(receipt.status));
+    const info = C.statusInfo(receipt.status, receipt.is_realized);
+    heading.append(title, statusBadge(info));
     const meta = U.node('div', null, 'pr-meta');
     meta.append(field('Data', C.dateTime.format(new Date(receipt.created_at)).replace(', ', ' · ')),
       field('Pagamento', labels.paymentLabel(receipt.payment_method)));
@@ -108,7 +112,7 @@
     (receipt.items || []).forEach(item => items.appendChild(itemCard(item)));
     const total = U.node('div', null, 'receipt-total pr-total');
     total.append(U.node('span', 'Total da venda'), U.node('strong', C.currency.format(Number(receipt.total_amount || 0)), 'pr-recessed'));
-    content.append(overview, U.node('h3', 'Itens vendidos', 'pr-items-title'), items, total, commission(receipt, labels),
+    content.append(overview, U.node('h3', 'Itens vendidos', 'pr-items-title'), items, total, commission(receipt, labels, info),
       U.node('p', receipt.seller_name ? 'Venda registrada para ' + receipt.seller_name : 'Venda registrada nesta loja', 'receipt-seller pr-seller'));
     content.scrollTop = 0;
     print.disabled = false;

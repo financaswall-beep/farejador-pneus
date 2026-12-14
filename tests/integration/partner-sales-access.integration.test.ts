@@ -167,6 +167,31 @@ describe('Consultas do parceiro por funcionário e unidade', () => {
     expect((await read('me', renewed)).statusCode).toBe(401);
   });
 
+  it('mostra Gerente apenas no vínculo genérico de gestão sem alterar cargo ou autorizações', async () => {
+    const generic = await sales.createPartnerFuncionario(store.ctx, 'Bia', 'bia.teste', randomUUID(), undefined, db.pool);
+    const management = { vendas: true, atribuir_vendas: true, faturamento: true, resumo: true };
+    const inspect = async (access: Record<string, boolean>) => {
+      await sales.upsertPartnerTokenPermissions(store.ctx, generic.id, access, db.pool);
+      const token = (await sales.mintPartnerSession('test', generic.id)).session_token;
+      const response = await read('me', token);
+      expect(response.statusCode).toBe(200);
+      return { token, me: response.json() };
+    };
+    const { me, token } = await inspect(management);
+    expect(me).toMatchObject({ role: 'funcionario', operation_role: 'gerente',
+      permissions: { comissoes_equipe: false, financeiro: false, colaboradores: false } });
+    expect((await read('comissao/equipe', token)).statusCode).toBe(403);
+    expect((await read('funcionarios', token)).statusCode).toBe(403);
+    expect((await read('me', token, other)).statusCode).toBe(401);
+    expect((await sales.getPartnerSelfIdentity({ ...store.ctx, tokenId: generic.id })).job_role).toBe('colaborador');
+    for (const permission of Object.keys(management)) {
+      expect((await inspect({ ...management, [permission]: false })).me.operation_role).toBe('colaborador');
+    }
+    const seller = await profile(management);
+    expect((await read('me', seller)).json().operation_role).toBe('vendedor');
+    expect((await read('me', store.tokenPlain)).json().operation_role).toBe('owner');
+  });
+
   it('foto do vínculo ativo só é lida pelo dono da própria unidade', async () => {
     const { ProfilePhotoStorage, profilePhotoPath } = await import('../../src/photos/profile-storage.js');
     const fake = vi.spyOn(ProfilePhotoStorage.prototype, 'read').mockResolvedValue(null);

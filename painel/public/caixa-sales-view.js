@@ -15,8 +15,11 @@
     return sale.seller_name ? origin + ' · ' + sale.seller_name : origin;
   }
 
-  function statusInfo(status) {
+  function statusInfo(status, isRealized) {
     if (status === 'cancelled') return { label: 'Cancelada', className: 'cancelled' };
+    if (Caixa.isPartner() && isRealized === false) {
+      return { label: 'Em andamento', className: 'pending', commissionLabel: 'Comissão aguardando conclusão' };
+    }
     if (status === 'open' || status === 'pending') return { label: 'Em andamento', className: 'pending' };
     return { label: 'Concluída', className: 'done' };
   }
@@ -80,7 +83,7 @@
 
   function saleCard(sale, matrix) {
     const article = document.createElement('article');
-    const status = statusInfo(sale.status);
+    const status = statusInfo(sale.status, sale.is_realized);
     article.className = 'sale-card' + (status.className === 'cancelled' ? ' sale-card--cancelled' : '');
     const details = document.createElement('div');
     details.className = 'sale-details';
@@ -121,9 +124,9 @@
     const commissionText = document.createElement('span');
     const rate = sale.commission_kind === 'percent' && Number(sale.commission_value || 0) > 0
       ? ' (' + commissionRate(sale.commission_value) + '%)' : '';
-    commissionText.textContent = status.className === 'cancelled'
+    commissionText.textContent = status.commissionLabel || (status.className === 'cancelled'
       ? 'Comissão cancelada'
-      : (matrix ? 'Comissão da venda: ' : 'Sua comissão: ') + Caixa.currency.format(Number(sale.commission_amount || 0)) + rate;
+      : (matrix ? 'Comissão da venda: ' : 'Sua comissão: ') + Caixa.currency.format(Number(sale.commission_amount || 0)) + rate);
     if (!Caixa.isPartner() && matrix && status.className !== 'cancelled') {
       const value = sale.commission_amount;
       commissionText.textContent = value == null || !Number.isFinite(Number(value)) ? 'Comissão não informada'
@@ -207,13 +210,14 @@
       return Caixa.renderMatrixCheckoutReceipt(receipt, { orderLabel, paymentLabel, statusInfo, commissionRule, commissionStatus, saleOrigin });
     }
     elements.receiptContent.replaceChildren();
+    const info = statusInfo(receipt.status, receipt.is_realized);
     const meta = document.createElement('div');
     meta.className = 'receipt-meta';
     meta.append(
       textBlock('Pedido', orderLabel(receipt.order_number)),
       textBlock('Data', Caixa.dateTime.format(new Date(receipt.created_at))),
       textBlock('Pagamento', paymentLabel(receipt.payment_method)),
-      textBlock('Status', statusInfo(receipt.status).label),
+      textBlock('Status', info.label),
     );
     elements.receiptContent.appendChild(meta);
     const title = document.createElement('h3');
@@ -260,7 +264,12 @@
     rule.textContent = commissionRule(receipt);
     const status = document.createElement('em');
     status.textContent = commissionStatus(receipt.commission_status);
-    commission.append(kicker, amount, rule, status);
+    if (info.commissionLabel) {
+      amount.textContent = info.commissionLabel;
+      commission.append(kicker, amount);
+    } else {
+      commission.append(kicker, amount, rule, status);
+    }
     elements.receiptContent.appendChild(commission);
     const seller = document.createElement('p');
     seller.className = 'receipt-seller';

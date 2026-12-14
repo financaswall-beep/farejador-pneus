@@ -3287,18 +3287,25 @@ export async function upsertPartnerTokenCommission(
 
 export const operationProfile = createOperationProfile(pool);
 
-/** Nome de exibição do próprio login. */
+/** Identidade do vínculo atual, inclusive quando a pessoa trabalha em outras lojas. */
 export async function getPartnerSelfIdentity(
   ctx: PartnerContext,
-): Promise<{ display_name: string | null; username: string | null }> {
-  const res = await pool.query<{ label: string | null; username: string | null }>(
-    `SELECT label, login_username AS username
-       FROM network.partner_access_tokens
-      WHERE id = $1 AND environment = $2`,
-    [ctx.tokenId, ctx.environment],
+) {
+  const res = await pool.query<Pick<PartnerTokenRow, 'label' | 'username' | 'job_role'> & {
+    allow_atribuir_vendas: boolean | null;
+  }>(
+    `SELECT t.label, t.login_username AS username, t.job_role, p.allow_atribuir_vendas
+       FROM network.partner_access_tokens t
+       LEFT JOIN network.partner_token_permissions p
+         ON p.token_id = t.id AND p.environment = t.environment AND p.partner_unit_id = t.partner_unit_id
+      WHERE t.id = $1 AND t.environment = $2 AND t.partner_unit_id = $3 AND t.revoked_at IS NULL`,
+    [ctx.tokenId, ctx.environment, ctx.partnerUnitId],
   );
   const row = res.rows[0];
-  return { display_name: row?.label || row?.username || null, username: row?.username || null };
+  return {
+    display_name: row?.label || row?.username || null, username: row?.username || null,
+    job_role: row?.job_role ?? 'colaborador', can_assign: row?.allow_atribuir_vendas === true,
+  };
 }
 
 // ─────────────────────────────────────────────────────────────────────────

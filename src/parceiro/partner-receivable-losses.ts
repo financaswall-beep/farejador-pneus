@@ -62,16 +62,16 @@ export async function writeOffPartnerReceivable(
     if (openAmount <= 0) return { receivable_id: receivableId, written_off: false, amount: '0.00' };
     const amount = input.amount == null ? openAmount : assertPositiveCentMoney(input.amount);
     if (moneyCents(amount) > moneyCents(openAmount)) throw new Error('receivable_writeoff_exceeds_balance');
-    await client.query(
+    const result = await client.query(
       `INSERT INTO finance.partner_receivable_events (
          environment,unit_id,receivable_id,event_kind,amount,occurred_at,
          reason,idempotency_key,created_by
        ) VALUES ($1,$2,$3,'writeoff',$4,$5::timestamptz,$6,$7,$8)
-       ON CONFLICT (environment,idempotency_key) DO UPDATE
-         SET idempotency_key=EXCLUDED.idempotency_key`,
+       ON CONFLICT (environment,idempotency_key) DO NOTHING`,
       [ctx.environment, ctx.unitId, receivableId, amount, occurredAt,
        input.reason.trim(), requestKey, partnerActor(ctx)],
     );
+    if (result.rowCount !== 1) throw new Error('partner_finance_idempotency_conflict');
     await client.query(
       `INSERT INTO audit.events (environment,domain,entity_table,entity_id,
          event_type,actor_label,idempotency_key,payload_after)
@@ -112,17 +112,17 @@ export async function recoverPartnerReceivable(
       [receivableId, ctx.environment, ctx.unitId],
     );
     if (!target.rows[0]) return { receivable_id: receivableId, recovered: false, amount: '0.00' };
-    await client.query(
+    const result = await client.query(
       `INSERT INTO finance.partner_receivable_events (
          environment,unit_id,receivable_id,event_kind,amount,occurred_at,
          payment_method,reason,idempotency_key,created_by
        ) VALUES ($1,$2,$3,'recovery',$4,$5::timestamptz,$6,$7,$8,$9)
-       ON CONFLICT (environment,idempotency_key) DO UPDATE
-         SET idempotency_key=EXCLUDED.idempotency_key`,
+       ON CONFLICT (environment,idempotency_key) DO NOTHING`,
       [ctx.environment, ctx.unitId, receivableId, amount, occurredAt,
        input.payment_method.trim(), normalizePartnerText(input.note),
        requestKey, partnerActor(ctx)],
     );
+    if (result.rowCount !== 1) throw new Error('partner_finance_idempotency_conflict');
     return { receivable_id: receivableId, recovered: true,
       amount: (moneyCents(amount) / 100).toFixed(2) };
   });

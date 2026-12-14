@@ -569,8 +569,12 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
       getPartnerSelfIdentity(ctx),
       getPartnerModernPanelEnabled(ctx),
     ]);
+    // Rótulo da operação da loja. O cargo cadastrado e as autorizações continuam independentes.
+    const manager = ctx.role === 'funcionario' && self.job_role === 'colaborador'
+      && permissions.vendas && self.can_assign && permissions.resumo && permissions.faturamento;
     return reply.status(200).send({
       role: ctx.role,
+      operation_role: ctx.role === 'owner' ? 'owner' : manager ? 'gerente' : self.job_role,
       slug: ctx.slug,
       partner_name: ctx.partnerName,
       unit_name: ctx.unitName,

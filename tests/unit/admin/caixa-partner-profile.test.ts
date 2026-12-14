@@ -25,6 +25,32 @@ function setup() {
 }
 
 describe('Meu perfil da operação do parceiro', () => {
+  it('mostra a função da unidade no topo e no perfil e não a conserva após trocar de loja', async () => {
+    const { C, node, root, setSession } = setup();
+    C.authenticatedFetch.mockImplementation(async (path: string) =>
+      path.endsWith('/foto') ? { ok: true, status: 204 } : ok({ ...person, job_role: 'colaborador' }));
+    const employee = { ...person, job_role: 'colaborador', operation_role: 'gerente' };
+    C.partnerHome.start(employee);
+    expect(node('partner-home-operator').textContent).toBe('Gerente: João Silva');
+    await node('partner-home-profile').click();
+    await vi.waitFor(() => expect(root.textContent).toContain('Gerente'));
+    expect(C.canModule('team')).toBe(false);
+    C.partnerHome.reset();
+    setSession('outra-loja');
+    C.partnerHome.start({ ...employee, operation_role: 'colaborador' });
+    expect(node('partner-home-operator').textContent).toBe('Colaborador: João Silva');
+  });
+
+  it.each([
+    ['owner', 'gerente', 'Proprietário'], ['funcionario', 'vendedor', 'Vendedor'],
+    ['funcionario', 'estoque', 'Estoquista'], ['funcionario', 'entregador', 'Entregador'],
+    ['funcionario', undefined, 'Colaborador'],
+  ])('preserva %s / %s mesmo com permissão de faturamento', (role, operation_role, title) => {
+    const { C, node } = setup();
+    C.partnerHome.start({ role, operation_role, display_name: 'Ana', permissions: { faturamento: true } });
+    expect(node('partner-home-operator').textContent).toBe(title + ': Ana');
+  });
+
   it('abre pelo avatar sem exigir vendas, preserva Minha loja e não dá acesso à Matriz', async () => {
     const { C, node, root, button, location } = setup();
     C.partnerHome.start(person);

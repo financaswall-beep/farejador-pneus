@@ -201,7 +201,7 @@ describe('0310 · comissão da equipe pela data de efetivação', () => {
     expect(result.sales).toHaveLength(200);
     expect(result.sales[0]).toMatchObject({ canal: 'ajuste', commission_amount: -15 });
     expect(result).toMatchObject({
-      finalized_sales: 201, gross_sales: 20120.10, commission_amount: 1997.01,
+      movement_count: 202, finalized_sales: 201, gross_sales: 20120.10, commission_amount: 1997.01,
     });
   });
 

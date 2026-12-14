@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expectedMigrationState } from './helpers/expected-migrations.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { startPostgres, stopPostgres, type IntegrationDb } from './helpers/postgres.js';
+import { buildRestrictedConnectionString, startPostgres, stopPostgres, type IntegrationDb } from './helpers/postgres.js';
 import { createPartnerFixture } from './helpers/partner-fixtures.js';
 
 describe('ciclo contabil do credito do parceiro', () => {
@@ -11,11 +11,17 @@ describe('ciclo contabil do credito do parceiro', () => {
     db = await startPostgres();
     Object.assign(process.env, {
       NODE_ENV: 'test', FAREJADOR_ENV: 'test', DATABASE_URL: db.connectionString,
+      PARTNER_DATABASE_URL: buildRestrictedConnectionString(db.connectionString),
       CHATWOOT_HMAC_SECRET: 'test-secret', ADMIN_AUTH_TOKEN: 'test-admin-token',
     });
   }, 180_000);
 
-  afterAll(async () => { if (db) await stopPostgres(db); });
+  afterAll(async () => {
+    if (!db) return;
+    await (await import('../../src/parceiro/db.js')).partnerPool.end();
+    await (await import('../../src/persistence/db.js')).pool.end();
+    await stopPostgres(db);
+  });
 
   it('marca materialmente o schema consolidado na migration mais recente', async () => {
     const state = await db.pool.query(
@@ -58,9 +64,10 @@ describe('ciclo contabil do credito do parceiro', () => {
     });
 
     const receiptKey = `receipt-${randomUUID()}`;
-    await q.settlePartnerReceivable(fixture.ctx, receivableId, {
+    const receive = () => q.settlePartnerReceivable(fixture.ctx, receivableId, {
       amount: 50, payment_method: 'Pix', idempotency_key: receiptKey,
     });
+    expect((await Promise.all([receive(), receive()])).map(r => r.received)).toEqual([true, true]);
     expect((await q.settlePartnerReceivable(fixture.ctx, receivableId, {
       amount: 50, payment_method: 'Pix', idempotency_key: receiptKey,
     })).received).toBe(true);
@@ -128,6 +135,42 @@ describe('ciclo contabil do credito do parceiro', () => {
       estimated_result_month: '-10.00', cash_in_month: '70.00',
       open_receivables_total: '0', credit_recovery_month: '20.00',
     });
+  });
+
+  it('recebe uma parcela uma só vez e recusa repetir a chave em outra loja', async () => {
+    const q = await import('../../src/parceiro/queries.js');
+    const create = async () => {
+      const { ctx } = await createPartnerFixture(db.pool);
+      const { receivable_id: title } = await q.registerPartnerReceivable(ctx, {
+        description: 'Título com parcelas existentes', amount: 150, idempotency_key: randomUUID(),
+      });
+      // A venda nova não aceita parcelamento. A baixa continua disponível para parcelas antigas.
+      const { rows } = await db.pool.query<{ id: string }>(
+        `INSERT INTO finance.partner_receivable_installments
+           (environment,receivable_id,sequence,amount,due_date)
+         VALUES ('test',$1,1,75,current_date), ('test',$1,2,75,current_date+30)
+         RETURNING id`, [title],
+      );
+      return { ctx, title, installment: rows[0]!.id };
+    };
+    const one = await create(), other = await create();
+    const key = randomUUID();
+    const receive = (store: typeof one) => q.settlePartnerReceivableInstallment(
+      store.ctx, store.title, store.installment, { payment_method: 'Pix', idempotency_key: key },
+    );
+    expect((await Promise.all([receive(one), receive(one)])).map(r => r.received)).toEqual([true, true]);
+    await expect(receive(other)).rejects.toThrow('partner_finance_idempotency_conflict');
+    const events = await db.pool.query(
+      `SELECT unit_id, amount::text FROM finance.partner_receivable_events
+        WHERE environment='test' AND idempotency_key=$1`, [key],
+    );
+    expect(events.rows).toEqual([{ unit_id: one.ctx.unitId, amount: '75.00' }]);
+    const audit = await db.pool.query(
+      `SELECT entity_id FROM audit.events WHERE environment='test'
+        AND event_type='partner_receivable_installment_received' AND entity_id IN ($1,$2)`,
+      [one.installment, other.installment],
+    );
+    expect(audit.rows).toEqual([{ entity_id: one.installment }]);
   });
 
   it('mantem a despesa por competencia e leva ao caixa somente cada pagamento', async () => {

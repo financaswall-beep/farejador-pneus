@@ -1,6 +1,6 @@
 {
-  "geradoEm": "2026-11-25T14:24:14.934Z",
-  "total": 641,
+  "geradoEm": "2026-12-14T01:54:05.917Z",
+  "total": 642,
   "rotas": [
     "DELETE /admin/api/catalog/:product_id/compatibility/:vehicle_model_id/:position GUARD(requireAdminOwner) SESSION(ms_) ROLE(owner) POOL(admin) SCOPE(matriz)",
     "GET /admin/api/bot/campainha GUARD(requireAdminAuth) SESSION(ms_) ROLE(owner|admin) POOL(admin) SCOPE(matriz)",
@@ -379,6 +379,7 @@
     "GET /admin/painel/assets/colaboradores-hero-v2.webp PUBLICA",
     "GET /admin/painel/assets/colaboradores-hero.webp PUBLICA",
     "GET /admin/painel/assets/compras-hero.webp PUBLICA",
+    "GET /admin/painel/assets/estoque-hero-warehouse.webp PUBLICA",
     "GET /admin/painel/assets/estoque-hero.webp PUBLICA",
     "GET /admin/painel/assets/financeiro-fechamento.webp PUBLICA",
     "GET /admin/painel/assets/financeiro-hero.webp PUBLICA",

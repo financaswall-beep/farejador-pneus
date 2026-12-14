@@ -14,7 +14,7 @@ function checkout(partner = true) {
     typeButtons: [], paymentButtons: [], confirmButton: node('confirm'), reviewContent: node('review') };
   Object.assign(C.elements, { sessionName: node('name'), checkoutReviewModal: node('modal'), customerModal: node('customer') });
   C.elements.sessionName.textContent = 'João';
-  node('partner-home-operator').textContent = 'Vendedor: João';
+  if (partner) C.partnerHome.start({ display_name: 'João', role: 'funcionario', operation_role: 'vendedor' });
   C.partnerData.api = vi.fn(async () => roster);
   Object.assign(C.checkoutRuntime, { state, ui, renderCatalog: vi.fn(), renderCart: vi.fn() });
   Object.assign(context.window, { clearTimeout: vi.fn() });
@@ -62,6 +62,21 @@ describe('Balcão do parceiro · atribuição de vendas', () => {
     expect(state.seller).toBeNull(); expect(field.hidden).toBe(true);
     expect(select.children).toHaveLength(0);
   });
+
+  it.each([['funcionario', 'gerente', 'Gerente'], ['owner', 'owner', 'Proprietário']])(
+    'preserva o cargo de %s / %s ao atribuir a venda a outra pessoa', async (role, operation_role, title) => {
+      const { C, select, state, node } = checkout();
+      C.partnerHome.start({ display_name: 'João', role, operation_role });
+      const header = node('partner-home-operator');
+      await C.checkoutSellers.open();
+      expect(header.textContent).toBe(title + ': João');
+      select.value = seller.id;
+      await select.fire('change');
+      expect(header.textContent).toBe(title + ': João');
+      expect(C.saleRequestBody(state, { total: 150 })).toMatchObject({ seller_token_id: seller.id });
+      C.checkoutSellers.close();
+      expect(header.textContent).toBe(title + ': João');
+    });
 
   it('descarta a lista anterior se o login mudar durante a consulta', async () => {
     const { C, field, select, setSession } = checkout();

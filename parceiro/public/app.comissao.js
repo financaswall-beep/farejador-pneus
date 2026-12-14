@@ -59,7 +59,12 @@ window.PARCEIRO_MODULES.comissao = () => ({
     if (!s) return '';
     if (s.fulfillment_mode === 'adjustment') return 'Estorno de comissão';
     if (s.fulfillment_mode === 'delivery') return s.status === 'paid' ? 'Entregue' : 'A confirmar';
-    if (s.fulfillment_mode === 'pickup') return s.status === 'paid' ? 'Retirado' : 'A confirmar';
+    if (s.fulfillment_mode === 'pickup') {
+      // Meu desempenho só traz vendas efetivadas. No balcão imediato, o pedido mantém 'confirmed'.
+      if (s.awaiting_pickup) return 'A confirmar';
+      if (s.status === 'confirmed') return 'Concluída';
+      return s.status === 'paid' ? 'Retirado' : 'A confirmar';
+    }
     return 'Concluída';
   },
 });

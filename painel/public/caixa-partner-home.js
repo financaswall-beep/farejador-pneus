@@ -104,11 +104,25 @@
     else if (tab === 'partner-account') C.partnerProfile.render();
     else C.partnerExtras.render(tab);
   }
+  function operationRole(data) {
+    return data.role === 'owner' ? 'owner' : data.operation_role || data.job_role || 'colaborador';
+  }
+  function roleLabel(data) {
+    switch (operationRole(data)) {
+      case 'owner': return 'Proprietário';
+      case 'gerente': return 'Gerente';
+      case 'vendedor': return 'Vendedor';
+      case 'estoque': return 'Estoquista';
+      case 'entregador': return 'Entregador';
+      default: return 'Colaborador';
+    }
+  }
   function start(data) {
     renderConnection();
     C.partnerOrientation?.start();
     const name = data.display_name || C.stored(C.keys.name) || data.username;
-    id('operator').textContent = name ? (data.role === 'owner' ? 'Proprietário: ' : 'Vendedor: ') + name : '';
+    id('operator').dataset.operationRole = operationRole(data);
+    id('operator').textContent = name ? roleLabel(data) + ': ' + name : '';
     id('store').textContent = data.store_name || data.unit_name || C.stored(C.keys.store) || 'Minha loja';
     id('store').title = id('store').textContent;
     id('profile').setAttribute('aria-label', 'Meu perfil — ' + (data.display_name || C.stored(C.keys.name) || 'Operador'));
@@ -171,6 +185,7 @@
     C.elements.app.classList.remove('is-partner-commerce', 'is-partner-orders', 'is-partner-operator', 'is-partner-account');
     C.partnerProfile?.reset();
     id('profile').removeAttribute('aria-current');
+    delete id('operator').dataset.operationRole;
     id('operator').textContent = '';
     C.partnerOrientation?.reset();
     syncViewport(false);
@@ -208,5 +223,5 @@
   window.addEventListener?.('online', renderConnection);
   window.addEventListener?.('offline', renderConnection);
   document.getElementById('nav-partner-home').addEventListener('click', () => open('partner-home'));
-  C.partnerHome = { paintAvatar, start, sync, reset, render, open, refresh, busy, currentTab: () => tab };
+  C.partnerHome = { paintAvatar, roleLabel, start, sync, reset, render, open, refresh, busy, currentTab: () => tab };
 }());
