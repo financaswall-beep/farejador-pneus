@@ -65,6 +65,7 @@ const commission = z.discriminatedUnion('kind', [
 ]);
 const permissions = z.object({
   atribuir_vendas: z.boolean().optional(),
+  negociar_preco: z.boolean().optional(), cancelar_vendas: z.boolean().optional(), ver_margem: z.boolean().optional(),
   minhas_vendas: z.boolean().optional(), faturamento: z.boolean().optional(),
   comissoes_equipe: z.boolean().optional(),
   vendas: z.boolean(), estoque: z.boolean(), pedidos: z.boolean(), clientes: z.boolean(),

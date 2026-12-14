@@ -41,7 +41,7 @@ describe('continuidade mensal do parceiro', () => {
   it('fecha comissão semanal no domingo sem misturar salário e sem duplicar', async () => {
     const partner = await import('../../src/parceiro/queries.js');
     const fixture = await createPartnerFixture(db.pool, {
-      role: 'funcionario', initialStockQty: 5,
+      role: 'funcionario', initialStockQty: 5, saleActions: { negotiate: true },
     });
     await db.pool.query(
       `INSERT INTO network.partner_token_commission
@@ -135,6 +135,7 @@ describe('continuidade mensal do parceiro', () => {
     const fixture = await createPartnerFixture(db.pool, {
       role: 'funcionario',
       initialStockQty: 5,
+      saleActions: { negotiate: true, cancel: true },
     });
     await db.pool.query(
       `INSERT INTO network.partner_token_commission

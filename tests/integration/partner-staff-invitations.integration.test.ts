@@ -78,6 +78,7 @@ it('exige o aceite da pessoa, não replica senha, permissões, salário ou comis
            dst.raw_access_consumed_at IS NOT NULL as raw_blocked,
            p.allow_vendas,p.allow_minhas_vendas,p.allow_estoque,p.allow_pedidos,p.allow_financeiro,p.allow_faturamento,
            p.allow_atribuir_vendas,p.allow_comissoes_equipe,p.allow_colaboradores,p.allow_batepapo,
+           p.allow_negociar_preco,p.allow_cancelar_vendas,p.allow_ver_margem,
            NOT EXISTS(SELECT FROM network.partner_collaborator_compensation s WHERE s.token_id=dst.id) as no_salary,
            NOT EXISTS(SELECT FROM network.partner_token_commission r WHERE r.token_id=dst.id) as no_commission
       FROM network.partner_access_tokens src
@@ -89,6 +90,7 @@ it('exige o aceite da pessoa, não replica senha, permissões, salário ou comis
     expect(record).toMatchObject({ role:'funcionario',login_password_hash:null,raw_blocked:true,
       allow_pedidos:false,allow_minhas_vendas:false,allow_financeiro:false,allow_faturamento:false,
       allow_atribuir_vendas:false,allow_comissoes_equipe:false,allow_colaboradores:false,allow_batepapo:false,
+      allow_negociar_preco:false,allow_cancelar_vendas:false,allow_ver_margem:false,
       no_salary:true,no_commission:true });
     const sales = record.partner_unit_id === b.partnerUnitId;
     expect(record).toMatchObject({ job_role:sales?'vendedor':'estoque',allow_vendas:sales,allow_estoque:!sales });
@@ -110,7 +112,8 @@ it('exige sessão pessoal e autorização nas duas lojas, recusa outra empresa, 
   expect((await call(owner,inbox)).statusCode).toBe(403);
   const rawOwner = await createPartnerFixture(db.pool);
   expect((await call(rawOwner.tokenPlain,path(id),'GET',undefined,rawOwner)).statusCode).toBe(403);
-  for (const permissions of [[],['owner'],['batepapo'],['resumo'],['atribuir_vendas'],['vendas','vendas']]) {
+  for (const permissions of [[],['owner'],['batepapo'],['resumo'],['atribuir_vendas'],['vendas','vendas'],
+    ['negociar_preco'],['cancelar_vendas'],['ver_margem','faturamento'],['ver_margem','resumo']]) {
     expect((await invite(id,b,{permissions})).statusCode).toBe(400);
   }
   expect((await invite(id,b,{password:'dados-indevidos'})).statusCode).toBe(400);
@@ -121,6 +124,22 @@ it('exige sessão pessoal e autorização nas duas lojas, recusa outra empresa, 
   expect((await answer(owner,pending.json().id)).statusCode).toBe(403);
   expect((await call(owner,path(other.id)+'/'+pending.json().id,'DELETE')).statusCode).toBe(404);
   expect((await call(other.token,inbox)).json().invitations).toEqual([]);
+});
+
+it('aplica as ações do convite aceito só na nova unidade, sem permissões implícitas do cargo', async () => {
+  const { id,token,username } = await employee();
+  const permissions = ['vendas','negociar_preco','resumo','faturamento','ver_margem'];
+  const pending = await invite(id,b,{job_role:'gerente',permissions});
+  expect(pending.statusCode,pending.body).toBe(201);
+  expect((await call(token,inbox)).json().invitations[0].permissions).toEqual(permissions);
+  expect((await answer(token,pending.json().id)).statusCode).toBe(200);
+  const login = (await q.authenticatePartnerLogin('test',b.slug,username,password))!;
+  expect((await call(login.session_token,'me','GET',undefined,b)).json().permissions).toMatchObject({
+    negociar_preco:true,cancelar_vendas:false,ver_margem:true,financeiro:false,
+  });
+  expect((await call(token,'me')).json().permissions).toMatchObject({
+    negociar_preco:false,cancelar_vendas:false,ver_margem:false,financeiro:true,
+  });
 });
 
 it('trata recusa, expiração, cancelamento e suspensão antes do aceite sem criar nenhum vínculo', async () => {

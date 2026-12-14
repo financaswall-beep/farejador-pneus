@@ -2,8 +2,8 @@
 window.PAINEL_MODULES = window.PAINEL_MODULES || {};
 window.PAINEL_MODULES.partnerColaboradoresPermissions = function () {
   const groups = [
-    { title: 'Balcão', keys: ['vendas', 'atribuir_vendas'] },
-    { title: 'Consultas', keys: ['minhas_vendas', 'faturamento', 'comissoes_equipe'] },
+    { title: 'Balcão', keys: ['vendas', 'atribuir_vendas', 'negociar_preco', 'cancelar_vendas'] },
+    { title: 'Consultas', keys: ['minhas_vendas', 'faturamento', 'comissoes_equipe', 'ver_margem'] },
     { title: 'Demais módulos', keys: ['resumo', 'estoque', 'pedidos', 'clientes', 'entregas',
       'retiradas', 'batepapo', 'financeiro', 'compras', 'colaboradores', 'catalogo'] },
   ];
@@ -15,13 +15,17 @@ window.PAINEL_MODULES.partnerColaboradoresPermissions = function () {
       const state = this.partnerColaboradores;
       const access = state.detail.permissions;
       return !state.selected?.active || state.saving
-        || (key === 'atribuir_vendas' && !access.vendas)
+        || (['atribuir_vendas', 'negociar_preco', 'cancelar_vendas'].includes(key) && !access.vendas)
+        || (key === 'ver_margem' && (!access.resumo || !access.faturamento))
         || (key === 'resumo' && !access.faturamento);
     },
     partnerPermissionChange(key, enabled) {
       const state = this.partnerColaboradores;
       state.permissionModel = 'custom';
-      if (key === 'vendas' && !enabled) state.detail.permissions.atribuir_vendas = false;
+      if (!enabled && key === 'vendas') Object.assign(state.detail.permissions, {
+        atribuir_vendas: false, negociar_preco: false, cancelar_vendas: false,
+      });
+      if (!enabled && (key === 'resumo' || key === 'faturamento')) state.detail.permissions.ver_margem = false;
       if (key === 'faturamento' && !enabled) state.detail.permissions.resumo = false;
     },
     partnerColaboradoresPermissionRows() { return this.partnerColaboradoresFiltered(); },
@@ -41,14 +45,16 @@ window.PAINEL_MODULES.partnerColaboradoresPermissions = function () {
       if (!row?.last_used_at) return 'Nunca acessou';
       const date = new Date(row.last_used_at);
       if (Number.isNaN(date.getTime())) return 'Nunca acessou';
-      return new Intl.DateTimeFormat('pt-BR', {
-        timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short',
-      }).format(date);
+      const opts = { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' };
+      return new Intl.DateTimeFormat('pt-BR', opts).format(date);
     },
     partnerColaboradoresPermissionMeta(key) {
       return ({
         vendas: ['Registrar vendas', 'Abrir e concluir vendas no balcão', 'shopping-cart'],
         atribuir_vendas: ['Atribuir vendas', 'Exige permissão para registrar vendas', 'user-round-check'],
+        negociar_preco: ['Negociar preço', 'Editar valores e aplicar descontos no Balcão', 'tag'],
+        cancelar_vendas: ['Cancelar vendas', 'Cancelar vendas concluídas da unidade', 'receipt'],
+        ver_margem: ['Custos e margem', 'Exige Resumo e Faturamento da loja', 'chart-column'],
         minhas_vendas: ['Próprias vendas', 'Ver suas vendas e comissões', 'receipt'],
         faturamento: ['Faturamento da loja', 'Ver vendas e total da unidade', 'chart-column'],
         comissoes_equipe: ['Comissões da equipe', 'Ver comissões de outros vendedores', 'users'],

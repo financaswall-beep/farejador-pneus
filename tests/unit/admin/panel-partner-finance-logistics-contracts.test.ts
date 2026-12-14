@@ -112,7 +112,14 @@ describe('contratos Financeiro e Logística do parceiro', () => {
       panelWorkplace: { role: 'funcionario' }, partnerApiGet: apiGet,
       hasPanelModule: (name: string) => name === 'financeiro',
     });
+    Object.assign(app.partnerFinanceiro, { summary: { known_cogs_month: 987, confirmed_result_month: 19 },
+      simple: { cash_net: 50 }, entries: { total: 50 }, commissions: { total: 120 } });
     await app.loadPartnerFinanceiro();
+    expect(app.partnerFinanceiroTruth()).toMatchObject({
+      known_cogs_month: null, competence_month: null, cash_range: null,
+    });
+    expect(app.partnerFinanceiro.entries).toBeNull();
+    expect(app.partnerFinanceiro.commissions).toBeNull();
     expect(apiGet.mock.calls.map(([resource]) => resource)).toEqual([
       'fluxo-caixa', 'despesas', 'compras', 'contas-a-pagar', 'contas-a-receber',
     ]);

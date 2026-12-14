@@ -10,6 +10,31 @@
  * REGRA: teto 300 (npm run checar-tamanho); `this` e o objeto unico de app.js.
  */
 window.PARCEIRO_MODULES = window.PARCEIRO_MODULES || {};
+
+// O servidor omite os campos restritos. Ausência de dado não vale zero e
+// uma resposta anterior não dá acesso após o perfil perder uma permissão.
+window.partnerSummaryCards = function (app) {
+  const seen = key => app.canSee(key);
+  const number = value => (typeof value === 'number' || typeof value === 'string' && !!value.trim())
+    && Number.isFinite(Number(value));
+  const available = (...keys) => keys.every(key => number(app.resumo?.[key]));
+  const sales = seen('resumo') && seen('faturamento') && available('sales_month', 'orders_month');
+  const finance = sales && seen('financeiro');
+  const cash = finance && available('cash_in_month', 'cash_out_month', 'cash_net_month');
+  const stock = sales && seen('estoque') && available('stock_items');
+  const costs = finance && seen('ver_margem') && available('cogs_month', 'expenses_month', 'pending_cost_items_month');
+  const pending = costs && (Number(app.resumo.pending_cost_items_month) > 0 || app.resumo.has_pending_cost_month === true);
+  const result = costs && (pending || available('estimated_result_month'));
+  return {
+    sales, stock, cash, costs, pending, result,
+    receivables: finance && available('open_receivables_total'),
+    purchases: sales && (seen('compras') || seen('financeiro')) && available('purchases_month'),
+    revenueChart: seen('financeiro') && seen('faturamento'),
+    health: cash && stock && result && !pending && available('low_stock_items', 'net_future_position')
+      && number(app.fluxoCaixa?.overdue_in) && number(app.fluxoCaixa?.overdue_out),
+  };
+};
+
 window.PARCEIRO_MODULES.resumo = () => ({
     // â”€â”€â”€ DERIVADAS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     get avgTicket() {

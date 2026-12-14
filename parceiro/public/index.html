@@ -284,26 +284,27 @@
           <span class="mobile-summary-period"><i data-lucide="calendar-days"></i> Este mês</span>
         </header>
 
+        <p role="status" x-show="!loading && !partnerSummaryCards($data).sales">Resumo de vendas indisponível. Tente atualizar a loja.</p>
         <div class="mobile-summary-kpis">
-          <article>
+          <template x-if="partnerSummaryCards($data).sales"><article>
             <span class="mobile-summary-kpi-icon"><i data-lucide="shopping-cart"></i></span>
             <div><small>Vendas do mês</small><strong x-text="money(resumo?.sales_month)"></strong><span x-text="num(resumo?.orders_month) + (num(resumo?.orders_month) === 1 ? ' venda' : ' vendas')"></span></div>
-          </article>
-          <article>
+          </article></template>
+          <template x-if="canSee('comissoes_equipe')"><article>
             <span class="mobile-summary-kpi-icon"><i data-lucide="hand-coins"></i></span>
-            <div x-show="canSee('comissoes_equipe')"><small>Comissões</small><strong x-text="money(commissionTeam?.total_commission)"></strong><span>geradas no mês</span></div>
-          </article>
-          <article>
+            <div><small>Comissões</small><strong x-text="money(commissionTeam?.total_commission)"></strong><span>geradas no mês</span></div>
+          </article></template>
+          <template x-if="partnerSummaryCards($data).stock"><article>
             <span class="mobile-summary-kpi-icon"><i data-lucide="package"></i></span>
-            <div><small>Estoque atual</small><strong x-text="canSee('estoque') ? stockTotalUnits + ' un.' : num(resumo?.stock_items) + ' itens'"></strong><span x-text="canSee('estoque') ? stockModelsCount + (stockModelsCount === 1 ? ' modelo' : ' modelos') : 'cadastrados'"></span></div>
-          </article>
-          <article>
+            <div><small>Estoque atual</small><strong x-text="stockTotalUnits + ' un.'"></strong><span x-text="stockModelsCount + (stockModelsCount === 1 ? ' modelo' : ' modelos')"></span></div>
+          </article></template>
+          <template x-if="partnerSummaryCards($data).receivables"><article>
             <span class="mobile-summary-kpi-icon"><i data-lucide="receipt-text"></i></span>
-            <div><small>A receber</small><strong x-text="money(resumo?.open_receivables_total)"></strong><span x-text="canSee('financeiro') ? mobileSummaryReceivablesOpenCount + (mobileSummaryReceivablesOpenCount === 1 ? ' pendência' : ' pendências') : 'em aberto'"></span></div>
-          </article>
+            <div><small>A receber</small><strong x-text="money(resumo?.open_receivables_total)"></strong><span x-text="mobileSummaryReceivablesOpenCount + (mobileSummaryReceivablesOpenCount === 1 ? ' pendência' : ' pendências')"></span></div>
+          </article></template>
         </div>
 
-        <article class="mobile-summary-card mobile-summary-money">
+        <template x-if="partnerSummaryCards($data).cash"><article class="mobile-summary-card mobile-summary-money">
           <h2>Dinheiro da loja</h2>
           <div class="mobile-summary-money-row">
             <span class="mobile-summary-row-icon"><i data-lucide="arrow-down"></i></span>
@@ -320,7 +321,7 @@
           <button type="button" x-show="canSee('financeiro')" @click="goToSection('financeiro')" class="mobile-summary-link">
             Ver financeiro <i data-lucide="chevron-right"></i>
           </button>
-        </article>
+        </article></template>
 
         <article class="mobile-summary-card mobile-summary-attention">
           <h2>Atenção hoje</h2>
@@ -430,7 +431,7 @@
         </article>
       </section>
 
-      <section x-show="currentSection === 'financeiro' && canSee('resumo')" class="pos-kpis">
+      <section x-show="currentSection === 'financeiro' && canSee('financeiro') && partnerSummaryCards($data).sales" class="pos-kpis">
         <article>
           <div class="pos-kpi-icon"><i data-lucide="trending-up"></i></div>
           <div><small>Vendas do mês</small><strong x-text="money(resumo?.sales_month)"></strong><span>vendas registradas</span></div>
@@ -439,18 +440,18 @@
           <div class="pos-kpi-icon"><i data-lucide="receipt"></i></div>
           <div><small>Média por venda</small><strong x-text="money(avgTicket)"></strong><span x-text="num(resumo?.orders_month) + ' vendas no mês'"></span></div>
         </article>
-        <article>
+        <template x-if="partnerSummaryCards($data).result"><article>
           <div class="pos-kpi-icon"><i data-lucide="percent"></i></div>
-          <div><small x-text="num(resumo?.pending_cost_items_month) > 0 ? 'Resultado pendente' : 'Resultado por competência'"></small><strong x-text="num(resumo?.pending_cost_items_month) > 0 ? 'Custo pendente' : money(resumo?.estimated_result_month)"></strong><span x-text="num(resumo?.pending_cost_items_month) > 0 ? num(resumo?.pending_cost_items_month) + ' item(ns) sem custo confirmado' : 'inclui vendas fiadas · margem ' + estimatedMargin.toFixed(1).replace('.', ',') + '%'"></span></div>
-        </article>
-        <article>
+          <div><small x-text="partnerSummaryCards($data).pending ? 'Resultado pendente' : 'Resultado por competência'"></small><strong x-text="partnerSummaryCards($data).pending ? 'Custo pendente' : money(resumo?.estimated_result_month)"></strong><span x-text="partnerSummaryCards($data).pending ? num(resumo?.pending_cost_items_month) + ' item(ns) sem custo confirmado' : 'inclui vendas fiadas · margem ' + estimatedMargin.toFixed(1).replace('.', ',') + '%'"></span></div>
+        </article></template>
+        <template x-if="partnerSummaryCards($data).cash"><article>
           <div class="pos-kpi-icon"><i data-lucide="wallet"></i></div>
           <div><small>Caixa do mês</small><strong x-text="money(resumo?.cash_net_month)"></strong><span>entradas menos saídas</span></div>
-        </article>
+        </article></template>
       </section>
 
       <!-- RESUMO WEB: mesma linguagem simples e os mesmos números do mobile. -->
-      <section x-show="currentSection === 'resumo' && !isMobile" x-cloak class="desktop-summary" aria-label="Resumo da loja">
+      <section x-show="currentSection === 'resumo' && !isMobile && canSee('resumo')" x-cloak class="desktop-summary" aria-label="Resumo da loja">
         <div class="desktop-summary-head">
           <div>
             <h1>Resumo da loja</h1>
@@ -464,26 +465,27 @@
           </div>
         </div>
 
+        <p role="status" x-show="!loading && !partnerSummaryCards($data).sales">Resumo de vendas indisponível. Tente atualizar a loja.</p>
         <div class="desktop-summary-kpis">
-          <article>
+          <template x-if="partnerSummaryCards($data).sales"><article>
             <span><i data-lucide="shopping-cart"></i></span>
             <div><small>Vendas do mês</small><strong x-text="money(resumo?.sales_month)"></strong><em x-text="num(resumo?.orders_month) + (num(resumo?.orders_month) === 1 ? ' venda' : ' vendas')"></em></div>
-          </article>
-          <article>
+          </article></template>
+          <template x-if="canSee('comissoes_equipe')"><article>
             <span><i data-lucide="hand-coins"></i></span>
-            <div x-show="canSee('comissoes_equipe')"><small>Comissões</small><strong x-text="money(commissionTeam?.total_commission)"></strong><em>geradas no mês</em></div>
-          </article>
-          <article>
+            <div><small>Comissões</small><strong x-text="money(commissionTeam?.total_commission)"></strong><em>geradas no mês</em></div>
+          </article></template>
+          <template x-if="partnerSummaryCards($data).stock"><article>
             <span><i data-lucide="package"></i></span>
-            <div><small>Estoque atual</small><strong x-text="canSee('estoque') ? stockTotalUnits + ' unidades' : num(resumo?.stock_items) + ' itens'"></strong><em x-text="canSee('estoque') ? stockModelsCount + (stockModelsCount === 1 ? ' modelo' : ' modelos') : 'cadastrados'"></em></div>
-          </article>
-          <article>
+            <div><small>Estoque atual</small><strong x-text="stockTotalUnits + ' unidades'"></strong><em x-text="stockModelsCount + (stockModelsCount === 1 ? ' modelo' : ' modelos')"></em></div>
+          </article></template>
+          <template x-if="partnerSummaryCards($data).receivables"><article>
             <span><i data-lucide="receipt-text"></i></span>
-            <div><small>A receber</small><strong x-text="money(resumo?.open_receivables_total)"></strong><em x-text="canSee('financeiro') ? mobileSummaryReceivablesOpenCount + (mobileSummaryReceivablesOpenCount === 1 ? ' pendência' : ' pendências') : 'em aberto'"></em></div>
-          </article>
+            <div><small>A receber</small><strong x-text="money(resumo?.open_receivables_total)"></strong><em x-text="mobileSummaryReceivablesOpenCount + (mobileSummaryReceivablesOpenCount === 1 ? ' pendência' : ' pendências')"></em></div>
+          </article></template>
         </div>
 
-        <section x-show="(canSee('estoque') || canSee('vendas')) && (num(resumo?.stock_items) === 0 || num(resumo?.orders_month) === 0)"
+        <section x-show="partnerSummaryCards($data).stock && canSee('vendas') && (num(resumo?.stock_items) === 0 || num(resumo?.orders_month) === 0)"
                  class="pos-onboarding desktop-summary-onboarding" aria-label="Primeiros passos da loja">
           <div class="pos-onboarding-head">
             <div><span class="pos-onboarding-kicker">Comece por aqui</span><h3>Deixe a loja pronta para operar</h3><p>Faça na ordem. O painel marca sozinho o que já foi concluído.</p></div>
@@ -499,8 +501,8 @@
           </div>
         </section>
 
-        <div class="desktop-summary-primary" :class="!canSee('vendas') && 'single'">
-          <article x-show="canSee('vendas')" class="desktop-summary-card desktop-summary-chart">
+        <div class="desktop-summary-primary" :class="(!canSee('vendas') || !partnerSummaryCards($data).cash) && 'single'">
+          <article x-show="canSee('vendas') && partnerSummaryCards($data).sales" class="desktop-summary-card desktop-summary-chart">
             <header><h2>Como foi o mês</h2><span x-text="num(resumo?.orders_month) + (num(resumo?.orders_month) === 1 ? ' venda' : ' vendas')"></span></header>
             <div class="desktop-summary-chart-plot">
               <svg viewBox="0 0 640 180" role="img" aria-label="Vendas por semana no mês atual" preserveAspectRatio="none">
@@ -513,13 +515,13 @@
             </div>
           </article>
 
-          <article class="desktop-summary-card desktop-summary-money">
+          <template x-if="partnerSummaryCards($data).cash"><article class="desktop-summary-card desktop-summary-money">
             <h2>Dinheiro da loja</h2>
             <div><span><i data-lucide="arrow-down"></i></span><b>Entrou</b><strong x-text="money(resumo?.cash_in_month)"></strong></div>
             <div class="muted"><span><i data-lucide="arrow-up"></i></span><b>Saiu</b><strong x-text="money(resumo?.cash_out_month)"></strong></div>
             <div class="total" :class="num(resumo?.cash_net_month) < 0 && 'negative'"><span><i data-lucide="equal"></i></span><b>Sobrou</b><strong x-text="money(resumo?.cash_net_month)"></strong></div>
             <button type="button" x-show="canSee('financeiro')" @click="goToSection('financeiro')">Ver financeiro completo <i data-lucide="chevron-right"></i></button>
-          </article>
+          </article></template>
         </div>
 
         <div class="desktop-summary-secondary" :class="!canSee('vendas') && 'single'">
@@ -804,9 +806,9 @@
 
             <div class="pos-cart-totals">
               <div><span>Subtotal</span><strong x-text="money(posCartSubtotal)"></strong></div>
-              <label>
+              <label x-show="canSee('negociar_preco')">
                 <span>Desconto</span>
-                <span class="pos-discount-input"><b>R$</b><input type="text" inputmode="decimal" :value="formatBRLDisplay(posDiscountAmount)" @input="posDiscountAmount = onCurrencyInput($event.target.value); $event.target.value = formatBRLDisplay(posDiscountAmount)" /></span>
+                <span class="pos-discount-input"><b>R$</b><input type="text" inputmode="decimal" :disabled="!canSee('negociar_preco')" :value="formatBRLDisplay(posDiscountAmount)" @input="posDiscountAmount = onCurrencyInput($event.target.value); $event.target.value = formatBRLDisplay(posDiscountAmount)" /></span>
               </label>
               <div class="total"><span>Total</span><strong x-text="money(posCartTotal)"></strong></div>
             </div>
@@ -845,14 +847,14 @@
           <section class="pos-panel pos-payment-summary">
             <h3>Resumo do pagamento</h3>
             <div class="pos-summary-line"><span x-text="'Subtotal (' + posCartUnits + ' itens)'"></span><strong x-text="money(posCartSubtotal)"></strong></div>
-            <div class="pos-summary-line"><span>Desconto</span><strong x-text="money(posDiscountAmount)"></strong></div>
+            <div class="pos-summary-line" x-show="canSee('negociar_preco')"><span>Desconto</span><strong x-text="money(posDiscountAmount)"></strong></div>
             <div class="pos-total"><span>Total</span><strong x-text="money(posCartTotal)"></strong></div>
             <div class="pos-secure"><i data-lucide="shield-check"></i> Venda segura e registrada</div>
             <button type="button" @click="posFinalizeSale()" :disabled="saving || !posCart.length" class="pos-finalize">
               <span x-text="isSaving('sale') ? 'Finalizando...' : 'Finalizar venda'"></span>
             </button>
-            <button type="button" @click="posClearCart(); flash('Venda cancelada.')" class="pos-cancel" :disabled="!posCart.length">
-              Cancelar venda
+            <button type="button" @click="posClearCart(); flash('Carrinho limpo.')" class="pos-cancel" :disabled="saving || !posCart.length">
+              Limpar carrinho
             </button>
           </section>
         </aside>
@@ -1002,7 +1004,7 @@
               </select>
               <div class="pos-order-add-row">
                 <input type="number" min="1" x-model.number="orderItemForm.quantity" placeholder="Qtd" />
-                <input type="text" inputmode="decimal" :value="formatBRLDisplay(orderItemForm.unit_price)" @input="orderItemForm.unit_price = onCurrencyInput($event.target.value); $event.target.value = formatBRLDisplay(orderItemForm.unit_price)" placeholder="Preço" />
+                <input type="text" inputmode="decimal" :readonly="!canSee('negociar_preco')" :value="formatBRLDisplay(orderItemForm.unit_price)" @input="orderItemForm.unit_price = onCurrencyInput($event.target.value); $event.target.value = formatBRLDisplay(orderItemForm.unit_price)" placeholder="Preço" />
                 <button class="pos-outline-action compact" @click="addOrderItem()"><i data-lucide="plus"></i> Add</button>
               </div>
             </div>
@@ -2024,8 +2026,8 @@
         </div>
       </section>
 
-      <section x-show="currentSection === 'financeiro'" class="pos-workspace">
-        <div class="pos-page-grid finance">
+      <section x-show="currentSection === 'financeiro' && canSee('financeiro')" class="pos-workspace">
+        <div class="pos-page-grid finance" :style="partnerSummaryCards($data).health ? '' : 'grid-template-columns: minmax(0,1fr)'">
           <section class="pos-panel pos-data-panel">
             <div class="pos-panel-head">
               <div>
@@ -2040,7 +2042,7 @@
               <article><small>Contas a pagar</small><strong x-text="money(payablesOpenTotal)"></strong><span>em aberto</span></article>
               <article><small>Pago no mês</small><strong x-text="money(payablesPaidMonthTotal)"></strong><span>saídas confirmadas</span></article>
               <!-- Compra/reposicao: fluxo/compromisso, NAO custo de competencia (nao entra em CMV/resultado). -->
-              <article><small>Compras do mês</small><strong x-text="money(resumo?.purchases_month)"></strong><span>reposição / compromisso</span></article>
+              <template x-if="partnerSummaryCards($data).purchases"><article><small>Compras do mês</small><strong x-text="money(resumo?.purchases_month)"></strong><span>reposição / compromisso</span></article></template>
               <article><small>Contas a receber</small><strong x-text="money(receivablesOpenTotal)"></strong><span>em aberto</span></article>
               <article><small>Recebido no mês</small><strong x-text="money(receivablesReceivedMonthTotal)"></strong><span>entradas confirmadas</span></article>
             </div>
@@ -2102,21 +2104,21 @@
               </div>
             </section>
 
-            <div class="pos-chart-grid">
-              <article class="pos-chart-card">
+            <div class="pos-chart-grid" x-show="partnerSummaryCards($data).revenueChart || partnerSummaryCards($data).costs" :style="partnerSummaryCards($data).costs ? '' : 'grid-template-columns: minmax(0,1fr)'">
+              <template x-if="partnerSummaryCards($data).revenueChart"><article class="pos-chart-card">
                 <div>
                   <h4>Evolução financeira</h4>
                   <p>Vendas em R$ nos últimos 30 dias</p>
                 </div>
                 <div class="pos-chart-box"><canvas id="chartFinanceRevenuePos"></canvas></div>
-              </article>
-              <article class="pos-chart-card">
+              </article></template>
+              <template x-if="partnerSummaryCards($data).costs"><article class="pos-chart-card">
                 <div>
                   <h4>Para onde foi o dinheiro</h4>
                   <p>Custo dos pneus vendidos x despesas/contas</p>
                 </div>
                 <div class="pos-chart-box doughnut"><canvas id="chartFinanceCostsPos"></canvas></div>
-              </article>
+              </article></template>
             </div>
 
             <div class="pos-cadastro-grid">
@@ -2304,7 +2306,7 @@
             </div>
           </section>
 
-          <aside class="pos-panel pos-side-panel">
+          <template x-if="partnerSummaryCards($data).health"><aside class="pos-panel pos-side-panel">
             <h3>Saúde da loja</h3>
             <div class="pos-score-card">
               <div class="finance-gauge">
@@ -2331,7 +2333,7 @@
                 <div><i data-lucide="arrow-up-right"></i><span x-text="tip"></span></div>
               </template>
             </div>
-          </aside>
+          </aside></template>
         </div>
       </section>
 
@@ -3245,19 +3247,25 @@
                     <p style="margin:0 0 8px;font-size:12px;color:var(--pos-muted,#94a3b8);">
                       <i data-lucide="info" style="width:13px;height:13px;"></i>
                       Vale só pra <b>esta pessoa</b> — cada funcionário tem o próprio acesso.
-                       <span x-text="'Vê ' + funcPermCount + ' de 13 permissões.'"></span>
+                       <span x-text="'Vê ' + funcPermCount + ' de 16 permissões.'"></span>
                     </p>
                     <div class="perm-grid">
-                      <button type="button" class="perm-tile" :class="{ on: funcPermForm.vendas }" :aria-pressed="!!funcPermForm.vendas" @click="funcPermForm.vendas = !funcPermForm.vendas; if (!funcPermForm.vendas) funcPermForm.atribuir_vendas = false">
+                      <button type="button" class="perm-tile" :class="{ on: funcPermForm.vendas }" :aria-pressed="!!funcPermForm.vendas" @click="funcPermForm.vendas = !funcPermForm.vendas; if (!funcPermForm.vendas) { funcPermForm.atribuir_vendas = false; funcPermForm.negociar_preco = false; funcPermForm.cancelar_vendas = false }">
                         <span class="perm-ic"><i data-lucide="shopping-cart"></i></span><span class="perm-lb">Registrar vendas</span><span class="perm-ck"><i data-lucide="check"></i></span>
                       </button>
                       <button type="button" class="perm-tile" :class="{ on: funcPermForm.atribuir_vendas }" :aria-pressed="!!funcPermForm.atribuir_vendas" :disabled="!funcPermForm.vendas" @click="funcPermForm.atribuir_vendas = !funcPermForm.atribuir_vendas">
                         <span class="perm-ic"><i data-lucide="user-check"></i></span><span class="perm-lb">Atribuir vendas</span><span class="perm-ck"><i data-lucide="check"></i></span>
                       </button>
+                      <button type="button" class="perm-tile" :class="{ on: funcPermForm.negociar_preco }" :aria-pressed="!!funcPermForm.negociar_preco" :disabled="!funcPermForm.vendas" @click="funcPermForm.negociar_preco = !funcPermForm.negociar_preco">
+                        <span class="perm-ic"><i data-lucide="tag"></i></span><span class="perm-lb">Negociar preço</span><span class="perm-ck"><i data-lucide="check"></i></span>
+                      </button>
+                      <button type="button" class="perm-tile" :class="{ on: funcPermForm.cancelar_vendas }" :aria-pressed="!!funcPermForm.cancelar_vendas" :disabled="!funcPermForm.vendas" @click="funcPermForm.cancelar_vendas = !funcPermForm.cancelar_vendas">
+                        <span class="perm-ic"><i data-lucide="receipt"></i></span><span class="perm-lb">Cancelar vendas</span><span class="perm-ck"><i data-lucide="check"></i></span>
+                      </button>
                       <button type="button" class="perm-tile" :class="{ on: funcPermForm.minhas_vendas }" :aria-pressed="!!funcPermForm.minhas_vendas" @click="funcPermForm.minhas_vendas = !funcPermForm.minhas_vendas">
                         <span class="perm-ic"><i data-lucide="receipt"></i></span><span class="perm-lb">Próprias vendas</span><span class="perm-ck"><i data-lucide="check"></i></span>
                       </button>
-                      <button type="button" class="perm-tile" :class="{ on: funcPermForm.faturamento }" :aria-pressed="!!funcPermForm.faturamento" @click="funcPermForm.faturamento = !funcPermForm.faturamento; if (!funcPermForm.faturamento) funcPermForm.resumo = false">
+                      <button type="button" class="perm-tile" :class="{ on: funcPermForm.faturamento }" :aria-pressed="!!funcPermForm.faturamento" @click="funcPermForm.faturamento = !funcPermForm.faturamento; if (!funcPermForm.faturamento) { funcPermForm.resumo = false; funcPermForm.ver_margem = false }">
                         <span class="perm-ic"><i data-lucide="chart-column"></i></span><span class="perm-lb">Faturamento da loja</span><span class="perm-ck"><i data-lucide="check"></i></span>
                       </button>
                       <button type="button" class="perm-tile" :class="{ on: funcPermForm.comissoes_equipe }" :aria-pressed="!!funcPermForm.comissoes_equipe" @click="funcPermForm.comissoes_equipe = !funcPermForm.comissoes_equipe">
@@ -3281,8 +3289,11 @@
                       <button type="button" class="perm-tile" :class="{ on: funcPermForm.batepapo }" @click="funcPermForm.batepapo = !funcPermForm.batepapo">
                         <span class="perm-ic"><i data-lucide="bell"></i></span><span class="perm-lb">Avisos</span><span class="perm-ck"><i data-lucide="check"></i></span>
                       </button>
-                      <button type="button" class="perm-tile" :class="{ on: funcPermForm.resumo }" :disabled="!funcPermForm.faturamento" title="Requer Faturamento da loja" @click="funcPermForm.resumo = !funcPermForm.resumo">
+                      <button type="button" class="perm-tile" :class="{ on: funcPermForm.resumo }" :disabled="!funcPermForm.faturamento" title="Requer Faturamento da loja" @click="funcPermForm.resumo = !funcPermForm.resumo; if (!funcPermForm.resumo) funcPermForm.ver_margem = false">
                         <span class="perm-ic"><i data-lucide="bar-chart-3"></i></span><span class="perm-lb">Resumo</span><span class="perm-ck"><i data-lucide="check"></i></span>
+                      </button>
+                      <button type="button" class="perm-tile" :class="{ on: funcPermForm.ver_margem }" :aria-pressed="!!funcPermForm.ver_margem" :disabled="!funcPermForm.resumo" @click="funcPermForm.ver_margem = !funcPermForm.ver_margem">
+                        <span class="perm-ic"><i data-lucide="chart-column"></i></span><span class="perm-lb">Custos e margem</span><span class="perm-ck"><i data-lucide="check"></i></span>
                       </button>
                       <button type="button" class="perm-tile" :class="{ on: funcPermForm.financeiro }" @click="funcPermForm.financeiro = !funcPermForm.financeiro">
                         <span class="perm-ic"><i data-lucide="wallet"></i></span><span class="perm-lb">Financeiro</span><span class="perm-ck"><i data-lucide="check"></i></span>
@@ -3442,32 +3453,32 @@
 
 <script src="./app.business-time.js?v=20260822-continuity1"></script>
 <script src="./app.format.js?v=20260822-continuity1"></script>
-<script src="./app.labels.js?v=20261214-folha1"></script>
+<script src="./app.labels.js?v=20261214-acoes-venda"></script>
 <script src="./app.charts.resumo.js?v=20260611-onda-c"></script>
-<script src="./app.charts.pdv.js?v=20260805-matriz-light1"></script>
+<script src="./app.charts.pdv.js?v=20261214-visibilidade"></script>
 <script src="./app.foto.js?v=20261213-avisos"></script>
 <script src="./app.chat.js?v=20260611-onda-c"></script>
 <script src="./app.chat.cliente.js?v=20260822-continuity1"></script>
 <script src="./app.config.js?v=20261214-vinculo1"></script>
 <script src="./app.config.municipios.js?v=20260821-cidades1"></script>
-<script src="./app.config.equipe.js?v=20261214-equipe-selecao2"></script>
+<script src="./app.config.equipe.js?v=20261214-delegar"></script>
 <script src="./app.comissao.js?v=20261213-status-historico"></script>
 <script src="./app.estoque.kpis.js?v=20260822-continuity1"></script>
  <script src="./app.estoque.forms.js?v=20260731-condicao2"></script>
  <script src="./app.estoque.aprovacoes.js?v=20260811-recebimento1"></script>
 <script src="./app.pdv.kpis.js?v=20260806-mobile-checkout1"></script>
-<script src="./app.pdv.origem.js?v=20261213-origem-vendedor"></script>
-<script src="./app.pdv.js?v=20261213-origem-vendedor"></script>
+<script src="./app.pdv.origem.js?v=20261214-acoes-venda"></script>
+<script src="./app.pdv.js?v=20261214-acoes-venda"></script>
 <script src="./app.pdv.clientes.js?v=20260611-onda-c"></script>
 <script src="./app.financeiro.kpis.js?v=20260822-continuity1"></script>
 <script src="./app.financeiro.score.js?v=20260611-onda-c"></script>
 <script src="./app.financeiro.compras.js?v=20260817-arrival-adjustment1"></script>
 <script src="./app.financeiro.contas.js?v=20260818-business-time1"></script>
 <script src="./app.financeiro.receber.js?v=20260818-business-time1"></script>
- <script src="./app.core.js?v=20261213-troca1"></script>
+ <script src="./app.core.js?v=20261214-acoes-venda"></script>
 <script src="./app.auth.js?v=20261213-troca2"></script>
-<script src="./app.resumo.js?v=20260822-continuity1"></script>
-<script src="./app.pedidos.js?v=20261213-origem-vendedor"></script>
+<script src="./app.resumo.js?v=20261214-visibilidade"></script>
+<script src="./app.pedidos.js?v=20261214-acoes-venda"></script>
 <script src="./app.entregas.js?v=20260731-condicao2"></script>
 <script src="./app.arquivar.js?v=20260616-arquivar"></script>
 <script src="./app.relatorios.js?v=20260616-relatorios"></script>

@@ -30,6 +30,7 @@ import { registerPartnerProfileRoutes } from './route-operation-profile.js';
 import { retiredLogin, LOGIN_MAX_ATTEMPTS, LOGIN_WINDOW_MS } from './route-login.js';
 import { registerPartnerCoverageRoute } from './route-coverage.js';
 import { registerPartnerStoreHoursRoutes } from './route-store-hours.js';
+import { configAtendimentoSchema } from './store-coordinates.js';
 import { registerPartnerCreditRoutes } from './route-finance-credit.js';
 import { getPartnerModernPanelEnabled } from './panel-canary.js';
 import { registerPartnerPanelCanaryRoutes } from './route-panel-canary.js';
@@ -304,19 +305,6 @@ const configLojaSchema = z.object({
   maps_url: z.string().trim().max(600).nullable().optional(),
 });
 
-// Atendimento: 2 booleans (arbitragem B). Pelo menos um obrigatório → senão 400.
-// delivery_radius_km = raio de entrega em km (proximidade-primeiro Fase 2). Número
-// livre > 0; NULL/ausente = não preenchido. Só vale quando faz_entrega (o handler
-// zera quando não entrega). NUMERIC(6,2) no banco → teto 9999.99.
-const configAtendimentoSchema = z.object({
-  faz_entrega: z.boolean(),
-  tem_retirada: z.boolean(),
-  delivery_radius_km: z.number().positive().max(9999.99).nullable().optional(),
-}).refine((d) => d.faz_entrega || d.tem_retirada, {
-  message: 'Marque pelo menos uma opção (entrega ou retirada).',
-  path: ['faz_entrega'],
-});
-
 // Área de entrega: cidade inteira vs bairros específicos (Fase 1 = declarativo).
 const configAreaSchema = z.object({
   municipio: networkMunicipalityNameSchema,
@@ -333,6 +321,7 @@ const configPermissoesSchema = z.object({
   job_role: z.enum(PARTNER_JOB_ROLES).optional(),
   vendas: z.boolean().optional(),
   atribuir_vendas: z.boolean().optional(),
+  negociar_preco: z.boolean().optional(), cancelar_vendas: z.boolean().optional(), ver_margem: z.boolean().optional(),
   minhas_vendas: z.boolean().optional(), faturamento: z.boolean().optional(),
   comissoes_equipe: z.boolean().optional(),
   estoque: z.boolean().optional(),
@@ -767,11 +756,10 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
     const serviceMode: PartnerServiceMode = faz_entrega && tem_retirada
       ? 'both'
       : (faz_entrega ? 'delivery' : 'pickup');
-    // Raio só existe quando entrega: quem não faz entrega tem raio NULL (não há o que limitar).
-    const deliveryRadiusKm = faz_entrega ? (parsed.data.delivery_radius_km ?? null) : null;
-    const result = await updatePartnerAtendimento(getPartnerContext(request), serviceMode, deliveryRadiusKm);
+    const result = await updatePartnerAtendimento(getPartnerContext(request), serviceMode,
+      parsed.data.delivery_radius_km, parsed.data.point);
     if (!result.updated) return reply.status(404).send({ error: 'unit_not_found' });
-    return reply.status(200).send({ ...result, service_mode: serviceMode, delivery_radius_km: deliveryRadiusKm });
+    return reply.status(200).send(result);
   });
 
   // Área de entrega: cidade inteira vs bairros específicos (Fase 1 = declarativo).
@@ -1121,6 +1109,7 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
   });
 
   fastify.get('/parceiro/:slug/api/compras', { preHandler: comprasReadScreen }, async (request: PartnerAuthedRequest, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
     const includeArchived = (request.query as { arquivados?: string }).arquivados === '1';
     return reply.status(200).send({ rows: await getPartnerCompras(getPartnerContext(request), { includeArchived }) });
   });
@@ -1234,6 +1223,9 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
       if (!result.cancelled) return reply.status(404).send({ error: 'order_not_found' });
       return reply.status(200).send(result);
     } catch (err) {
+      if (err instanceof Error && err.message==='partner_sale_cancel_forbidden') {
+        return reply.status(403).send({ error: err.message });
+      }
       if (err instanceof DeliveryReturnRequiredError) {
         return reply.status(409).send({ error: err.code, message: err.message });
       }

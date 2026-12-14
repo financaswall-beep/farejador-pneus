@@ -2,10 +2,12 @@ import type { PoolClient } from 'pg';
 import { moneyCents } from '../shared/catalog-pricing.js';
 import type { PartnerContext } from './auth.js';
 
-export interface PartnerSalePricedItem {
-  partner_stock_id: string;
-  reference_unit_price?: number;
-}
+// A reserva do bot apenas exige que a cotação ainda seja a oficial. No balcão
+// o preço cobrado é obrigatório e pode divergir se o operador tiver autorização.
+export type PartnerSalePricedItem = { partner_stock_id: string } & (
+  | { unit_price: number; discount_amount?: number; reference_unit_price?: number }
+  | { reference_unit_price: number; unit_price?: never; discount_amount?: never }
+);
 
 export interface PartnerSaleMoneyItem {
   quantity: number;
@@ -62,11 +64,26 @@ export function partnerSaleTotalCents(
   return totalCents;
 }
 
+/** O operador autenticado, não o vendedor indicado, precisa da permissão local. */
+export async function requirePartnerSaleAction(
+  client: Pick<PoolClient, 'query'>, ctx: PartnerContext, action: 'negociar_preco'|'cancelar_vendas',
+): Promise<void> {
+  if (ctx.role === 'owner') return;
+  const permission = await client.query<{ allowed: boolean }>(
+    'SELECT network.partner_sale_action_allowed($1,$2,$3) AS allowed',
+    [ctx.environment,ctx.tokenId,action],
+  );
+  if (permission.rows[0]?.allowed !== true) {
+    throw new Error(action==='negociar_preco' ? 'partner_sale_price_forbidden' : 'partner_sale_cancel_forbidden');
+  }
+}
+
 /** Trava o preço oficial durante o fechamento e recusa catálogo obsoleto. */
 export async function lockAndValidatePartnerSalePrices(
   client: Pick<PoolClient, 'query'>,
   ctx: PartnerContext,
   items: PartnerSalePricedItem[],
+  orderDiscount = 0,
 ): Promise<void> {
   const stockIds = [...new Set(items.map((item) => item.partner_stock_id))];
   const result = await client.query<{ id: string; sale_price: string | null }>(
@@ -81,6 +98,7 @@ export async function lockAndValidatePartnerSalePrices(
   const priceByStock = new Map(result.rows.map((row) => [
     row.id, row.sale_price == null ? null : Number(row.sale_price),
   ]));
+  let negotiated = orderDiscount > 0;
   for (const item of items) {
     if (!priceByStock.has(item.partner_stock_id)) {
       throw new Error('Item de estoque nao pertence a esta unidade.');
@@ -91,5 +109,8 @@ export async function lockAndValidatePartnerSalePrices(
       && moneyCents(item.reference_unit_price) !== moneyCents(official)) {
       throw new Error('partner_sale_price_changed');
     }
+    if ((item.discount_amount ?? 0)>0 ||
+        (item.unit_price !== undefined && moneyCents(item.unit_price)!==moneyCents(official))) negotiated = true;
   }
+  if (negotiated) await requirePartnerSaleAction(client,ctx,'negociar_preco');
 }

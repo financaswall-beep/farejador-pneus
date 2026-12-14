@@ -15,6 +15,7 @@ export async function registerLoginGlobalRoute(fastify: FastifyInstance): Promis
   fastify.get('/login', async (_request, reply) => sendStatic(reply, 'login.html', 'text/html; charset=utf-8'));
   fastify.get('/venda-pendente.js', async (_request, reply) => sendStatic(reply, 'venda-pendente.js', 'text/javascript; charset=utf-8'));
   fastify.get('/contrato-equipe.js', async (_request, reply) => sendStatic(reply, 'contrato-equipe.js', 'text/javascript; charset=utf-8'));
+  fastify.get('/configuracao-loja.js', async (_request, reply) => sendStatic(reply, 'configuracao-loja.js', 'text/javascript; charset=utf-8'));
   fastify.get('/filiais.js', async (_request, reply) => sendStatic(reply, 'filiais.js', 'text/javascript; charset=utf-8'));
   fastify.get('/convites-unidades.js', async (_request, reply) => sendStatic(reply, 'convites-unidades.js', 'text/javascript; charset=utf-8'));
   fastify.get('/convites-unidades.css', async (_request, reply) => sendStatic(reply, 'convites-unidades.css', 'text/css; charset=utf-8'));

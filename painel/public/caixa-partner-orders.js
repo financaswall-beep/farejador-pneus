@@ -16,7 +16,7 @@
     const deliveries = D.pendingDeliveries();
     const errors = D.state.errors.length || (C.canModule('vendas') && C.state.photoLoadState === 'error');
     const waiting = Boolean(C.partnerWaiting.current() && C.partnerWaiting.remaining());
-    const opportunities = C.canModule('estoque') ? D.opportunities() : [];
+    const opportunities = C.canModule('partnerBuy') ? D.opportunities() : [];
     const hasOpportunity = opportunities.length > 0;
     const total = photos.length + pickups.length + deliveries.length + C.partnerWaiting.count();
     const idle = !total && !errors && !hasOpportunity && !waiting;

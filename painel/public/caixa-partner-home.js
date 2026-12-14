@@ -137,7 +137,7 @@
     ['summary', 'management'].forEach(name => { id(name).hidden = !owner; });
     ['stock', 'buy'].forEach(name => { id(name).hidden = owner; });
     ['stock', 'cash', 'sales', 'buy'].forEach(name => {
-      const allowed = C.canModule(name === 'cash' ? 'vendas' : name === 'sales' ? 'partnerSales' : 'estoque');
+      const allowed = C.canModule(name === 'cash' ? 'vendas' : name === 'sales' ? 'partnerSales' : name === 'buy' ? 'partnerBuy' : 'estoque');
       id(name).disabled = !allowed;
       id(name).title = allowed ? '' : 'Indisponível para este acesso';
     });

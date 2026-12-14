@@ -27,6 +27,7 @@ const permissions = {
   retiradas: false, batepapo: false, resumo: false, financeiro: false,
   compras: true, colaboradores: false, catalogo: true, atribuir_vendas: false,
   minhas_vendas: true, faturamento: false, comissoes_equipe: false,
+  negociar_preco: false, cancelar_vendas: false, ver_margem: false,
 };
 
 describe('permissÃµes do colaborador parceiro na OperaÃ§Ã£o da Loja', () => {
@@ -44,7 +45,9 @@ describe('permissÃµes do colaborador parceiro na OperaÃ§Ã£o da Loja', () =
       'prod', 'unit-partner-1', 'employee-1',
     ]);
     expect(result).toMatchObject({ unit_name: 'Borracharia Rio do Ouro', permissions, locked: false });
-    expect(result?.available_permissions).toHaveLength(16);
+    expect(result?.available_permissions).toHaveLength(19);
+    expect([...result!.available_permissions].sort()).toEqual(Object.keys(permissions).sort());
+    expect(result?.permissions).toMatchObject({ negociar_preco:false, cancelar_vendas:false, ver_margem:false });
     expect(result?.available_permissions).toEqual(expect.arrayContaining(['minhas_vendas', 'faturamento', 'comissoes_equipe']));
     expect(result?.available_permissions).toContain('atribuir_vendas');
     expect(result?.permissions.atribuir_vendas).toBe(false);

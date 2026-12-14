@@ -40,8 +40,12 @@ describe('compras próprias e recebimento',()=>{
     expect(posts[1]).toEqual(posts[0]);expect(view.root.textContent).toContain('Recebido · pagamento pendente');
     expect(view.button('CONFIRMAR RECEBIMENTO')).toBeUndefined();
   });
-  it('funcionário sem compras pode ler mas não confirmar recebimento',async()=>{
+  it('perder o acesso a compras limpa o pedido anterior e impede leitura e recebimento',async()=>{
     const view=await orders();view.storage.set('role','funcionario');view.C.partnerBuy.render('catalog');
-    expect(view.root.textContent).toContain('CMP-1');expect(view.button('CONFIRMAR RECEBIMENTO')).toBeUndefined();
+    expect(view.root.textContent).not.toContain('CMP-1');
+    expect(view.button('CONFIRMAR RECEBIMENTO')).toBeUndefined();
+    view.C.authenticatedFetch.mockClear();
+    await view.C.partnerBuyOrders.load();
+    expect(view.C.authenticatedFetch).not.toHaveBeenCalled();
   });
 });

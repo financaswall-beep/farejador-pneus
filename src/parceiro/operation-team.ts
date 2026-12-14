@@ -37,11 +37,7 @@ type PartnerMemberRow = {
   benefits: unknown; commission_kind: 'percent' | 'fixed' | null;
   commission_value: string; commission_active: boolean; commission_starts_on: string | null;
   commission_amount: string; commission_itemized: boolean;
-  permissions: Partial<Record<
-    'vendas' | 'estoque' | 'pedidos' | 'clientes' | 'entregas'
-    | 'retiradas' | 'batepapo' | 'resumo' | 'financeiro'
-    | 'compras' | 'colaboradores' | 'catalogo' | 'atribuir_vendas' | 'minhas_vendas' | 'faturamento' | 'comissoes_equipe', boolean
-  >>;
+  permissions: NonNullable<OperationTeamMember['permissions']>;
 };
 
 function memberOf(row: PartnerMemberRow): OperationTeamMember {
@@ -86,6 +82,9 @@ async function rows(ctx: PartnerContext, db: Queryable): Promise<PartnerMemberRo
               'faturamento',COALESCE(perms.allow_faturamento,false),
               'comissoes_equipe',COALESCE(perms.allow_comissoes_equipe,false),
               'atribuir_vendas',COALESCE(perms.allow_vendas AND perms.allow_atribuir_vendas,false),
+              'negociar_preco',COALESCE(perms.allow_vendas AND perms.allow_negociar_preco,false),
+              'cancelar_vendas',COALESCE(perms.allow_vendas AND perms.allow_cancelar_vendas,false),
+              'ver_margem',COALESCE(perms.allow_resumo AND perms.allow_faturamento AND perms.allow_ver_margem,false),
               'estoque',COALESCE(perms.allow_estoque,false),
               'pedidos',COALESCE(perms.allow_pedidos,false),
               'clientes',COALESCE(perms.allow_clientes,false),

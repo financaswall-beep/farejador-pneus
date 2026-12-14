@@ -4,7 +4,7 @@
   let loading = false;
   let generation = 0;
   async function refresh() {
-    if (loading || !C.isPartner() || !C.token() || !C.canModule('estoque')) return;
+    if (loading || !C.isPartner() || !C.token() || !C.canModule('partnerBuy')) return;
     const current = ++generation;
     const session = C.sessionFingerprint();
     loading = true; render();

@@ -8,15 +8,19 @@ export const PARTNER_SCREENS = [
 ] as const;
 export type PartnerScreen = (typeof PARTNER_SCREENS)[number];
 
-export type PartnerPermissions = Record<PartnerScreen, boolean>;
+// Uma ação nunca abre uma tela por si só. O dono também deve autorizar a tela.
+export const PARTNER_ACTIONS = ['negociar_preco','cancelar_vendas','ver_margem'] as const;
+export type PartnerAction = (typeof PARTNER_ACTIONS)[number];
+export type PartnerActions = Record<PartnerAction, boolean>;
+export type PartnerPermissions = Record<PartnerScreen, boolean> & Partial<PartnerActions>;
 
-export type PermissionRow = Partial<Record<`allow_${PartnerScreen}`, boolean | null>>;
+export type PermissionRow = Partial<Record<`allow_${PartnerScreen | PartnerAction}`, boolean | null>>;
 
 // Os nomes vêm exclusivamente da lista fixa acima. Use o alias ptp em cada consulta.
-export const PERMISSION_COLUMNS = PARTNER_SCREENS.map(key => 'ptp.allow_' + key).join(', ');
+export const PERMISSION_COLUMNS = [...PARTNER_SCREENS,...PARTNER_ACTIONS].map(key => 'ptp.allow_' + key).join(', ');
 
 /** A mesma regra na escolha da loja e em cada requisição autenticada. */
-export function permissionsForRole(role: string, row: PermissionRow = {}): PartnerPermissions {
+export function permissionsForRole(role: string, row: PermissionRow = {}): PartnerPermissions & PartnerActions {
   const permissions = {} as PartnerPermissions;
   for (const key of PARTNER_SCREENS) {
     permissions[key] = role === 'owner' || row[`allow_${key}`] === true;
@@ -24,5 +28,10 @@ export function permissionsForRole(role: string, row: PermissionRow = {}): Partn
   // Perfil legado sem valor explícito em minhas_vendas herda o acesso a vendas.
   if (row.allow_minhas_vendas == null) permissions.minhas_vendas = permissions.vendas;
   permissions.resumo = permissions.resumo && permissions.faturamento;
-  return permissions;
+  return {
+    ...permissions,
+    negociar_preco: role==='owner' || (permissions.vendas && row.allow_negociar_preco===true),
+    cancelar_vendas: role==='owner' || (permissions.vendas && row.allow_cancelar_vendas===true),
+    ver_margem: role==='owner' || (permissions.resumo && row.allow_ver_margem===true),
+  };
 }

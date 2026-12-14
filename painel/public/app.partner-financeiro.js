@@ -20,7 +20,6 @@ window.PAINEL_MODULES.partnerFinanceiro = function () {
       expenses: [], purchases: [], payables: [], receivables: [],
       entries: null, outputs: null, commissions: null, busy: '', actionError: '',
     },
-
     partnerFinanceiroOwner() {
       return this.isPartnerPanel() && this.panelWorkplace?.role === 'owner';
     },
@@ -31,6 +30,8 @@ window.PAINEL_MODULES.partnerFinanceiro = function () {
       state.range = ranges.has(range) ? range : '30d';
       const request = ++state.request;
       state.loading = true; state.error = ''; state.partial = false; state.errors = {};
+      // Uma troca de unidade ou de acesso pode retirar o resumo e as consultas do dono.
+      state.summary = state.simple = state.entries = state.outputs = state.commissions = null;
       const specs = [
         ['flow', 'fluxo-caixa', 'one'], ['expenses', 'despesas', 'rows'],
         ['purchases', 'compras', 'rows'], ['payables', 'contas-a-pagar', 'rows'],

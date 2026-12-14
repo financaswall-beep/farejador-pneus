@@ -10,7 +10,7 @@ export type BuyRequestReceiver = (ctx:PartnerContext,id:string,input:{idempotenc
   items:Array<{item_id:string;received_quantity:number}>}) => Promise<Record<string,unknown>>;
 export function registerPartnerBuyCatalogRoutes(fastify: FastifyInstance, receiveRequest?: BuyRequestReceiver) {
   fastify.get('/parceiro/:slug/api/operacao/comprar', {
-    preHandler: [requirePartnerAuth, requireScreen('estoque')],
+    preHandler: [requirePartnerAuth, requireScreen('compras'), requireScreen('estoque')],
   }, async (request: PartnerAuthedRequest, reply) => {
     reply.header('Cache-Control', 'no-store');
     return getPartnerBuyCatalog(getPartnerContext(request));
@@ -21,7 +21,7 @@ export function registerPartnerBuyCatalogRoutes(fastify: FastifyInstance, receiv
   const receipt=z.object({idempotency_key:key,items:z.array(z.object({item_id:z.string().uuid(),
     received_quantity:z.number().int().min(0).max(999)}).strict()).min(1).max(50)}).strict();
   fastify.get('/parceiro/:slug/api/operacao/comprar/pedidos', {
-    preHandler:[requirePartnerAuth,requireScreen('estoque')],
+    preHandler:[requirePartnerAuth,requireScreen('compras'),requireScreen('estoque')],
   }, async (request:PartnerAuthedRequest,reply) => {
     reply.header('Cache-Control','no-store');
     try { return await getBuyRequests(getPartnerContext(request)); }

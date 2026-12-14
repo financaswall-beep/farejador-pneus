@@ -179,10 +179,11 @@
     } catch (failure) {
       if (!current()) return;
       // Uma resposta perdida ou um conflito nunca libera outra chave. Se a consulta
-      // não encontrou o pedido e o novo POST recusou o vendedor, permita corrigir.
+      // não encontrou o pedido e o novo POST recusou vendedor ou preço, permita corrigir.
       const sellerRejected = checkout.seller && ['partner_sale_seller_forbidden', 'partner_sale_seller_ineligible'].includes(failure.message);
       const conflict = ['partner_sale_conflict', 'partner_sale_seller_immutable'].includes(failure.message);
-      const definitive = (!recovering || sellerRejected) && response && [400, 403, 404, 409, 422].includes(response.status)
+      const priceRejected = C.isPartner() && ['partner_sale_price_forbidden', 'partner_sale_price_changed', 'partner_sale_price_missing'].includes(failure.message);
+      const definitive = (!recovering || sellerRejected || priceRejected) && response && [400, 403, 404, 409, 422].includes(response.status)
         && !conflict && !/idempotency|confirmation_missing/.test(failure.message);
       if (definitive) {
         if (store) store.clear(checkout.pendingAttempt.body.idempotency_key);

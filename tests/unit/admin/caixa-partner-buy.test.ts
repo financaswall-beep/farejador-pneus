@@ -149,10 +149,16 @@ describe('Comprar e carrinho simples do parceiro', () => {
       await view.C.partnerBuy.load(); expect(view.C.authenticatedFetch).not.toHaveBeenCalled();
       expect(view.C.authorizedOperationTab('partner-buy')).not.toBe('partner-buy');
     }
-    const view = await catalog(); view.storage.set('role', 'funcionario');
-    await add(view.root).click(); await openCart(view);
-    expect(view.button('ENVIAR PEDIDO').disabled).toBe(true);
-    expect(view.root.textContent).toContain('Seu acesso não permite enviar compras');
+    const view = partnerScreen(true, { estoque: true });
+    view.storage.set('role', 'funcionario');
+    await view.C.partnerBuy.load(); await view.C.partnerBuyOrders.load();
+    expect(view.C.authenticatedFetch).not.toHaveBeenCalled();
+    for (const key of ['partner-buy', 'partner-cart', 'partner-replenishment']) {
+      expect(view.C.authorizedOperationTab(key)).toBe('partner-home');
+    }
+    expect(view.C.authorizedOperationTab('partner-stock')).toBe('partner-stock');
+    view.storage.set('modules', JSON.stringify({ estoque: true, compras: true }));
+    expect(view.C.authorizedOperationTab('partner-buy')).toBe('partner-buy');
   });
 
   it('limpa o carrinho na troca de sessão e ignora a resposta antiga', async () => {

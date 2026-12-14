@@ -98,7 +98,8 @@ describe('Minha loja do parceiro', () => {
     await submit(screen); await settle();
     const call = screen.C.partnerData.api.mock.calls.find(([resource]: any[]) => resource === 'funcionarios/x/permissoes');
     const payload = JSON.parse(call[1].body);
-    expect(Object.keys(payload)).toHaveLength(16);
+    expect(Object.keys(payload)).toHaveLength(19);
+    expect(payload).toMatchObject({ negociar_preco: false, cancelar_vendas: false, ver_margem: false });
     expect(payload).toMatchObject({ vendas: false, atribuir_vendas: false, pedidos: true, clientes: true });
   });
   it('distingue mudar a função e aplicar o modelo no app antes de salvar', async () => {
@@ -135,17 +136,22 @@ describe('Minha loja do parceiro', () => {
     expect(switches.minhas_vendas.checked).toBe(true);
     expect(switches.vendas.checked).toBe(false);
     expect(switches.atribuir_vendas.disabled).toBe(true);
+    expect(switches.negociar_preco.disabled).toBe(true);
+    expect(switches.cancelar_vendas.disabled).toBe(true);
+    expect(switches.ver_margem.disabled).toBe(true);
     expect(switches.resumo.checked).toBe(false);
     expect(switches.resumo.disabled).toBe(true);
     switches.faturamento.checked = true; await switches.faturamento.fire('change');
     expect(switches.resumo.disabled).toBe(false);
-    switches.resumo.checked = true;
+    switches.resumo.checked = true; await switches.resumo.fire('change');
+    expect(switches.ver_margem.disabled).toBe(false);
+    switches.ver_margem.checked = true;
     switches.comissoes_equipe.checked = true;
     switches.faturamento.checked = false; await switches.faturamento.fire('change');
     await submit(screen); await settle();
     const call = screen.C.partnerData.api.mock.calls.find(([resource]: any[]) => resource === 'funcionarios/x/permissoes');
     expect(JSON.parse(call[1].body)).toMatchObject({ vendas: false, minhas_vendas: true, faturamento: false,
-      resumo: false, comissoes_equipe: true, estoque: true, atribuir_vendas: false });
+      resumo: false, ver_margem: false, comissoes_equipe: true, estoque: true, atribuir_vendas: false });
   });
   it('mantém apenas as iniciais quando troca de sessão antes de carregar a foto', async () => {
     const screen = await loaded();

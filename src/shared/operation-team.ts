@@ -89,6 +89,7 @@ export interface OperationCommissionHistoryItem {
 }
 
 export type OperationPermissionKey =
+  | 'negociar_preco' | 'cancelar_vendas' | 'ver_margem'
   | 'atribuir_vendas' | 'minhas_vendas' | 'faturamento' | 'comissoes_equipe'
   | 'vendas' | 'estoque' | 'pedidos' | 'clientes' | 'entregas'
   | 'retiradas' | 'batepapo' | 'resumo' | 'financeiro' | 'bot'

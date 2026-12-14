@@ -15,13 +15,12 @@ window.PARCEIRO_MODULES.pdv = () => ({
     // Auto-preenche o preÃ§o unitÃ¡rio com o sale_price do estoque local do parceiro.
     onSaleProductChange() {
       const item = this.produtos.find((p) => p.stock_id === this.saleForm.partner_stock_id);
-      if (item && item.sale_price !== null && item.sale_price !== undefined) {
-        this.saleForm.unit_price = Number(item.sale_price);
-      }
+      this.saleForm.reference_unit_price = this.saleForm.unit_price = this.num(item?.sale_price);
     },
 
     posAddProduct(item) {
       if (!item || !item.stock_id) return;
+      if (!(this.num(item.sale_price) > 0)) return this.flash('Item sem preço oficial. Confira o cadastro na loja.', 'error');
       const current = this.posCart.find((cartItem) => cartItem.partner_stock_id === item.stock_id);
       const available = this.stockAvailable(item);
       const nextQty = current ? current.quantity + 1 : 1;
@@ -41,7 +40,7 @@ window.PARCEIRO_MODULES.pdv = () => ({
         brand: item.brand || '',
         tire_condition: item.tire_condition || null,
         quantity: 1,
-        unit_price: this.num(item.sale_price),
+        unit_price: this.num(item.sale_price), reference_unit_price: this.num(item.sale_price),
         available,
       });
     },
@@ -153,11 +152,7 @@ window.PARCEIRO_MODULES.pdv = () => ({
           customer_id: this.saleForm.customer_id || null,
           customer_name: this.saleForm.customer_name.trim() || null,
           customer_phone: this.toE164Phone(this.saleForm.customer_phone),
-          items: this.posCart.map((item) => ({
-            partner_stock_id: item.partner_stock_id,
-            quantity: this.num(item.quantity) || 1,
-            unit_price: this.num(item.unit_price) || 0,
-          })),
+          items: this.saleForm.pricedItems(this, this.posCart, this.posDiscountAmount),
           payment_method: this.saleForm.payment_status === 'receivable' ? 'A receber' : this.saleForm.payment_method,
           payment_status: this.saleForm.payment_status || 'received',
           receivable_due_date: this.saleForm.payment_status === 'receivable'
@@ -235,12 +230,7 @@ window.PARCEIRO_MODULES.pdv = () => ({
           customer_name: this.saleForm.customer_name.trim() || null,
           // Telefone vai pro banco em E.164 (+5521...). Estado local guarda sÃ³ dÃ­gitos.
           customer_phone: this.toE164Phone(this.saleForm.customer_phone),
-          items: [{
-            // Aponta direto pro estoque local do parceiro â€” sem catÃ¡logo da matriz.
-            partner_stock_id: this.saleForm.partner_stock_id,
-            quantity: this.num(this.saleForm.quantity) || 1,
-            unit_price: this.num(this.saleForm.unit_price) || 0,
-          }],
+          items: this.saleForm.pricedItems(this, [this.saleForm]),
           payment_method: this.saleForm.payment_status === 'receivable' ? 'A receber' : this.saleForm.payment_method,
           payment_status: this.saleForm.payment_status || 'received',
           receivable_due_date: this.saleForm.payment_status === 'receivable'
@@ -282,6 +272,7 @@ window.PARCEIRO_MODULES.pdv = () => ({
     },
 
     async cancelSale(orderId) {
+      if (!this.canSee('vendas') || !this.canSee('cancelar_vendas')) return;
       if (!confirm('Cancelar esta venda? Sai do resumo, fica no histórico.')) return;
       this.saving = true;
       this.savingAction = 'sale-delete';

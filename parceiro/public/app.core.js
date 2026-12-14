@@ -87,10 +87,10 @@ window.PARCEIRO_MODULES.core = () => {
           event.preventDefault();
           if (!this.saving) void this.posFinalizeSale();
         }
-        if (event.key === 'Escape') {
+        if (event.key === 'Escape' && !this.saving) {
           event.preventDefault();
           this.posClearCart();
-          this.flash('Venda cancelada.');
+          this.flash('Carrinho limpo.');
         }
       };
       window.addEventListener('keydown', this.posKeydownHandler);

@@ -49,6 +49,17 @@ window.PARCEIRO_MODULES.pdvOrigem = () => ({
     form.source_reason = '';
     form.seller_token_id = '';
   },
+  pricedItems(app, items, discount = 0) {
+    const fixed = !app.canSee('negociar_preco');
+    if (fixed && app.num(discount) > 0) throw new Error('partner_sale_price_forbidden');
+    return items.map(item => {
+      const unit_price = app.num(item.unit_price);
+      const reference_unit_price = item.reference_unit_price;
+      if (fixed && unit_price !== reference_unit_price) throw new Error('partner_sale_price_forbidden');
+      return { partner_stock_id: item.partner_stock_id, quantity: app.num(item.quantity) || 1,
+        unit_price, reference_unit_price };
+    });
+  },
   attribution(isOwner, form = this) {
     const source_tag = form.source_tag || 'porta';
     if (source_tag === '2w') {

@@ -28,7 +28,9 @@ afterAll(async () => {
   await stopPostgres(db);
 });
 
-const employee = () => createPartnerFixture(db.pool, { role: 'funcionario', initialStockQty: 20 });
+const employee = () => createPartnerFixture(db.pool, {
+  role: 'funcionario', initialStockQty: 20, saleActions: { negotiate: true, cancel: true },
+});
 
 async function rule(store: PartnerFixture, starts_on: string, active: boolean, itemized = false, value = 10) {
   return team.savePartnerOperationCommissionRule(store.ctx, store.tokenId, {

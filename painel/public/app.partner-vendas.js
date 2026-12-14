@@ -11,6 +11,8 @@ window.PAINEL_MODULES.partnerVendas = function () {
       || Math.abs(number * 100 - Math.round(number * 100)) >= 1e-7) return null;
     return Math.round(number * 100);
   };
+  const canAct = (app, action) => app.panelWorkplace?.role === 'owner'
+    || (app.hasPanelModule?.('vendas') === true && app.hasPanelModule?.(action) === true);
   const freshForm = () => ({
     open: false, customer_name: '', customer_phone: '', fulfillment_mode: 'pickup',
     delivery_address: '', payment_status: 'received', payment_method: 'Pix',
@@ -203,6 +205,11 @@ window.PAINEL_MODULES.partnerVendas = function () {
     partnerVendasValidation() {
       const form = this.partnerVendas.form;
       if (!form.items.length) return 'Adicione pelo menos um item.';
+      if (!canAct(this, 'negociar_preco')
+        && (cents(form.discount_amount || 0) !== 0 || form.items.some(item =>
+          cents(item.unit_price) !== cents(item.reference_unit_price) || cents(item.discount_amount || 0) !== 0))) {
+        return 'Seu acesso não permite negociar preços ou descontos. Refaça a venda pelo preço da loja.';
+      }
       if (form.seller_token_id && (!form.canChooseSeller || !form.sellers.some(s => s.id === form.seller_token_id))) {
         return 'Selecione um vendedor autorizado desta loja ou escolha seu próprio nome.';
       }
@@ -256,7 +263,7 @@ window.PAINEL_MODULES.partnerVendas = function () {
     },
 
     async partnerVendasCancel(row, reason) {
-      if (!this.hasPanelModule('vendas')) return;
+      if (!canAct(this, 'cancelar_vendas')) return;
       if (reason === null || row.status === 'cancelled' || this.partnerVendas.returnRequired(row)) return;
       const state = this.partnerVendas;
       state.notice = ''; state.actionError = '';
@@ -267,7 +274,9 @@ window.PAINEL_MODULES.partnerVendas = function () {
         state.notice = 'Venda cancelada e efeitos causais revertidos.';
         await this.loadPartnerVendas();
       } catch (error) {
-        if (error?.code === 'delivery_return_required') {
+        if (error?.code === 'partner_sale_cancel_forbidden') {
+          state.actionError = 'Seu acesso não permite cancelar vendas nesta loja.';
+        } else if (error?.code === 'delivery_return_required') {
           await this.loadPartnerVendas();
           state.actionError = 'A entrega já saiu. A Logística precisa confirmar o retorno dos pneus à loja antes do cancelamento.';
         } else {
