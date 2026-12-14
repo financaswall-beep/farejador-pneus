@@ -14,10 +14,10 @@ window.PAINEL_MODULES.partnerVendas = function () {
   const canAct = (app, action) => app.panelWorkplace?.role === 'owner'
     || (app.hasPanelModule?.('vendas') === true && app.hasPanelModule?.(action) === true);
   const freshForm = () => ({
-    open: false, customer_name: '', customer_phone: '', fulfillment_mode: 'pickup',
+    open: false, customer_name: '', customer_phone: '', customerLink: null, fulfillment_mode: 'pickup',
     delivery_address: '', payment_status: 'received', payment_method: 'Pix',
     receivable_due_date: '', discount_amount: 0, freight_amount: 0,
-    received_amount: '', notes: '', source_tag: 'walkin_balcao', items: [],
+    received_amount: '', notes: '', source_tag: 'walkin_balcao', source_reason: '', networkNote: '', items: [],
     idempotency_key: null, saving: false, error: '',
     sellers: [], seller_token_id: '', sellerError: false,
     get canChooseSeller() {
@@ -204,6 +204,15 @@ window.PAINEL_MODULES.partnerVendas = function () {
 
     partnerVendasValidation() {
       const form = this.partnerVendas.form;
+      if (form.source_tag === '2w') {
+        const issue = window.FarejadorOrigemVenda?.validation(this, form) ?? 'Não foi possível conferir a origem da Rede.';
+        if (issue) return issue;
+      }
+      const customer = form.customerLink;
+      if (customer && (!this.hasPanelModule('clientes') || customer.slug !== this.panelPartnerSlug
+        || customer.name !== form.customer_name || customer.phone !== form.customer_phone)) {
+        return 'Desvincule o cliente e escolha o cadastro desta unidade novamente.';
+      }
       if (!form.items.length) return 'Adicione pelo menos um item.';
       if (!canAct(this, 'negociar_preco')
         && (cents(form.discount_amount || 0) !== 0 || form.items.some(item =>
@@ -237,6 +246,7 @@ window.PAINEL_MODULES.partnerVendas = function () {
       const form = this.partnerVendas.form;
       const total = this.partnerVendasTotalCents();
       return window.FarejadorSaleRecovery?.submitPanel(this, () => ({
+        ...(form.customerLink ? { customer_id: form.customerLink.id } : {}),
         customer_name: String(form.customer_name || '').trim() || null,
         customer_phone: String(form.customer_phone || '').trim() || null,
         items: form.items.map((item) => ({
@@ -258,6 +268,7 @@ window.PAINEL_MODULES.partnerVendas = function () {
         discount_amount: cents(form.discount_amount || 0) / 100,
         freight_amount: cents(form.freight_amount || 0) / 100,
         source_tag: form.source_tag || 'walkin_balcao', idempotency_key: form.idempotency_key,
+        ...(form.source_tag === '2w' ? { source_reason: form.source_reason.trim() } : {}),
         ...(form.seller_token_id ? { seller_token_id: form.seller_token_id } : {}),
       }), freshForm);
     },

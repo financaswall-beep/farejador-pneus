@@ -129,6 +129,10 @@ window.PAINEL_MODULES.partnerApi = function () {
           const sale = this.partnerVendas?.form;
           if (writes || sale?.saving || this.partnerColaboradores?.saving)
             return 'Aguarde a conclusão do envio antes de trocar de unidade.';
+          if (this.panelWorkplace?.editingCustomer)
+            return 'Salve ou cancele a edição do cliente antes de trocar de unidade.';
+          if (this.panelWorkplace?.preparingPhoto)
+            return 'Conclua o envio ou descarte a foto antes de trocar de unidade.';
           if (this.partnerVendas?.recovery?.refresh())
             return 'Verifique a venda pendente em Vendas antes de trocar de unidade.';
           if (sale?.open || sale?.items?.length || sale?.idempotency_key)
@@ -162,8 +166,12 @@ window.PAINEL_MODULES.partnerApi = function () {
       if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
         throw new Error('invalid_partner_method');
       }
-      const response = await fetch(this.partnerApiResourceUrl(resource), {
-        ...options,
+      const { customerQuery, ...init } = options;
+      const url = this.partnerApiResourceUrl(resource);
+      const search = resource === 'clientes/buscar' && customerQuery
+        ? '?q=' + encodeURIComponent(customerQuery) : '';
+      const response = await fetch(url + search, {
+        ...init,
         method,
         credentials: 'same-origin',
         headers: { ...(options.headers || {}), Authorization: `Bearer ${this.panelPartnerToken}` },

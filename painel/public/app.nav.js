@@ -19,11 +19,18 @@ window.PAINEL_MENU_ITEMS = Object.freeze([
   { id: 'catalogo', label: 'Catálogo', icon: 'tag', requires: 'catalogo' },
   { id: 'relatorios', label: 'Relatórios', icon: 'chart-no-axes-combined', requires: ['vendas','compras','estoque','logistica','financeiro','rede','bot'] },
   { id: 'config', label: 'Avisos do assistente', icon: 'bell-ring', requires: 'resumo' },
+  // IDs próprios evitam carregar as telas e os eventos administrativos.
+  { id: 'clientes-loja', label: 'Clientes', icon: 'users', requires: 'clientes' },
+  { id: 'pedidos-loja', label: 'Pedidos', icon: 'clipboard-list', requires: 'pedidos' },
+  { id: 'avisos-loja', label: 'Avisos', icon: 'bell-ring', requires: 'batepapo' },
 ]);
 
 // Registro único do ciclo de vida das páginas. As telas do parceiro acrescentam
 // seus handlers nos PRs próprios, sem criar outro watcher ou outro encanamento.
 window.PAINEL_PAGES = {
+  'clientes-loja': { scopes: ['partner'], requires: 'clientes' },
+  'pedidos-loja': { scopes: ['partner'], requires: 'pedidos' },
+  'avisos-loja': { scopes: ['partner'], requires: 'batepapo' },
   config: { scopes: ['matrix'], requires: 'resumo', ownerOnly: true, load: ['dotAlertsLoad'] },
   relatorios: { scopes: ['matrix'], requires: ['vendas','compras','estoque','logistica','financeiro','rede','bot'], load: ['rpOpen'] },
   resumo: { scopes: ['matrix', 'partner'], requires: 'resumo', matrixLoad: ['loadMatrizOverview'], partnerLoad: ['loadPartnerResumo'] },

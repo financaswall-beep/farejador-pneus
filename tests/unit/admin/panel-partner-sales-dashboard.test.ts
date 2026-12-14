@@ -139,6 +139,46 @@ describe('dashboard de vendas da unidade', () => {
     });
   });
 
+  it('atribui entrega e retirada ao dia da efetivação em São Paulo, preservando criação no histórico', () => {
+    vi.useFakeTimers();
+    try {
+      // UTC já virou o dia 2. No caixa de São Paulo ainda é dia 1º às 23h30.
+      vi.setSystemTime(new Date('2026-12-02T02:30:00Z'));
+      const app = makeApp();
+      const creation = '2026-11-27T13:00:00Z';
+      app.partnerVendas.rows = [
+        { order_id: 'entrega', created_at: creation, status: 'paid', fulfillment_mode: 'delivery',
+          delivery_status: 'delivered', delivered_at: '2026-12-02T01:00:00Z', total_amount: 150, received_amount: 150 },
+        { order_id: 'retirada', created_at: creation, status: 'paid', fulfillment_mode: 'pickup',
+          retrieved_at: '2026-12-01T03:00:00Z', total_amount: 75, received_amount: 75 },
+        { order_id: 'novembro', created_at: creation, status: 'paid', fulfillment_mode: 'pickup',
+          retrieved_at: '2026-12-01T02:59:59Z', total_amount: 50, received_amount: 50 },
+        { order_id: 'pendente', created_at: creation, status: 'confirmed', fulfillment_mode: 'delivery',
+          delivery_status: 'pending', total_amount: 100 },
+      ];
+      for (const period of ['today', 'month']) {
+        app.partnerVendas.period = period;
+        expect(app.partnerVendasMetrics).toMatchObject({ revenue: 225, received: 225, orders: 2 });
+        expect(app.partnerVendasChartRows()).toEqual([{ day: '2026-12-01', revenue: 225, received: 225 }]);
+        expect(app.partnerVendasFiltered().map((row: any) => row.created_at)).toEqual([creation, creation]);
+      }
+      app.partnerVendas.period = '7d';
+      expect(app.partnerVendasMetrics).toMatchObject({ revenue: 275, received: 275, orders: 3 });
+      const chart = app.partnerVendasChartRows();
+      expect(chart).toHaveLength(7);
+      expect(chart.slice(-2)).toEqual([
+        { day: '2026-11-30', revenue: 50, received: 50 },
+        { day: '2026-12-01', revenue: 225, received: 225 },
+      ]);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('avisa que os indicadores podem ser parciais no limite de vendas retornadas', () => {
+    const modern = readFileSync('painel/public/index.html', 'utf8');
+    expect(modern).toContain('partnerVendas.rows.length>=500');
+    expect(modern).toContain('Indicadores e gráfico podem estar incompletos');
+  });
+
   it('mantém período e filtros aplicados à mesma lista operacional', () => {
     const app = makeApp();
     const now = new Date().toISOString();

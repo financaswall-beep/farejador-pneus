@@ -78,7 +78,9 @@
   function editor(row, data, save) {
     const fields = {};
     const form = U.node('form', null, 'ps-access-form');
-    form.appendChild(person(row));
+    const content = U.node('div', null, 'ps-access-scroll');
+    form.appendChild(content);
+    content.appendChild(person(row));
     const initialRole = row.job_role || 'colaborador';
     const role = U.node('select');
     role.setAttribute('aria-label', 'Função nesta unidade');
@@ -102,21 +104,21 @@
     panel.append(label, preset, U.node('p', 'Mudar a função mantém os acessos. O modelo também preenche as permissões. Confira antes de salvar.'));
     const preview = U.node('p'); preview.setAttribute('aria-live', 'polite');
     panel.appendChild(preview);
-    form.appendChild(panel);
+    content.appendChild(panel);
     function group(parent, choices) {
       const panel = C.partnerStore.plate();
       panel.classList.add('ps-access-options');
       choices.forEach(choice => panel.appendChild(option(choice, fields, data.permissions || {})));
       parent.appendChild(panel);
     }
-    form.appendChild(U.node('h4', 'Balcão'));
-    group(form, counter);
-    form.appendChild(U.node('h4', 'Consultas'));
-    group(form, reports);
+    content.appendChild(U.node('h4', 'Balcão'));
+    group(content, counter);
+    content.appendChild(U.node('h4', 'Consultas'));
+    group(content, reports);
     const more = U.node('details', null, 'ps-access-more');
     more.appendChild(U.node('summary', 'Outras permissões e conta'));
     group(more, extras);
-    form.appendChild(more);
+    content.appendChild(more);
     const button = C.partnerStore.action('Salvar permissões', () => {}, 'primary', 'check');
     button.type = 'submit';
     form.appendChild(button);

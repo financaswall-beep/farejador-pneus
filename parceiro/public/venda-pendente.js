@@ -106,6 +106,12 @@
       }
       if (!result) {
         if (!store.allows(key) || form.pendingBody?.idempotency_key !== key) throw new Error('other_attempt');
+        // A consulta por chave é preservada. Reenviar uma indicação manual
+        // exige o mesmo dono, unidade e sessão da confirmação original.
+        if (form.pendingBody.source_tag === '2w'
+            && window.FarejadorOrigemVenda?.validation(app, form, form.pendingBody) !== '') {
+          throw Object.assign(new Error('partner_sale_source_forbidden'), { code: 'partner_sale_source_forbidden' });
+        }
         posting = true;
         result = await app.partnerApiWrite('vendas', 'POST', form.pendingBody);
         if (!current()) return;
@@ -120,6 +126,8 @@
     } catch (error) {
       if (!current()) return;
       const messages = {
+        partner_sale_source_forbidden: 'A venda da Rede 2W exige o proprietário e uma unidade autorizada pela Matriz.',
+        partner_sale_source_reason_required: 'Informe o motivo da origem 2W com 5 a 240 caracteres.',
         partner_sale_price_forbidden: 'Seu acesso não permite negociar preços ou descontos. Refaça a venda pelo preço da loja.',
         partner_sale_price_changed: 'O preço da loja mudou. Remova o item e adicione de novo para revisar.',
         partner_sale_price_missing: 'Um item ficou sem preço oficial e não pode ser vendido.',

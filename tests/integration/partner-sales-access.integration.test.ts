@@ -68,6 +68,62 @@ afterAll(async () => {
 });
 
 describe('Consultas do parceiro por funcionário e unidade', () => {
+  it('mantém as datas de efetivação para faturamento sem conceder acesso aos clientes', async () => {
+    const f = await createPartnerFixture(db.pool, { initialStockQty: 10 });
+    const staff = await sales.createPartnerFuncionario(f.ctx, 'Equipe', randomUUID(), randomUUID(), undefined, db.pool, 'vendedor');
+    await sales.upsertPartnerTokenPermissions(f.ctx, staff.id, { faturamento: true }, db.pool);
+    const token = (await sales.mintPartnerSession('test', staff.id)).session_token;
+    const delivery = await sales.registerPartnerSale(f.ctx, {
+      customer_name: 'Privado', customer_phone: '+5521999990000', delivery_address: 'Rua Privada, 12',
+      items: [{ partner_stock_id: f.stockId, quantity: 1, unit_price: 150 }],
+      payment_method: 'A receber', payment_status: 'receivable', fulfillment_mode: 'delivery',
+      source_tag: 'walkin_balcao', idempotency_key: randomUUID(),
+    });
+    const pickup = (await db.pool.query<{ id: string }>(
+      `SELECT commerce.register_partner_local_order(
+         'test',$1,'Privado',NULL,$2::jsonb,'A receber','pickup',NULL,'integration:vendas',$3,'2w',0,0,true
+       ) AS id`,
+      [f.unitId, JSON.stringify([{ partner_stock_id: f.stockId, quantity: 1, unit_price: 75 }]), randomUUID()],
+    )).rows[0]!.id;
+    await db.pool.query("UPDATE commerce.partner_orders SET created_at=now()-interval '40 days' WHERE unit_id=$1", [f.unitId]);
+    await sales.updatePartnerDeliveryStatus(f.ctx, delivery.order_id, {
+      delivery_status: 'delivered', payment_method: 'Pix', delivery_courier: 'Privado',
+    });
+    await sales.markPartnerPickupRetrieved(f.ctx, pickup, { payment_method: 'Pix' });
+    const list = await read('vendas', token, f);
+    expect(list.statusCode, list.body).toBe(200);
+    expect(list.body).not.toMatch(/Privad|customer_|delivery_address|delivery_courier|21999990000/);
+    expect(list.json().rows).toEqual(expect.arrayContaining([
+      expect.objectContaining({ order_id: delivery.order_id, delivered_at: expect.any(String), retrieved_at: null }),
+      expect.objectContaining({ order_id: pickup, retrieved_at: expect.any(String), delivered_at: null }),
+    ]));
+    for (const row of list.json().rows) {
+      expect(Date.parse(row.created_at)).toBeLessThan(Date.parse(row.delivered_at || row.retrieved_at));
+    }
+  });
+
+  it('não grava a venda nem identifica o cliente quando o cadastro foi excluído ou é de outra loja', async () => {
+    const own = await sales.createPartnerCustomer(store.ctx, { name: 'Cliente Excluído', phone: '21999990001' });
+    const foreign = await sales.createPartnerCustomer(other.ctx, { name: 'Cliente Externo', phone: '21999990002' });
+    expect(own.customer_id).toBeTruthy();
+    expect(foreign.customer_id).toBeTruthy();
+    await sales.deletePartnerCustomer(store.ctx, own.customer_id!);
+    const before = (await read('vendas', store.tokenPlain)).json();
+    for (const customer_id of [own.customer_id, foreign.customer_id]) {
+      const result = await app.inject({
+        method: 'POST', url: path('vendas'), headers: { authorization: 'Bearer ' + store.tokenPlain },
+        payload: {
+          customer_id, payment_method: 'Pix', payment_status: 'received', fulfillment_mode: 'pickup',
+          source_tag: 'walkin_balcao', idempotency_key: randomUUID(),
+          items: [{ partner_stock_id: store.stockId, quantity: 1, unit_price: 150 }],
+        },
+      });
+      expect(result.statusCode, result.body).toBe(422);
+      expect(result.json()).toEqual({ error: 'Cliente nao encontrado nesta unidade.' });
+    }
+    expect((await read('vendas', store.tokenPlain)).json()).toEqual(before);
+  });
+
   it('restringe lista, detalhe, resumo e comissões mesmo com o antigo Resumo habilitado', async () => {
     const token = await profile({ vendas: true, minhas_vendas: true, resumo: true });
     const list = await read('vendas?arquivados=1', token);

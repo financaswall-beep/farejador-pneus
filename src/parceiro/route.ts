@@ -2,6 +2,7 @@ import { PARTNER_JOB_ROLES, isPartnerManager } from './job-role.js';
 import { compactTirePhoto } from '../photos/codec.js';
 import { cancelPartnerPickup } from './cancel-pickup.js';
 import { partnerSaleRecoveryScope, registerPartnerSaleRecovery } from './route-sale-recovery.js';
+import { registerPartnerOrders } from './route-orders.js';
 import { registerPartnerOperationPickupRoutes } from './route-operation-pickups.js';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -374,6 +375,10 @@ const payableSchema = z.object({
   force_duplicate: z.boolean().optional(),
 });
 
+const payableEditConflicts = new Set([
+  'matrix_linked_payable_managed_by_matrix', 'partner_staff_commission_payable_immutable',
+  'payable_has_events', 'payable_linked_to_purchase',
+]);
 const payableUpdateSchema = payableSchema
   .omit({
     status: true,
@@ -442,6 +447,7 @@ function validateSlug(request: PartnerAuthedRequest, reply: FastifyReply): boole
 export async function registerParceiroRoute(fastify: FastifyInstance): Promise<void> {
   registerPartnerProfileRoutes(fastify);
   registerPartnerSaleRecovery(fastify);
+  registerPartnerOrders(fastify);
   registerPartnerOperationPickupRoutes(fastify);
   registerPartnerCoverageRoute(fastify);
   registerPartnerStoreHoursRoutes(fastify);
@@ -1201,6 +1207,7 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
       // BUG #2: erros de regra de negocio (estoque insuficiente, item inativado) viram
       // 422 com mensagem clara em vez de 500 internal_server_error.
       if (err instanceof Error && (
+        err.message === 'Cliente nao encontrado nesta unidade.' ||
         err.message.includes('Estoque insuficiente') ||
         err.message.includes('Item de estoque') ||
         err.message.includes('quantity invalida') ||
@@ -1475,7 +1482,7 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
       if (!result.updated) return reply.status(404).send({ error: 'payable_not_found_or_closed' });
       return reply.status(200).send(result);
     } catch (error) {
-      if (error instanceof Error && error.message === 'matrix_linked_payable_managed_by_matrix') {
+      if (error instanceof Error && payableEditConflicts.has(error.message)) {
         return reply.status(409).send({ error: error.message });
       }
       throw error;
@@ -1523,7 +1530,7 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
       if (!result.cancelled) return reply.status(404).send({ error: 'payable_not_found' });
       return reply.status(200).send(result);
     } catch (error) {
-      if (error instanceof Error && error.message === 'matrix_linked_payable_managed_by_matrix') {
+      if (error instanceof Error && payableEditConflicts.has(error.message)) {
         return reply.status(409).send({ error: error.message });
       }
       throw error;
