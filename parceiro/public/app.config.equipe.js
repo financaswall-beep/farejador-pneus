@@ -7,22 +7,59 @@
  */
 window.PARCEIRO_MODULES = window.PARCEIRO_MODULES || {};
 window.PARCEIRO_MODULES.configEquipe = () => ({
+  funcConfigRequest: 0,
+  funcConfigFor: null,
+  funcConfigBaseline: null,
+  funcConfigError: false,
+  funcCurrentPay: null,
+
+  funcScheduleNote(key) {
+    const date = (key === 'commission' ? this.funcCommForm : this.funcRemForm).starts_on;
+    if (!date || date <= this.businessTodaySaoPaulo()) return '';
+    const day = this.formatDate(date);
+    if (key === 'commission') return 'A alteração da comissão vale a partir de ' + day + '.';
+    const member = this.funcCurrentPay;
+    const current = member?.compensation_starts_on
+      ? 'Salário vigente de ' + this.money(member.base_salary) + (member.salary_frequency === 'weekly' ? ' por semana.' : ' por mês.')
+      : 'Sem salário vigente.';
+    return 'Você está editando a remuneração para ' + day + '. ' + current;
+  },
+
   get funcPermCount() {
     const keys = ['vendas', 'atribuir_vendas', 'minhas_vendas', 'faturamento', 'comissoes_equipe', 'estoque', 'pedidos', 'clientes', 'entregas', 'retiradas', 'batepapo', 'resumo', 'financeiro'];
     return keys.reduce((n, k) => n + (this.funcPermForm && this.funcPermForm[k] ? 1 : 0), 0);
   },
 
-  // Carrega telas + comissão do funcionário aberto (GET .../config). Chamado pelo
-  // selectFuncionario (config.js). Funcionário desativado não carrega (some o painel).
+  funcConfigReady(f) {
+    return !!f?.id && !!this.funcConfigBaseline && !f.revoked_at && !this.selectedFuncionario?.revoked_at
+      && this.selectedFuncionario?.id === f.id && this.funcConfigLoaded && this.funcConfigFor === f.id;
+  },
+
+  // O contador também invalida a primeira resposta ao abrir A, depois B e voltar a A.
   async loadFuncConfig(f) {
+    const request = ++this.funcConfigRequest;
     this.funcConfigLoaded = false;
-    if (!f || !f.id || f.revoked_at) return;
+    this.funcConfigFor = null;
+    this.funcConfigBaseline = null;
+    this.funcCurrentPay = null;
+    this.funcConfigError = false;
+    if (!f?.id || f.revoked_at || f.id !== this.selectedFuncionario?.id) return;
+    const id = f.id;
+    const session = this.apiToken;
+    const current = () => request === this.funcConfigRequest && session === this.apiToken
+      && this.selectedFuncionario?.id === id && !this.selectedFuncionario.revoked_at;
     try {
       const [perm, rem, comm] = await Promise.all([
         this.api(`equipe/${f.id}/permissoes`), this.api(`equipe/${f.id}/remuneracao`),
         this.api(`equipe/${f.id}/comissao`),
       ]);
-      const p = perm.permissions || {};
+      if (!current()) return;
+      if (![perm, rem, comm].every((data) => data?.member?.id === id)
+          || !perm.permissions || perm.locked) {
+        this.funcConfigError = true;
+        return;
+      }
+      const p = perm.permissions;
       this.funcPermForm = {
         atribuir_vendas: !!p.atribuir_vendas, minhas_vendas: p.minhas_vendas ?? !!p.vendas,
         faturamento: !!p.faturamento, comissoes_equipe: !!p.comissoes_equipe,
@@ -32,7 +69,8 @@ window.PARCEIRO_MODULES.configEquipe = () => ({
         resumo: !!p.resumo && !!p.faturamento, financeiro: !!p.financeiro,
       };
       this.funcPermLocked = !!perm.locked;
-      this.funcJobRole = f.job_role || 'colaborador';
+      this.funcJobRole = perm.member.job_role || f.job_role || 'colaborador';
+      this.funcCurrentPay = rem.member;
       this.funcRemForm = {
         employment_type: rem.employment_type || 'clt', base_salary: Number(rem.base_salary || 0),
         salary_frequency: rem.salary_frequency || 'monthly', payment_day: Number(rem.payment_day || 5),
@@ -49,11 +87,15 @@ window.PARCEIRO_MODULES.configEquipe = () => ({
         itemized: !!c.itemized,
         item_rules: JSON.parse(JSON.stringify(c.item_rules || { tire: { kind: 'none', value: 0 }, service: { kind: 'none', value: 0 }, other: { kind: 'none', value: 0 } })),
       };
+      this.funcConfigBaseline = this.funcConfigSnapshot(this.funcConfigPayload());
+      this.funcConfigFor = id;
       this.funcConfigLoaded = true;
       this.$nextTick(() => lucide.createIcons());
     } catch (err) {
+      if (!current()) return;
+      this.funcConfigError = true;
       console.warn('func_config_unavailable', err);
-      this.flash(this.errMessage(err));
+      this.flash(this.funcConfigMessage(err));
     }
   },
 
@@ -62,51 +104,82 @@ window.PARCEIRO_MODULES.configEquipe = () => ({
   },
   removeFuncBenefit(index) { this.funcRemForm.benefits.splice(index, 1); },
 
-  // Salva permissões, remuneração e comissão no mesmo modelo do app.
+  funcConfigMessage(err) {
+    const code = err?.payload?.error || err?.code || err?.message;
+    if (code === 'payroll_payer_conflict') {
+      return 'Outra unidade já tem salário ou benefícios para esta pessoa nesse período. Confira a unidade pagadora e as datas.';
+    }
+    if (code === 'collaborator_not_found') return 'Funcionário indisponível nesta unidade. Atualize a lista e tente novamente.';
+    return this.errMessage(err);
+  },
+
+  funcConfigPayload() {
+    return {
+      job_role: this.funcJobRole || 'colaborador',
+      permissions: {
+        ...this.funcPermForm,
+        atribuir_vendas: !!this.funcPermForm.vendas && !!this.funcPermForm.atribuir_vendas,
+        vendas: !!this.funcPermForm.vendas, estoque: !!this.funcPermForm.estoque,
+        pedidos: !!this.funcPermForm.pedidos, clientes: !!this.funcPermForm.clientes,
+        entregas: !!this.funcPermForm.entregas, retiradas: !!this.funcPermForm.retiradas,
+        batepapo: !!this.funcPermForm.batepapo, resumo: !!this.funcPermForm.faturamento && !!this.funcPermForm.resumo,
+        financeiro: !!this.funcPermForm.financeiro,
+      },
+      compensation: {
+        ...this.funcRemForm, base_salary: Number(this.funcRemForm.base_salary || 0),
+        payment_day: Number(this.funcRemForm.payment_day || 5),
+        benefits: this.funcRemForm.benefits.filter((item) => String(item.name || '').trim()).map((item) => ({
+          name: String(item.name).trim(), amount: Number(item.amount || 0), active: item.active !== false,
+        })),
+      },
+      commission: {
+        kind: this.funcCommForm.kind === 'fixed' ? 'fixed' : 'percent',
+        basis: this.funcCommForm.kind === 'fixed' ? 'sale' : 'revenue',
+        value: this.funcCommForm.active ? Number(this.funcCommForm.value) : 0,
+        active: !!this.funcCommForm.active, starts_on: this.funcCommForm.starts_on || this.funcRemForm.starts_on,
+        settlement_frequency: this.funcCommForm.settlement_frequency,
+        itemized: !!this.funcCommForm.itemized, item_rules: this.funcCommForm.item_rules,
+      },
+    };
+  },
+
+  // Compara os valores normalizados enviados, inclusive benefícios e regras por item.
+  funcConfigSnapshot(body) {
+    return {
+      access: JSON.stringify([body.job_role, body.permissions]),
+      compensation: JSON.stringify(body.compensation),
+      commission: JSON.stringify(body.commission),
+    };
+  },
+
   async saveFuncConfig(f) {
-    if (!f || !f.id) return;
+    if (this.saving || !this.funcConfigReady(f)) return;
+    const body = this.funcConfigPayload();
+    const snapshot = this.funcConfigSnapshot(body);
+    body.sections = Object.keys(snapshot).filter((key) => snapshot[key] !== this.funcConfigBaseline[key]);
+    if (!body.sections.length) { this.flash('Nenhuma alteração para salvar.'); return; }
     // Comissão ligada exige valor > 0 (senão é "ativa" pagando zero — confunde).
-    if (this.funcCommForm.active && !this.funcCommForm.itemized) {
+    if (body.sections.includes('commission') && this.funcCommForm.active && !this.funcCommForm.itemized) {
       const v = Number(this.funcCommForm.value);
       if (!Number.isFinite(v) || v <= 0) { this.flash('Informe o valor da comissão (maior que zero) ou desligue a comissão.'); return; }
       if (this.funcCommForm.kind === 'percent' && v > 100) { this.flash('Comissão em % não pode passar de 100.'); return; }
     }
+    const request = this.funcConfigRequest;
+    const session = this.apiToken;
+    const current = () => request === this.funcConfigRequest && session === this.apiToken
+      && this.funcConfigReady(f);
     this.saving = true; this.savingAction = 'funcConfig';
     try {
-      await this.api(`equipe/${f.id}/configuracao`, {
-        method: 'PUT',
-        body: JSON.stringify({
-          job_role: this.funcJobRole || 'colaborador',
-          permissions: {
-            ...this.funcPermForm,
-            atribuir_vendas: !!this.funcPermForm.vendas && !!this.funcPermForm.atribuir_vendas,
-            vendas: !!this.funcPermForm.vendas, estoque: !!this.funcPermForm.estoque,
-            pedidos: !!this.funcPermForm.pedidos, clientes: !!this.funcPermForm.clientes,
-            entregas: !!this.funcPermForm.entregas, retiradas: !!this.funcPermForm.retiradas,
-            batepapo: !!this.funcPermForm.batepapo, resumo: !!this.funcPermForm.faturamento && !!this.funcPermForm.resumo,
-            financeiro: !!this.funcPermForm.financeiro,
-          },
-          compensation: {
-            ...this.funcRemForm, base_salary: Number(this.funcRemForm.base_salary || 0),
-            payment_day: Number(this.funcRemForm.payment_day || 5),
-            benefits: this.funcRemForm.benefits.filter((item) => String(item.name || '').trim()).map((item) => ({
-              name: String(item.name).trim(), amount: Number(item.amount || 0), active: item.active !== false,
-            })),
-          },
-          commission: {
-          kind: this.funcCommForm.kind === 'fixed' ? 'fixed' : 'percent',
-          basis: this.funcCommForm.kind === 'fixed' ? 'sale' : 'revenue',
-          value: this.funcCommForm.active ? Number(this.funcCommForm.value) : 0,
-          active: !!this.funcCommForm.active, starts_on: this.funcCommForm.starts_on || this.funcRemForm.starts_on,
-          settlement_frequency: this.funcCommForm.settlement_frequency,
-          itemized: !!this.funcCommForm.itemized, item_rules: this.funcCommForm.item_rules,
-          },
-        }),
+      const saved = await this.api(`equipe/${f.id}/configuracao`, {
+        method: 'PUT', body: JSON.stringify(body),
       });
-      f.job_role = this.funcJobRole;
-      this.flash('Acesso, remuneração e comissão salvos.', 'success');
+      if (!current()) return;
+      if (saved?.compensation?.member?.id === f.id) this.funcCurrentPay = saved.compensation.member;
+      this.funcConfigBaseline = snapshot;
+      if (body.sections.includes('access')) f.job_role = body.job_role;
+      this.flash('Alterações salvas.', 'success');
     } catch (err) {
-      this.flash(this.errMessage(err));
+      if (current()) this.flash(this.funcConfigMessage(err));
     } finally {
       this.saving = false; this.savingAction = '';
     }

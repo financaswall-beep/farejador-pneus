@@ -17,6 +17,9 @@ export function registerPartnerFuncionarioReactivationRoute(fastify: FastifyInst
       if (!result.reactivated) return reply.status(404).send({ error: 'funcionario_not_found' });
       return reply.status(200).send(result);
     } catch (err) {
+      if (err instanceof Error && err.message === 'payroll_payer_conflict') {
+        return reply.status(409).send({ error: err.message });
+      }
       if (err instanceof PartnerUsernameConflictError) return reply.status(409).send({ error: 'username_taken' });
       throw err;
     }

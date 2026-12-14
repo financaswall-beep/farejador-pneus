@@ -136,14 +136,17 @@
 
   function renderPayment(row) {
     const pay = byId('finance-commission-pay');
+    const partner = Caixa.isPartner();
+    byId('finance-commission-method-field').classList.toggle('hidden', !partner || row.status !== 'payable');
+    byId('finance-commission-method').value = '';
     pay.dataset.status = row.status; pay.disabled = row.status !== 'payable';
     if (row.status === 'paid') pay.textContent = 'Comissão paga';
     else if (row.status !== 'payable') pay.textContent = 'Em aberto · aguardando fechamento';
     else {
-      const total = Number(row.payment_total || row.commission_amount || 0);
+      const total = Number(row.payment_total ?? row.commission_amount ?? 0);
       const includesPayroll = Math.abs(total - Number(row.commission_amount || 0)) > 0.009;
       const label = periodLabel(row);
-      pay.textContent = (includesPayroll ? 'Pagar remuneração' : 'Pagar comissão')
+      pay.textContent = (partner ? 'Pagar saldo' : includesPayroll ? 'Pagar remuneração' : 'Pagar comissão')
         + (label ? ' · ' + label : '') + ' · ' + Caixa.currency.format(total);
     }
     byId('finance-commission-payment-note').textContent = row.status === 'open'
@@ -182,20 +185,34 @@
     const row = detailPayload && detailPayload.collaborator;
     if (!row || row.status !== 'payable' || !row.payment_target_id) return;
     const button = byId('finance-commission-pay');
-    const total = Number(row.payment_total || row.commission_amount || 0);
-    if (!window.confirm('Confirmar o pagamento de ' + Caixa.currency.format(total) + '?')) return;
+    const total = Number(row.payment_total ?? row.commission_amount ?? 0);
+    const partner = Caixa.isPartner();
+    const method = byId('finance-commission-method').value;
+    if (partner && !method) {
+      byId('finance-commission-payment-error').textContent = 'Selecione a forma de pagamento.';
+      byId('finance-commission-method').focus();
+      return;
+    }
+    if (!window.confirm('Confirmar o pagamento de ' + Caixa.currency.format(total)
+      + (partner ? ' via ' + method : '') + '?')) return;
     button.disabled = true; button.textContent = 'Registrando pagamento…';
     try {
       const base = Caixa.operationPath('financeiro-comissoes', '/api/caixa/financeiro-comissoes');
       const response = await Caixa.authenticatedFetch(base + '/' + encodeURIComponent(row.id) + '/pagar', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ payment_target_id: row.payment_target_id,
+          ...(partner ? { expected_open_amount: total, payment_method: method } : {}),
           idempotency_key: 'operation-commission-' + row.payment_target_id }),
       });
       const payload = await Caixa.json(response);
       if (!response.ok) throw new Error(payload.error || 'request_failed');
       Caixa.showToast('Pagamento registrado no Financeiro.'); await load();
-    } catch (_failure) {
+    } catch (failure) {
+      if (partner && ['payable_balance_changed', 'commission_payment_not_available'].includes(failure.message)) {
+        await load();
+        byId('finance-commission-payment-error').textContent = 'O saldo mudou. Confira os valores atualizados.';
+        return;
+      }
       byId('finance-commission-payment-error').textContent =
         'Não foi possível registrar o pagamento. Atualize os dados e tente novamente.';
       button.disabled = false; button.textContent = 'Tentar pagar novamente';

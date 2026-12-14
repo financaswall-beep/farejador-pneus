@@ -112,7 +112,12 @@ window.PAINEL_MODULES.partnerFinanceiro = function () {
         await this.loadPartnerFinanceiro();
         return true;
       } catch (error) {
-        state.actionError = error?.message || 'Não foi possível concluir a operação financeira.';
+        if (error?.code === 'payable_balance_changed' || error?.code === 'payable_not_found') {
+          await this.loadPartnerFinanceiro();
+          state.actionError = 'A conta mudou. Confira o saldo atualizado antes de pagar.';
+        } else {
+          state.actionError = error?.message || 'Não foi possível concluir a operação financeira.';
+        }
         return false;
       } finally {
         state.busy = '';
@@ -172,6 +177,15 @@ window.PAINEL_MODULES.partnerFinanceiro = function () {
       );
     },
 
+    partnerFinanceiroConfirmPay(row) {
+      const balance = money(row?.open_amount ?? row?.amount);
+      if (this.partnerFinanceiro.busy || !row?.id || row.managed_by_matrix || !(balance > 0)) return false;
+      const formatted = this.formatCurrency(balance);
+      const method = window.prompt('Forma de pagamento do saldo de ' + formatted, 'Pix')?.trim();
+      if (!method || !window.confirm('Confirmar pagamento de ' + formatted + ' via ' + method + '?')) return false;
+      return this.partnerFinanceiroPay(row, { payment_method: method, expected_open_amount: balance });
+    },
+
     partnerFinanceiroPay(row, input = {}) {
       if (!row?.id || row.managed_by_matrix) {
         this.partnerFinanceiro.actionError = 'Esta conta é administrada pela Matriz.';
@@ -182,14 +196,12 @@ window.PAINEL_MODULES.partnerFinanceiro = function () {
         this.partnerFinanceiro.actionError = 'Informe um valor válido.';
         return false;
       }
-      return this.partnerFinanceiroRun(
-        'pay:' + row.id, 'contas-a-pagar/' + encodeURIComponent(row.id) + '/pagar',
-        'POST', {
-          paid_at: input.paid_at || null,
-          payment_method: String(input.payment_method || '').trim() || null,
-          amount, force_duplicate: false, idempotency_key: eventKey('payable'),
-        }, 'Pagamento confirmado no caixa da unidade.',
-      );
+      const path = 'contas-a-pagar/' + encodeURIComponent(row.id) + '/pagar';
+      return this.partnerFinanceiroRun('pay:' + row.id, path, 'POST', {
+        amount, paid_at: input.paid_at || null, expected_open_amount: input.expected_open_amount,
+        payment_method: String(input.payment_method || '').trim() || null,
+        force_duplicate: false, idempotency_key: eventKey('payable'),
+      }, 'Pagamento confirmado no caixa da unidade.');
     },
 
     partnerFinanceiroReceive(row, input = {}) {
@@ -210,8 +222,7 @@ window.PAINEL_MODULES.partnerFinanceiro = function () {
     },
 
     partnerFinanceiroEdit(kind, row, changes = {}) {
-      const payable = kind === 'payable';
-      const receivable = kind === 'receivable';
+      const payable = kind === 'payable', receivable = kind === 'receivable';
       if (!row?.id || (!payable && !receivable)
           || (payable && row.managed_by_matrix)
           || (receivable && row.managed_by_sale)) {
@@ -225,15 +236,13 @@ window.PAINEL_MODULES.partnerFinanceiro = function () {
         this.partnerFinanceiro.actionError = 'Revise descrição, valor e vencimento.';
         return false;
       }
-      const body = payable ? {
-        counterparty_name: String(data.counterparty_name || '').trim() || null,
-        description: String(data.description).trim(), category: data.category || 'other',
-        amount, due_date: data.due_date, notes: String(data.notes || '').trim() || null,
-      } : {
-        customer_id: data.customer_id || null,
-        customer_name: String(data.customer_name || '').trim() || null,
-        description: String(data.description).trim(), source_tag: data.source_tag || 'porta',
-        amount, due_date: data.due_date, notes: String(data.notes || '').trim() || null,
+      const body = {
+        description: String(data.description).trim(), amount, due_date: data.due_date,
+        notes: String(data.notes || '').trim() || null,
+        ...(payable
+          ? { counterparty_name: String(data.counterparty_name || '').trim() || null, category: data.category || 'other' }
+          : { customer_id: data.customer_id || null, customer_name: String(data.customer_name || '').trim() || null,
+              source_tag: data.source_tag || 'porta' }),
       };
       const resource = payable ? 'contas-a-pagar' : 'contas-a-receber';
       return this.partnerFinanceiroRun(
@@ -279,16 +288,10 @@ window.PAINEL_MODULES.partnerFinanceiro = function () {
               note: String(input.note || '').trim() || null,
               idempotency_key: eventKey('recovery') };
       }
-      const notice = action === 'perda'
-        ? 'Perda registrada por competência, sem entrada no caixa.'
-        : action === 'recuperar'
-          ? 'Recuperação registrada no caixa.'
-          : 'Vencimento renegociado.';
-      return this.partnerFinanceiroRun(
-        action + ':' + row.id,
-        'contas-a-receber/' + encodeURIComponent(row.id) + '/' + action,
-        method, body, notice,
-      );
+      const notice = { perda: 'Perda registrada por competência, sem entrada no caixa.',
+        recuperar: 'Recuperação registrada no caixa.', renegociar: 'Vencimento renegociado.' };
+      const path = 'contas-a-receber/' + encodeURIComponent(row.id) + '/' + action;
+      return this.partnerFinanceiroRun(action + ':' + row.id, path, method, body, notice[action]);
     },
   };
 };

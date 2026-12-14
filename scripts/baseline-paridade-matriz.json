@@ -1,6 +1,6 @@
 {
-  "geradoEm": "2026-12-13T15:09:30.893Z",
-  "total": 3303,
+  "geradoEm": "2026-12-14T04:03:52.250Z",
+  "total": 3306,
   "propriedades": {
     "abrirCadastroCliente": "function",
     "abrirClienteLead": "function",
@@ -2294,6 +2294,7 @@
     "partnerEstoqueSubmitPrice": "function",
     "partnerEstoqueSummary": "function",
     "partnerFinanceiro": "value:object",
+    "partnerFinanceiroConfirmPay": "function",
     "partnerFinanceiroCreate": "function",
     "partnerFinanceiroCredit": "function",
     "partnerFinanceiroDelete": "function",
@@ -2432,6 +2433,8 @@
     "partnerSalesTitle": "function",
     "partnerStatusLabel": "function",
     "partnerSubmitting": "value:boolean",
+    "partnerTeamItem": "function",
+    "partnerTeamSchedule": "function",
     "partnerVendas": "value:object",
     "partnerVendasAdd": "function",
     "partnerVendasAvailable": "function",

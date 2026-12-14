@@ -79,6 +79,7 @@ const newMember = z.object({
   role: z.enum(['vendedor', 'estoque', 'entregador', 'colaborador']),
 });
 const configuration = z.object({
+  sections: z.array(z.enum(['access', 'compensation', 'commission'])).min(1).max(3).optional(),
   job_role: z.enum(['vendedor', 'estoque', 'entregador', 'colaborador']),
   permissions,
   compensation,
@@ -87,7 +88,10 @@ const configuration = z.object({
 
 function bad(reply: FastifyReply, error: unknown, label: string) {
   const code = error instanceof Error ? error.message : 'team_unavailable';
-  if (code === 'collaborator_not_found') return reply.status(404).send({ error: code });
+  if (code === 'collaborator_not_found' || code === 'funcionario_not_found') {
+    return reply.status(404).send({ error: 'collaborator_not_found' });
+  }
+  if (code === 'payroll_payer_conflict') return reply.status(409).send({ error: code });
   if (code === 'username_taken') return reply.status(409).send({ error: code });
   if (code === 'invalid_commission_basis') return reply.status(400).send({ error: code });
   logger.error({ err: error }, label);

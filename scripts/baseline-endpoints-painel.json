@@ -1,6 +1,6 @@
 {
-  "geradoEm": "2026-12-13T15:09:19.555Z",
-  "commitBase": "a02b6e9a",
+  "geradoEm": "2026-12-14T04:03:52.250Z",
+  "commitBase": "dde175bd",
   "total": 93,
   "itens": [
     "call:fetch('/api/network/municipalities', { credentials: 'same-origin' })",
@@ -67,7 +67,7 @@
     "call:this.api(`entregas/${sale.order_id}/confirmar-retorno`, { method: 'POST', body: JSON.stringify({ reason: reason.trim() || null }), })",
     "call:this.api(`entregas/${sale.order_id}`, { method: 'POST', body: JSON.stringify({ delivery_status: status, delivery_courier: courier || null, payment_method, reason: reason ?? null }), })",
     "call:this.api(`equipe/${f.id}/comissao`)",
-    "call:this.api(`equipe/${f.id}/configuracao`, { method: 'PUT', body: JSON.stringify({ job_role: this.funcJobRole || 'colaborador', permissions: { ...this.funcPermForm, atribuir_vendas: !!this.funcPermForm.vendas && !!this.funcPermForm.atribuir_vendas, vendas: !!this.funcPermForm.vendas, estoque: !!this.funcPermForm.estoque, pedidos: !!this.funcPermForm.pedidos, clientes: !!this.funcPermForm.clientes, entregas: !!this.funcPermForm.entregas, retiradas: !!this.funcPermForm.retiradas, batepapo: !!this.funcPermForm.batepapo, resumo: !!this.funcPermForm.faturamento && !!this.funcPermForm.resumo, financeiro: !!this.funcPermForm.financeiro, }, compensation: { ...this.funcRemForm, base_salary: Number(this.funcRemForm.base_salary || 0), payment_day: Number(this.funcRemForm.payment_day || 5), benefits: this.funcRemForm.benefits.filter((item) => String(item.name || '').trim()).map((item) => ({ name: String(item.name).trim(), amount: Number(item.amount || 0), active: item.active !== false, })), }, commission: { kind: this.funcCommForm.kind === 'fixed' ? 'fixed' : 'percent', basis: this.funcCommForm.kind === 'fixed' ? 'sale' : 'revenue', value: this.funcCommForm.active ? Number(this.funcCommForm.value) : 0, active: !!this.funcCommForm.active, starts_on: this.funcCommForm.starts_on || this.funcRemForm.starts_on, settlement_frequency: this.funcCommForm.settlement_frequency, itemized: !!this.funcCommForm.itemized, item_rules: this.funcCommForm.item_rules, }, }), })",
+    "call:this.api(`equipe/${f.id}/configuracao`, { method: 'PUT', body: JSON.stringify(body), })",
     "call:this.api(`equipe/${f.id}/permissoes`)",
     "call:this.api(`equipe/${f.id}/remuneracao`)",
     "call:this.api(`estoque/${stockId}`, { method: 'DELETE' })",

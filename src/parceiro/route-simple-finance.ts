@@ -16,7 +16,12 @@ const querySchema = z.object({
   period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(),
 });
 const commissionParamsSchema = z.object({ collaboratorId: z.string().uuid() });
-const commissionPaymentSchema = z.object({ payment_target_id: z.string().uuid() });
+const commissionPaymentSchema = z.object({
+  payment_target_id: z.string().uuid(),
+  expected_open_amount: z.number().positive().max(9_999_999_999.99)
+    .refine(v => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6),
+  payment_method: z.enum(['Pix', 'Dinheiro', 'Transferência', 'Outro']),
+});
 
 /** Valores consolidados do app operacional ficam exclusivos do proprietário. */
 export function registerPartnerSimpleFinanceRoute(fastify: FastifyInstance): void {
@@ -80,12 +85,14 @@ export function registerPartnerSimpleFinanceRoute(fastify: FastifyInstance): voi
     if (!params.success || !body.success) return reply.status(400).send({ error: 'invalid_request' });
     try {
       const payload = await payPartnerOperationCommission(
-        getPartnerContext(request), params.data.collaboratorId, body.data.payment_target_id,
+        getPartnerContext(request), params.data.collaboratorId, body.data.payment_target_id, body.data,
       );
       return reply.status(payload.paid ? 200 : 409).send(payload);
     } catch (error) {
       const code = error instanceof Error ? error.message : 'commission_payment_failed';
-      if (code === 'commission_payment_not_available') return reply.status(409).send({ error: code });
+      if (code === 'commission_payment_not_available' || code === 'payable_balance_changed') {
+        return reply.status(409).send({ error: code });
+      }
       throw error;
     }
   });

@@ -31,6 +31,7 @@ export interface OperationTeamMember {
   payment_day: number | null;
   compensation_starts_on: string | null;
   commission_kind: OperationCommissionKind | null;
+  commission_itemized?: boolean;
   commission_basis: OperationCommissionBasis | null;
   commission_value: number;
   commission_active: boolean;

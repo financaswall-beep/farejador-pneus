@@ -56,18 +56,23 @@ describe('permissÃµes do colaborador parceiro na OperaÃ§Ã£o da Loja', () =
     vi.mocked(upsertPartnerTokenPermissions).mockResolvedValue({ ...permissions, financeiro: true });
     const query = vi.fn()
       .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({})
       .mockResolvedValueOnce({ rows: [{ id: 'employee-1', name: 'Wallace', username: 'wallace', active: true, job_role: 'vendedor' }] });
-    const db = { query } as unknown as Pool;
+    const client = { query, release: vi.fn() };
+    const db = { connect: vi.fn().mockResolvedValue(client) } as unknown as Pool;
 
     const result = await savePartnerOperationPermissions(
       context, 'employee-1', { ...permissions, financeiro: true }, db,
     );
 
     expect(upsertPartnerTokenPermissions).toHaveBeenCalledWith(
-      context, 'employee-1', { ...permissions, financeiro: true }, db,
+      context, 'employee-1', { ...permissions, financeiro: true }, client,
     );
-    expect(String(query.mock.calls[0]?.[0])).toContain('UPDATE network.partner_sessions');
-    expect(query.mock.calls[0]?.[1]).toEqual(['prod', 'employee-1']);
+    expect(query.mock.calls[0]?.[0]).toBe('BEGIN');
+    expect(String(query.mock.calls[1]?.[0])).toContain('UPDATE network.partner_sessions');
+    expect(query.mock.calls[1]?.[1]).toEqual(['prod', 'employee-1']);
+    expect(query).toHaveBeenLastCalledWith('COMMIT');
+    expect(client.release).toHaveBeenCalledOnce();
     expect(result.permissions.financeiro).toBe(true);
   });
 });

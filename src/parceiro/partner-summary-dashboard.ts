@@ -1,6 +1,6 @@
 import type { PartnerContext } from './auth.js';
 import { withPartnerContext } from './db.js';
-import { canReadStaffPayments, staffCommissionPayables } from './staff-payment-access.js';
+import { staffPaymentAccess, visibleStaffPayment } from './staff-payment-access.js';
 import { logger } from '../shared/logger.js';
 
 export type PartnerSummaryPeriod = 'today' | '7d' | 'month';
@@ -34,7 +34,7 @@ export async function getPartnerSummaryDashboard(
   ctx: PartnerContext,
   period: PartnerSummaryPeriod = 'month',
 ): Promise<Record<string, unknown> | null> {
-  const staffPayments = await canReadStaffPayments(ctx);
+  const staffPayments = await staffPaymentAccess(ctx);
   return withPartnerContext(ctx.partnerUnitId, async (client) => {
     const baseResult = await client.query<Record<string, unknown>>(
       `SELECT * FROM network.partner_unit_summary
@@ -103,7 +103,7 @@ export async function getPartnerSummaryDashboard(
                   e.description,left(e.id::text,8),-e.amount
              FROM finance.partner_expenses e
             WHERE e.environment=$1 AND e.unit_id=$2 AND e.deleted_at IS NULL
-              AND ($3::boolean OR e.source_payable_id IS NULL OR e.source_payable_id NOT IN (${staffCommissionPayables}))
+              AND ${visibleStaffPayment('e.source_payable_id', '$3')}
               AND e.expense_date>=(${periodStartSql} AT TIME ZONE 'America/Sao_Paulo')::date
          ) events ORDER BY event_at DESC LIMIT 8
        )

@@ -377,7 +377,9 @@ const payableSchema = z.object({
   paid_at: partnerFactDatetime('paid_at_future').nullable().optional(),
   payment_method: z.string().max(80).nullable().optional(),
   notes: z.string().max(1000).nullable().optional(),
-  idempotency_key: z.string().min(8).refine(key => !/^staff-commission(?:-week)?:/.test(key), 'reserved_key').nullable().optional(),
+  idempotency_key: z.string().min(8).refine(
+    key => !/^staff-(?:commission(?:-week)?|salary-weekly|payroll):/.test(key), 'reserved_key',
+  ).nullable().optional(),
   force_duplicate: z.boolean().optional(),
 });
 
@@ -421,6 +423,7 @@ const receivableUpdateSchema = receivableSchema
   });
 
 const settlePayableSchema = z.object({
+  expected_open_amount: centMoneySchema.refine(value => value > 0).optional(),
   paid_at: partnerFactDatetime('paid_at_future').nullable().optional(),
   payment_method: z.string().max(80).nullable().optional(),
   amount: centMoneySchema.refine((value) => value > 0, 'amount_must_be_positive').nullable().optional(),
@@ -1500,7 +1503,7 @@ export async function registerParceiroRoute(fastify: FastifyInstance): Promise<v
       if (err instanceof Error && err.message === 'matrix_linked_payable_managed_by_matrix') {
         return reply.status(409).send({ error: err.message });
       }
-      if (err instanceof Error && err.message === 'payable_payment_exceeds_balance') {
+      if (err instanceof Error && ['payable_payment_exceeds_balance', 'payable_balance_changed'].includes(err.message)) {
         return reply.status(409).send({ error: err.message });
       }
       if (err instanceof Error && err.message === 'partner_finance_idempotency_conflict') {

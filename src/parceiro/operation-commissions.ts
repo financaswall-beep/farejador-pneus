@@ -83,12 +83,13 @@ async function teamRows(
     ),
     db.query<SettlementRow>(
       `SELECT period.token_id,period.payable_id,
-              COALESCE(period.payable_amount,0)::text payable_amount,
+              payable.open_amount::text payable_amount,
               payable.status payable_status,period.settlement_frequency,
               period.period_start::text,period.period_end::text
          FROM finance.partner_staff_commission_periods period
-         LEFT JOIN finance.partner_payables payable
-           ON payable.environment=period.environment AND payable.id=period.payable_id
+         LEFT JOIN finance.partner_payables_effective payable
+           ON payable.environment=period.environment AND payable.unit_id=period.unit_id
+          AND payable.id=period.payable_id
         WHERE period.environment=$1 AND period.unit_id=$2
           AND period.period_start >= (date_trunc('month',$3::date)-interval '12 months')::date
         ORDER BY period.period_start DESC`,
@@ -101,7 +102,7 @@ async function teamRows(
 function collaboratorOf(row: TeamRow, settlements: SettlementRow[]): OperationCommissionCollaborator {
   const frequency = row.settlement_frequency ?? 'monthly';
   const own = settlements.filter((item) => item.token_id === row.token_id && item.payable_id);
-  const open = own.filter((item) => item.payable_status === 'open');
+  const open = own.filter((item) => item.payable_status === 'open' && Number(item.payable_amount) > 0);
   const allPaid = own.length > 0 && own.every((item) => item.payable_status === 'paid');
   const payable = open.sort((a, b) => a.period_start.localeCompare(b.period_start))[0];
   const canPay = Boolean(payable);
@@ -227,20 +228,26 @@ export async function payPartnerOperationCommission(
   ctx: PartnerContext,
   collaboratorId: string,
   payableId: string,
+  confirmation: { expected_open_amount: number; payment_method: string },
   db: Queryable = defaultPool,
 ): Promise<{ paid: boolean; payable_id: string }> {
+  if (ctx.role !== 'owner') throw new Error('partner_forbidden_owner_only');
   const allowed = await db.query(
     `SELECT 1
        FROM finance.partner_staff_commission_periods period
        JOIN finance.partner_payables payable
-         ON payable.environment=period.environment AND payable.id=period.payable_id
+         ON payable.environment=period.environment AND payable.unit_id=period.unit_id
+        AND payable.id=period.payable_id
       WHERE period.environment=$1 AND period.unit_id=$2 AND period.token_id=$3
-        AND period.payable_id=$4 AND payable.status='open' AND payable.deleted_at IS NULL`,
-    [ctx.environment, ctx.unitId, collaboratorId, payableId],
+        AND period.payable_id=$4 AND period.partner_unit_id=$5
+        AND payable.status='open' AND payable.deleted_at IS NULL`,
+    [ctx.environment, ctx.unitId, collaboratorId, payableId, ctx.partnerUnitId],
   );
   if (allowed.rowCount !== 1) throw new Error('commission_payment_not_available');
   const result = await settlePartnerPayable(ctx, payableId, {
-    paid_at: new Date().toISOString(), payment_method: 'other', force_duplicate: false,
+    expected_open_amount: confirmation.expected_open_amount,
+    payment_method: confirmation.payment_method, force_duplicate: false,
+    idempotency_key: 'operation-commission-' + payableId,
   });
   return { paid: result.paid, payable_id: result.payable_id };
 }

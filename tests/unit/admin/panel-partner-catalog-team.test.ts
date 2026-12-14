@@ -143,22 +143,54 @@ describe('módulos isolados de catálogo e colaboradores do parceiro', () => {
 
   it('salva configuração no endpoint atômico já existente', async () => {
     const write = vi.fn().mockResolvedValue({ saved: true });
-    const get = vi.fn().mockResolvedValueOnce({ members: [] }).mockResolvedValueOnce({ rows: [] });
+    const member = { id: 'u1', active: true };
+    const get = vi.fn().mockResolvedValueOnce({ member, permissions: {} })
+      .mockResolvedValueOnce({ member }).mockResolvedValueOnce({ member })
+      .mockResolvedValueOnce({ members: [member] }).mockResolvedValueOnce({ rows: [] });
     const app = appWith(moduleOf(
       'painel/public/app.partner-colaboradores.js', 'partnerColaboradores',
     ), { partnerApiWrite: write, partnerApiGet: get });
-    app.partnerColaboradores.selected = { id: 'u1' };
-    app.partnerColaboradores.detail.loadedFor = 'u1';
+    await app.partnerColaboradoresOpen(member);
     app.partnerColaboradores.detail.job_role = 'vendedor';
     app.partnerColaboradores.detail.permissions.vendas = true;
 
     await app.partnerColaboradoresSave();
 
     expect(write).toHaveBeenCalledWith('equipe/u1/configuracao', 'PUT', expect.objectContaining({
+      sections: ['access'],
       job_role: 'vendedor',
       permissions: expect.objectContaining({ vendas: true, financeiro: false }),
       compensation: expect.any(Object), commission: expect.any(Object),
     }));
+  });
+
+  it.each([
+    ['weekly', 2600],
+    ['monthly', 600],
+  ] as const)('usa a mesma projeção em Equipe e Remuneração para salário %s', (salary_frequency, expected) => {
+    const app = appWith(moduleOf('painel/public/app.partner-colaboradores.js', 'partnerColaboradores'), {
+      ...moduleOf('painel/public/app.partner-colaboradores.finance.js', 'partnerColaboradoresFinance'),
+    });
+    const employee = { active: true, base_salary: 600, salary_frequency, benefits_total: 50, commission_amount: 20 };
+    app.partnerColaboradores.rows = [employee, { active: false, base_salary: 9000 }];
+    app.partnerColaboradores.commissionTotal = 20;
+    app.partnerColaboradores.selected = employee;
+    app.partnerColaboradores.detail.compensation = {
+      base_salary: 600, salary_frequency, benefits: [{ amount: 50 }, { amount: 999, active: false }],
+    };
+    expect(app.partnerColaboradoresSalaryTotal()).toBe(expected);
+    expect(app.partnerColaboradoresMonthlySalaryTotal()).toBe(expected);
+    expect(app.partnerColaboradoresPredictedCost()).toBe(expected + 70);
+    expect(app.partnerColaboradoresFinancialTotal(employee)).toBe(expected + 70);
+    expect(app.partnerColaboradoresSelectedTotal()).toBe(expected + 70);
+  });
+
+  it('identifica a comissão por item sem apresentar o primeiro valor como regra geral', () => {
+    const finance = moduleOf('painel/public/app.partner-colaboradores.finance.js', 'partnerColaboradoresFinance');
+    const app = appWith(finance, {});
+    const item = { commission_itemized: true, commission_kind: 'percent', commission_value: 5 };
+    expect(app.partnerColaboradoresCommissionLabel({ ...item, commission_active: true })).toBe('Por tipo de item');
+    expect(app.partnerColaboradoresCommissionLabel({ ...item, commission_active: false })).toBe('Sem comissão');
   });
 
   it('calcula a remuneração mensal sem misturar colaboradores inativos', () => {

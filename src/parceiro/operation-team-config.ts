@@ -1,4 +1,5 @@
 import { pool as defaultPool } from '../persistence/db.js';
+import { withTeamTransaction } from './team-transaction.js';
 import type { PartnerContext, PartnerPermissions } from './auth.js';
 import {
   getPartnerOperationCommissionRule, getPartnerOperationCompensation,
@@ -10,24 +11,26 @@ import {
 } from './operation-team-permissions.js';
 
 export async function savePartnerOperationConfiguration(ctx: PartnerContext, tokenId: string, input: {
+  sections?: ('access' | 'compensation' | 'commission')[];
   job_role: 'vendedor' | 'estoque' | 'entregador' | 'colaborador';
   permissions: Partial<PartnerPermissions>;
   compensation: PartnerCompensationInput;
   commission: PartnerCommissionRuleInput;
 }, db = defaultPool) {
-  const client = await db.connect();
-  try {
-    await client.query('BEGIN');
-    await writePartnerOperationPermissions(
-      ctx, tokenId, input.permissions, input.job_role, client,
-    );
-    await writePartnerOperationCompensation(ctx, tokenId, input.compensation, client);
-    await writePartnerOperationCommissionRule(ctx, tokenId, input.commission, client);
-    await client.query('COMMIT');
-  } catch (error) {
-    await client.query('ROLLBACK').catch(() => undefined);
-    throw error;
-  } finally { client.release(); }
+  await withTeamTransaction(db, async client => {
+    // Clientes anteriores enviavam o formulário inteiro. Nos atuais uma edição de
+    // salário não pode restaurar permissões ou comissões de outra aba.
+    const sections = new Set(input.sections ?? ['access', 'compensation', 'commission']);
+    if (sections.has('access')) {
+      await writePartnerOperationPermissions(ctx, tokenId, input.permissions, input.job_role, client);
+    }
+    if (sections.has('compensation')) {
+      await writePartnerOperationCompensation(ctx, tokenId, input.compensation, client);
+    }
+    if (sections.has('commission')) {
+      await writePartnerOperationCommissionRule(ctx, tokenId, input.commission, client);
+    }
+  });
 
   const [permissions, compensation, commission] = await Promise.all([
     getPartnerOperationPermissions(ctx, tokenId, db),
